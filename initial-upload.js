@@ -21,10 +21,11 @@ export function uploadQueue(renderer){
  return {prepare,upload}
 }
 
-// On tile and software renderers, reject opaque surfaces behind nearer
-// geometry before evaluating their PBR fragment shaders. Keep explicit
-// layering, ties and all transparent draws in the original order.
-export function frontFirst(a,b){
- return a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||
-  a.z-b.z||a.material.id-b.material.id||a.materialVariant-b.materialVariant||a.id-b.id
+// The outer doors sit at x=±3. Keep the far wall and all fixtures when
+// viewed from outside a window, across an opening or near either threshold.
+export function wetRoomVisible(portals,eye,player,falling){
+ if(falling)return true
+ if(eye.z> -14&&player.z> -14)return false
+ if(Math.abs(eye.x)>2.65||Math.abs(player.x)>2.65)return true
+ return portals.some(d=>d.cross&&Math.abs(d.x)===3&&(d.open||d.moving))
 }

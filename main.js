@@ -36,7 +36,7 @@ import {rally} from './washroom.js'
 import {opening,callColleagues,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub} from './golf.js'
 import {departments,remark,insult,liftReinforcements} from './tenants.js'
-import {uploadQueue,frontFirst} from './initial-upload.js'
+import {uploadQueue,wetRoomVisible} from './initial-upload.js'
 import {stageStudio} from './studio.js'
 import {setDepartment} from './corridor.js'
 import {crowd} from './crowd.js'
@@ -84,7 +84,6 @@ const software=debugGPU&&/swiftshader|llvmpipe|software rasterizer/i.test(glInfo
 const compact=!!software||matchMedia('(pointer:coarse)').matches&&globalThis.navigator?.deviceMemory<=4
 const touchGPU=matchMedia('(pointer:coarse)').matches
 const uploads=uploadQueue(renderer)
-if(compact||touchGPU)renderer.setOpaqueSort?.(frontFirst)
 const draw=makeLens(renderer,camera,compact)
 document.body.prepend(canvas)
 const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
@@ -2330,8 +2329,10 @@ function view(){
   }
  }
  document.body.classList.toggle('talking',!$('notification').hidden)
- // The opaque partition hides both fixture banks from the office.
- floors.interiors.visible=camera.position.z<=-14||z<=-14||!!fallState
+ // Keep both entrances visible. Expose fixtures before the first opening
+ // frame, even if the player is outside or the door reverses mid-slide.
+ const wetVisible=wetRoomVisible(floors.portals,camera.position,p.pos,!!fallState)
+ floors.interiors.visible=wetVisible
  const currentSpeaker=chat.current?.who
  let used=[]
  let bubbles=0,labels=0
@@ -2341,7 +2342,7 @@ function view(){
   continue
  }
  // The opaque washroom partitions block all views from the office.
- if(o.pos.z< -18&&o.pos.z> -23&&abs(o.pos.x)>3.55&&camera.position.z> -14&&z> -14){
+ if(o.pos.z< -18&&o.pos.z> -23&&abs(o.pos.x)>3.55&&!wetVisible){
   o.root.visible=o.floor.visible=false;o.tag.hidden=true;continue
  }
  const local=camera.worldToLocal(o.pos.clone())

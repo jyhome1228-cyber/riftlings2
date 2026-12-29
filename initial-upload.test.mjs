@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Mesh,MeshStandardMaterial,CanvasTexture,Texture} from 'three'
-import {uploadQueue,frontFirst} from './initial-upload.js'
+import {uploadQueue,wetRoomVisible} from './initial-upload.js'
 
 test('Upload only ready static maps, once per texture version',()=>{
  const calls=[],queue=uploadQueue({initTexture:t=>calls.push(t)})
@@ -16,11 +16,19 @@ test('Upload only ready static maps, once per texture version',()=>{
  queue.prepare(room)
  assert.deepEqual(calls,[map,map])
 })
-test('Explicit layers have priority over depth sorting',()=>{
- const a={groupOrder:0,renderOrder:2,z:.91},b={...a,z:.22}
- assert.ok(frontFirst(a,b)>0)
- a.renderOrder=1
- assert.ok(frontFirst(a,b)<0)
- a.groupOrder=1
- assert.ok(frontFirst(a,b)>0)
+test('Closed partitions hide fixtures but thresholds and both moving doors reveal them',()=>{
+ const eye={x:0,z:-24},player={x:0,z:-21}
+ for(const x of [-3,3]){
+  const door={x,cross:true,open:false,moving:false}
+  const visible=()=>wetRoomVisible([door],eye,player,false)
+  assert.equal(visible(),false)
+  door.moving=true
+  assert.equal(visible(),true)
+  door.moving=false;door.open=true
+  assert.equal(visible(),true)
+  door.open=false;player.x=x
+  assert.equal(visible(),true)
+  player.x=0
+  assert.ok(wetRoomVisible([door],eye,player,true))
+ }
 })
