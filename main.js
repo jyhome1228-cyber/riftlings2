@@ -60,9 +60,13 @@ function startRenderer(){
  }
 }
 const canvas=renderer.domElement
-const draw=makeLens(renderer,camera)
+const glInfo=renderer.getContext?.()
+const debugGPU=glInfo?.getExtension?.('WEBGL_debug_renderer_info')
+const software=debugGPU&&/swiftshader|llvmpipe|software rasterizer/i.test(glInfo.getParameter(debugGPU.UNMASKED_RENDERER_WEBGL))
+const compact=!!software||matchMedia('(pointer:coarse)').matches&&globalThis.navigator?.deviceMemory<=4
+const draw=makeLens(renderer,camera,compact)
 document.body.prepend(canvas)
-const screenLoop=display(renderer,camera,{reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
+const screenLoop=display(renderer,camera,{compact,reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
 onresize=screenLoop.resize
 scene.background=new T.Color(0xffedd3)
 scene.fog=new T.FogExp2(0xd5e3ee,.012)
@@ -255,7 +259,7 @@ renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
 sun.castShadow=true
 sun.position.set(4.848,2.94,12)
-sun.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches?1024:1536)
+sun.shadow.mapSize.setScalar(compact?768:matchMedia('(pointer:coarse)').matches?1024:1536)
 Object.assign(sun.shadow.camera,{left:-10.5,right:10.5,bottom:-5.15,top:6.78,near:.15,far:33})
 sun.shadow.normalBias=.008;sun.shadow.bias=-.00017;sun.shadow.radius=2.2
 room.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=!m.material.transparent&&m.material!==ceiling&&m.material.color.getHex()!==white&&m.material!==wallFinish&&!m.material.isMeshBasicMaterial}})
@@ -1785,7 +1789,8 @@ function controls(touch,area,glazing){
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:'채 놓기',club:'채 집기',pick:'집기'}[action]
  $('sit').textContent=label||'사용'
  $('sit').classList.toggle('interact',!!action)
- $('crouch').textContent=crouch||seated?'일어서기':'앉기'
+ $('crouch').hidden=!!(seated||rise||floors.riding)
+ $('crouch').textContent=crouch?'일어서기':'앉기'
  $('jab').textContent=holding?'던지기':air?(p.stationaryJump?'되돌려차기':'날아차기'):gunMode?'사격':p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):combo?'왼훅':'훅'
  $('special').textContent=air?'날아차기':p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':kneeAvailable(target)?'니킥':'발차기'
  $('jump').textContent=air&&advancing()&&elapsed>=nextEvade?'구르기':'점프'
@@ -1828,6 +1833,7 @@ function controls(touch,area,glazing){
   if(glazing?.pane.damage>0)return '한 번 더 쳐서 유리 깨기'
   if(glazing)return '유리 · 훅 두 번 또는 발차기'
   if(target)return target.name+'　'+(air?'날아차기':combo?'왼훅':'오른훅')
+  if(area==='남자화장실'||area==='여자화장실')return '안쪽 칸이나 출입문 가까이 가세요'
   if(area==='회의실'||area==='탕비실')return '복도로 돌아가세요'
   if(p.pos.z< -7.65)return area==='승강기 홀'?
    current===2&&!lobby.found?'승강기 홀의 보안 장비함을 확인하세요':C(yaw)<0?'복도 끝 '+departments[current]:'엘리베이터에 탑승하세요'

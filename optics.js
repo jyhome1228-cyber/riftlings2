@@ -86,10 +86,10 @@ const finish=common+`
  }
 `
 
-export function makeLens(renderer,camera){
+export function makeLens(renderer,camera,compact=false){
  const size=new T.Vector2(),tanHalf=new T.Vector2(),planes=new T.Vector2(camera.near,camera.far)
  const depth=new T.DepthTexture(1,1,T.UnsignedIntType)
- const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,depthBuffer:true,colorSpace:T.SRGBColorSpace,samples:2})
+ const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,depthBuffer:true,colorSpace:T.SRGBColorSpace,samples:compact?0:2})
  const mask=new T.WebGLRenderTarget(1,1,{format:T.RedFormat,depthBuffer:false})
  const plane=new T.PlaneGeometry(2,2),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
  const uniforms={size:{value:size},tanHalf:{value:tanHalf},planes:{value:planes},

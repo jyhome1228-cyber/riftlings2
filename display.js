@@ -1,14 +1,15 @@
 // Avoid replacing the multisampled drawing buffer on every resize event.
-// Drawing quality, antialiasing and the original pixel budget are unchanged.
-export function display(renderer,camera,{reset,notice,retry}){
+// Keep the HUD at CSS resolution. Shed supersampling on sustained GPU stalls.
+export function display(renderer,camera,{reset,notice,retry,compact=false}){
  const canvas=renderer.domElement,gl=renderer.getContext?.()
  let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
+ let busy=0,limited=compact
  const text=notice.querySelector?.('p')
- const resize=()=>{dirty=true}
+ const resize=()=>{dirty=true;busy=0;limited=compact}
  const refresh=()=>{
   dirty=false
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
-  const next=Math.min(1.45,devicePixelRatio,1420/Math.sqrt(x*y))
+  const next=Math.min(limited?1:1.45,devicePixelRatio,(limited?880:1420)/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
   w=x;h=y;ratio=next
   camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
@@ -53,7 +54,12 @@ export function display(renderer,camera,{reset,notice,retry}){
    if(gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)break
    gl.deleteSync(pending.shift())
   }
-  if(pending.length>=2)return false
+  if(pending.length>=(compact?1:2)){
+   if(!limited&&++busy>=18){limited=true;dirty=true}
+   return false
+  }
+  busy=Math.max(0,busy-1)
+  if(dirty&&pending.length)return false
   if(dirty)refresh()
   return true
  }
