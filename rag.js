@@ -40,7 +40,7 @@ export function collapse(o,a){
  chest.applyImpulse(new P.Vec3(Math.sin(a)*43,6,Math.cos(a)*43),new P.Vec3(.1,.19,.02))
 }
 export function simulate(dt){
- if(!parts.length)return
+
  world.step(1/90,dt,7)
  for(const {node,b,offset} of parts){
  const q=new Quaternion().copy(b.quaternion)
@@ -49,3 +49,9 @@ export function simulate(dt){
  node.quaternion.copy(node.parent.getWorldQuaternion(new Quaternion()).invert().multiply(q))
  }
 }
+export function toss(node,velocity){
+ const b=new P.Body({mass:.46,shape:new P.Sphere(.094),angularDamping:.57})
+ b.position.copy(node.position);b.velocity.copy(velocity);b.angularVelocity.set(10,4,5);world.addBody(b)
+ return b
+}
+export function retrieve(b){world.removeBody(b)}
