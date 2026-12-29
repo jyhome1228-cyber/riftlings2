@@ -3,16 +3,38 @@ import {Vector3,Quaternion} from 'three'
 const world=new P.World({gravity:new P.Vec3(0,-9.81,0),allowSleep:true})
 world.solver.iterations=16
 world.defaultContactMaterial.friction=.68
-const parts=[]
+const parts=[],joints=[]
 function block(x,y,z,w,h,d){
- world.addBody(new P.Body({shape:new P.Box(new P.Vec3(w,h,d)),position:new P.Vec3(x,y,z)}))
+ const body=new P.Body({shape:new P.Box(new P.Vec3(w,h,d)),position:new P.Vec3(x,y,z)})
+ world.addBody(body)
+ return body
 }
-export function prepare(blocks,solids){
- block(0,-.12,-12,8,.12,20);for(const [x,z,w,d] of solids)block(x,.54,z,w,.54,d)
- for(const [x,z,w,d] of blocks)block(x,.39,z,w,.39,d)
- for(const j of [-1,1]){block(j*6.35,1,0,.2,1,8);if(j>0)block(0,1,8,7,1,.05);block(j*4.2,1,-8,2.8,1,.05)}
+const doorBodies=[]
+export function prepare(blocks,solids,moving,items=[]){
+ block(0,-.12,-17,8,.12,26)
+ for(const [x,z,w,d,height=1.08] of solids)block(x,height*.5,z,w,height*.5,d)
+ for(const rect of moving){
+  const [x,z,w,d,height]=rect
+  const b=new P.Body({type:P.Body.KINEMATIC,shape:new P.Box(new P.Vec3(w,height*.5,d)),position:new P.Vec3(x,height*.5,z)})
+  b.pane=rect.pane
+  world.addBody(b)
+  doorBodies.push({rect,b})
+ }
+ for(const r of blocks){
+  const [x,z,w,d,height=.78]=r
+  const b=block(x,height/2,z,w,height/2,d)
+  if(r.item){r.item.mount=b;b.prop=r.item}
+ }
+ for(const it of items){
+  if(it.kind!=='monitor'&&it.kind!=='pot')continue
+  const {x,y,z}=it.node.position
+  it.mount=it.kind==='monitor'?block(x,y+.092,z,.404,.238,.035):block(x,y,z,it.halfWidth,it.halfHeight*.86,it.halfDepth)
+  it.mount.prop=it
+ }
+ for(const j of [-1,1])block(j*6.35,1.8,0,.2,1.8,8)
+ block(0,1.8,8,7,1.8,.05)
 }
-export function collapse(o,a){
+export function collapse(o,a,speed=1){
  o.root.updateMatrixWorld(true)
  const q=new Quaternion(),v=new Vector3()
  function link(node,center,size,mass,parent,angle=1,twist=.45){
@@ -20,11 +42,13 @@ export function collapse(o,a){
  const pos=node.getWorldPosition(v).add(offset.clone().applyQuaternion(rot))
  const b=new P.Body({mass,shape:new P.Box(new P.Vec3(...size)),linearDamping:.19,angularDamping:.45,sleepTimeLimit:.6,sleepSpeedLimit:.28})
  b.position.copy(pos);b.quaternion.copy(rot);world.addBody(b)
- b.velocity.set(Math.sin(a)*1.1,.24,Math.cos(a)*1.1)
+ b.velocity.set(Math.sin(a)*speed,.17,Math.cos(a)*speed)
  if(parent){
  const joint=new P.Vec3().copy(node.getWorldPosition(v)),axis=new P.Vec3(0,1,0)
  const pivotA=parent.pointToLocalFrame(joint),pivotB=b.pointToLocalFrame(joint)
- world.addConstraint(new P.ConeTwistConstraint(parent,b,{pivotA,pivotB,axisA:parent.vectorToLocalFrame(axis),axisB:b.vectorToLocalFrame(axis),angle,twistAngle:twist,collideConnected:false}))
+ const jointLink=new P.ConeTwistConstraint(parent,b,{pivotA,pivotB,axisA:parent.vectorToLocalFrame(axis),axisB:b.vectorToLocalFrame(axis),angle,twistAngle:twist,collideConnected:false})
+ joints.push(jointLink)
+ world.addConstraint(jointLink)
  }
  parts.push({node,b,offset});return b
  }
@@ -39,8 +63,28 @@ export function collapse(o,a){
  }
  chest.applyImpulse(new P.Vec3(Math.sin(a)*43,6,Math.cos(a)*43),new P.Vec3(.1,.19,.02))
 }
+export function clearRagdolls(){
+ for(const joint of joints)world.removeConstraint(joint)
+ for(const {b} of parts)retrieve(b)
+ joints.length=parts.length=0
+}
+export function restoreBody(b){
+ if(b&&!b.world)world.addBody(b)
+}
+export function syncPanels(){
+ for(const {rect,b} of doorBodies){
+  if(rect.pane?.broken){
+   if(b.world)world.removeBody(b)
+   continue
+  }
+  restoreBody(b)
+  if(b.position.x===rect[0]&&b.position.z===rect[1])continue
+  b.position.set(rect[0],b.position.y,rect[1])
+  b.aabbNeedsUpdate=true
+ }
+}
 export function simulate(dt){
-
+ syncPanels()
  world.step(1/90,dt,7)
  for(const {node,b,offset} of parts){
  const q=new Quaternion().copy(b.quaternion)
@@ -49,9 +93,28 @@ export function simulate(dt){
  node.quaternion.copy(node.parent.getWorldQuaternion(new Quaternion()).invert().multiply(q))
  }
 }
-export function toss(node,velocity){
- const b=new P.Body({mass:.46,shape:new P.Sphere(.094),angularDamping:.57})
- b.position.copy(node.position);b.velocity.copy(velocity);b.angularVelocity.set(10,4,5);world.addBody(b)
+// Capture contacts during the solver pass. The caller may safely change
+// bodies, unbatch a screen or spawn fragments once the step has finished.
+export function toss(node,velocity,it){
+ const chair=it.kind==='chair',screen=it.kind==='monitor',pot=it.kind==='pot'
+ const shape=it.bulky?new P.Box(new P.Vec3(it.halfWidth,it.halfHeight,it.halfDepth)):
+  new P.Sphere(it.title?.094:.085)
+ const b=new P.Body({mass:chair?6.4:screen?3.2:pot?2.2:.46,shape,
+  angularDamping:it.bulky?.3:.57,linearDamping:.033,allowSleep:true,sleepTimeLimit:.52,sleepSpeedLimit:.18})
+ b.prop=it
+ b.addEventListener('collide',e=>{
+  if(!it.live)return
+  const speed=Math.abs(e.contact.getImpactVelocityAlongNormal())
+  if(speed<1.62)return
+  const offset=e.contact.bi===b?e.contact.ri:e.contact.rj
+  const point=new Vector3(b.position.x+offset.x,b.position.y+offset.y,b.position.z+offset.z)
+  it.contacts.push({panel:e.body.pane,prop:e.body.prop,point,speed})
+ })
+ b.position.copy(node.position);b.quaternion.copy(node.quaternion)
+ b.velocity.copy(velocity)
+ const spin=chair?3.15:screen?4.15:pot?5.2:10
+ b.angularVelocity.set(-velocity.z*spin/9,spin*.34,velocity.x*spin/9+spin*.21)
+ world.addBody(b)
  return b
 }
-export function retrieve(b){world.removeBody(b)}
+export function retrieve(b){if(b?.world)world.removeBody(b)}

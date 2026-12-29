@@ -1,1 +1,15 @@
-{"private":true,"scripts":{"build":"esbuild main.js --bundle --minify --outfile=office.js"},"dependencies":{"cannon-es":"0.20.0","three":"0.188.0"},"devDependencies":{"esbuild":"0.28.2"}}
+{
+  "private": true,
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=office.js",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "type": "module"
+}

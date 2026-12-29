@@ -1,0 +1,66 @@
+import * as T from 'three'
+const {hypot,sin,cos,abs,max,min}=Math
+const V=T.Vector3
+export function selectable(it){
+ return !it.broken&&!it.owner&&(!it.b||(!it.live&&it.b.velocity.lengthSquared()<.36))
+}
+
+// Aim bias favours the item in front but keeps a nearby book reachable
+// without precision aiming. R or the touch cycle key chooses stacked items.
+export function candidates(items,who,yaw,clear){
+ const list=[],fx=sin(yaw),fz=-cos(yaw)
+ for(const it of items){
+  if(!selectable(it))continue
+  const pos=it.node.position,x=pos.x-who.x,z=pos.z-who.z
+  if(abs(x)>1.88||abs(z)>1.88)continue
+  const d=hypot(x,z),along=(x*fx+z*fz)/max(.02,d)
+  if(d>(it.bulky?1.84:1.57)||along<-.53&&d>.92||!clear(who,pos))continue
+  const score=d+.67*(1-along)-(it.bulky?.31:0)+.1*abs(pos.y-.92)
+  list.push({it,score})
+ }
+ list.sort((a,b)=>a.score-b.score)
+ const kinds=new Set()
+ return list.filter(({it})=>{
+  if(kinds.has(it.label))return false
+  kinds.add(it.label);return true
+ }).map(e=>e.it)
+}
+
+export function breakableAhead(items,who,fx,fz,range,clear,margin=.08){
+ let best=null
+ for(const it of items){
+  if(!selectable(it)||!['monitor','pot'].includes(it.kind))continue
+  const v=it.node.position,x=v.x-who.x,z=v.z-who.z
+  const d=x*fx+z*fz,lateral=abs(x*fz-z*fx)
+  const radius=abs(fz)*it.halfWidth+abs(fx)*it.halfDepth
+  if(d<.09||d>range+radius*.36||lateral>radius+margin||
+    (best&&best.distance<=d)||!clear(who,v))continue
+  const point=v.clone();point.y+=it.kind==='monitor'?.095:0
+  best={prop:it,distance:d,point}
+ }
+ return best
+}
+
+// Projectile launch solves a ballistic arc. The angle is corrected only
+// towards a nearby target inside a narrow cone. Empty space remains free aim.
+export function launchVelocity(it,origin,angle,pitch,target,enemy=false){
+ const fx=sin(angle),fz=cos(angle),speed=it.kind==='chair'?7.9:it.bulky?8.8:11.1
+ if(target){
+  const x=target.x-origin.x,z=target.z-origin.z,d=hypot(x,z)
+  if(d>.17){
+   const t=max(.12,d/speed)
+   return new V(x/t,T.MathUtils.clamp((target.y-origin.y)/t+4.905*t,-5.85,5.3),z/t)
+  }
+ }
+ const up=enemy?.1:.18-pitch*.82
+ return new V(fx,up,fz).normalize().multiplyScalar(speed)
+}
+
+// Capsule vs swept centre line prevents tunnelling when frame times vary.
+export function bodyContact(from,to,person,bulk=false){
+ const dx=to.x-from.x,dz=to.z-from.z
+ const u=T.MathUtils.clamp(((person.x-from.x)*dx+(person.z-from.z)*dz)/max(.000001,dx*dx+dz*dz),0,1)
+ const h=from.y+u*(to.y-from.y)
+ return h>(bulk?.17:.10)&&h<(bulk?2.02:1.84)&&
+  hypot(person.x-from.x-u*dx,person.z-from.z-u*dz)<(bulk?.495:.341)
+}

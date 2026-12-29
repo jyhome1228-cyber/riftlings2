@@ -1,36 +1,57 @@
-import {Vector3,Quaternion,MathUtils} from 'three'
-const down=new Vector3(0,-1,0)
-const smooth=MathUtils.smoothstep
+import {Vector3,Quaternion,MathUtils,Matrix4} from 'three'
+const {smoothstep:smooth,clamp}=MathUtils
+const hinge=new Vector3(1,0,0),up=new Vector3(0,1,0)
+const axis=new Vector3(),aim=new Vector3(),side=new Vector3(),normal=new Vector3(),upper=new Vector3()
+const basis=new Matrix4(),rot=new Quaternion(),joint=new Quaternion()
+
 export function timing(t){
- // Load, drive, follow through the target, and release back to guard.
- return smooth(t,.14,.43)*(1-smooth(t,.49,1))
+ // The hit event is at .43. Hold the drive briefly then brake into guard.
+ return smooth(t,.135,.43)*(1-smooth(t,.493,.922))
 }
-export function knuckles(torso,arm,elbow,hand,goal,side,t,amount){
- const a=.31,b=.367
- const direction=torso.worldToLocal(goal).sub(arm.position)
- const reach=MathUtils.clamp(direction.length(),.19,a+b-.003)
- direction.normalize()
- const outward=new Vector3(side*(.39+.65*smooth(t,.1,.42)),-.52,-.15)
- outward.addScaledVector(direction,-outward.dot(direction)).normalize()
- const along=(a*a+reach*reach-b*b)/(2*reach)
- const joint=direction.clone().multiplyScalar(along).addScaledVector(outward,Math.sqrt(Math.max(0,a*a-along*along)))
- const forearm=direction.clone().multiplyScalar(reach).sub(joint).normalize()
- const shoulder=new Quaternion().setFromUnitVectors(down,joint.normalize())
- const local=forearm.applyQuaternion(shoulder.clone().invert())
- const hinge=new Quaternion().setFromUnitVectors(down,local)
- arm.quaternion.slerp(shoulder,amount)
- elbow.quaternion.slerp(hinge,amount)
- hand.rotation.y=-side*amount*.9
+
+// Two fixed-length segments with one flexion axis. The pole specifies which
+// way the elbow or knee points. This keeps both wrists on a rigid heavy prop.
+export function bend(first,second,target,pole,a,b,sign,weight=1){
+ if(weight<=0)return
+ aim.copy(target).sub(first.position)
+ const length=aim.length()
+ if(length<1e-6)return
+ const reach=clamp(length,Math.abs(a-b)+.04,a+b-.0008)
+ aim.multiplyScalar(1/length)
+ side.copy(pole).addScaledVector(aim,-pole.dot(aim))
+ if(side.lengthSq()<1e-6){
+  const safe=Math.abs(aim.y)>.88?hinge:up
+  side.copy(safe).addScaledVector(aim,-safe.dot(aim))
+ }
+ side.normalize()
+ const along=(a*a-b*b+reach*reach)/(2*reach)
+ upper.copy(aim).multiplyScalar(along).addScaledVector(side,Math.sqrt(Math.max(0,a*a-along*along))).multiplyScalar(-1/a)
+ axis.crossVectors(side,aim).multiplyScalar(sign)
+ normal.crossVectors(axis,upper)
+ rot.setFromRotationMatrix(basis.makeBasis(axis,upper,normal))
+ const flex=Math.acos(clamp((reach*reach-a*a-b*b)/(2*a*b),-1,1))
+ joint.setFromAxisAngle(hinge,sign*flex)
+ first.quaternion.slerp(rot,weight)
+ second.quaternion.slerp(joint,weight)
 }
-// Keep the supporting leg under the hips and its shoe flat while the other knee lifts.
-export function support(thigh,shin,shoe,body,stance,side,turn){
- const reach=MathUtils.clamp(body.position.y-.064,.52,.847)
- const dz=side*.125*stance-body.position.z
- const hip=Math.atan2(dz,reach)
- const flex=Math.acos(MathUtils.clamp((reach*reach+dz*dz-.432**2-.417**2)/(2*.432*.417),-1,1))
- thigh.rotation.x+=(-hip-flex*.49-thigh.rotation.x)*stance
- shin.rotation.x+=(flex-shin.rotation.x)*stance
- thigh.rotation.z+=.078*side*stance
- shoe.rotation.x=-(shin.rotation.x+thigh.rotation.x)*stance
- shoe.rotation.y=side*(.17*stance+.53*turn)
+
+const pole=new Vector3(),contact=new Vector3(),ankle=new Vector3(),heel=new Quaternion(),flat=new Quaternion()
+export function knuckles(torso,arm,elbow,hand,goal,j,t,amount){
+ const open=smooth(t,.08,.37)*(1-smooth(t,.55,.88))
+ pole.set(j*(.47+.86*open),-.97+.79*open,-.27)
+ torso.worldToLocal(contact.copy(goal))
+ bend(arm,elbow,contact,pole,.31,.361,-1,amount)
+ hand.rotation.y=-j*amount*.46
+}
+
+// The sole is placed in the fighter's frame and the hip rotates around
+// it, instead of dragging the planted shoe along with the pelvis.
+export function support(thigh,shin,shoe,body,x,y,z,yaw,pitch=0,weight=1,kneeUp=0){
+ rot.copy(body.quaternion).invert()
+ ankle.set(x,y,z).sub(body.position).applyQuaternion(rot)
+ pole.set(Math.sin(yaw)*.65,kneeUp*1.48,1-kneeUp*.87).applyQuaternion(rot)
+ bend(thigh,shin,ankle,pole,.432,.417,1,weight)
+ heel.copy(body.quaternion).multiply(thigh.quaternion).multiply(shin.quaternion).invert()
+ flat.setFromAxisAngle(up,yaw).multiply(joint.setFromAxisAngle(hinge,pitch))
+ shoe.quaternion.slerp(heel.multiply(flat),weight)
 }
