@@ -36,6 +36,8 @@ import {rally} from './washroom.js'
 import {opening,callColleagues,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub} from './golf.js'
 import {departments,remark,insult,liftReinforcements} from './tenants.js'
+import {uploadQueue,frontFirst} from './initial-upload.js'
+import {stageStudio} from './studio.js'
 import {setDepartment} from './corridor.js'
 import {crowd} from './crowd.js'
 import {storeys} from './storeys.js'
@@ -81,6 +83,8 @@ const debugGPU=glInfo?.getExtension?.('WEBGL_debug_renderer_info')
 const software=debugGPU&&/swiftshader|llvmpipe|software rasterizer/i.test(glInfo.getParameter(debugGPU.UNMASKED_RENDERER_WEBGL))
 const compact=!!software||matchMedia('(pointer:coarse)').matches&&globalThis.navigator?.deviceMemory<=4
 const touchGPU=matchMedia('(pointer:coarse)').matches
+const uploads=uploadQueue(renderer)
+if(compact||touchGPU)renderer.setOpaqueSort?.(frontFirst)
 const draw=makeLens(renderer,camera,compact)
 document.body.prepend(canvas)
 const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
@@ -255,6 +259,8 @@ for(const row of racks.values()){
  })
 }
 batch(room)
+uploads.prepare(room)
+uploads.prepare(parked)
 const showDrop=dropView(room,mesh,batch,group)
 const floors=buildFloors(scene,mesh,batch,city,steel,white,oak,oval,group,texture)
 const vanities=[]
@@ -324,6 +330,7 @@ function actor(i,name,x,z,maxHP,coat,line,role){
  return {suit,expression,root,body,torso,head,limbs,tag,floor,pos:root.position,name,i,hp:maxHP,maxHP,line,home:z,homePos:root.position.clone(),phase:0,hit:0,cd:0,count:0,fall:0,time:0}
 }
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
+uploads.prepare(p.root)
 p.nickname=myNote
 const outfit=washroomProps(batch)
 const occupants=crowd(actor,p,uniform,(base,o)=>{
@@ -508,7 +515,7 @@ function resetInput(keepLine=false){
  if(stickControl!==null&&stick.hasPointerCapture(stickControl))stick.releasePointerCapture(stickControl)
  stickControl=null
 }
-let pendingLanding=0
+let pendingLanding=0,landingArt=null
 // Start with the adjacent floors while the initial GPU work is in flight.
 // Only build missing slots. A player selection takes priority over guesses.
 const nearbyLandings=[2,4]
@@ -531,6 +538,7 @@ function travel(n){
   pendingLanding=n
   requestIdleCallback(prepareLanding)
  }
+ landingArt=stageStudio(n)
  resetInput()
  if(holding)release(p,true)
  clubQueued=false;overheadUntil=0
@@ -551,6 +559,7 @@ function travel(n){
 }
 function arrive(floor){
  pendingLanding=0
+ landingArt=null
  clearRagdolls()
  setDepartment(floor)
  switchFixtures(current,floor)
@@ -2555,6 +2564,13 @@ function frame(t){
  const dt=min(.034,rest);rest-=dt;update(dt)
  if(floors.choosing)break
  if(freeze>0){freeze=max(0,freeze-rest);break}
+ }
+ // Repaint one atlas per closed-door frame, before the floor switches.
+ // Fast travel or a suspended tab still finishes both via setDepartment.
+ if(landingArt&&floors.riding&&!floors.gap(true)&&!floors.gap(false)){
+  const map=landingArt()
+  if(map)uploads.upload(map)
+  else landingArt=null
  }
  view();screenLoop.end();requestAnimationFrame(frame)
 }

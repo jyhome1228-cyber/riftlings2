@@ -7,7 +7,10 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const {sin,cos,PI}=Math
 const tau=2*PI
-let paintOffice
+let paintOffice,stage
+export function stageStudio(floor){
+ return offices[floor]?stage?.(offices[floor]):null
+}
 export function setStudioFloor(floor){paintOffice?.(offices[floor])}
 
 // Printed matter and the open artboards share artwork. Each atlas occupies a single draw call.
@@ -312,11 +315,26 @@ function graphics(){
     outgoingLight+=vec3(.78,.9,1.)*(.0035+.023*windowMask*post+.061*rim*rim*rim)+vec3(.046,.044,.04)*glint;
     #include <opaque_fragment>`)
  }
+ let printed=offices[3],displayed=offices[3]
+ stage=office=>()=>{
+  if(office!==printed){
+   ctx=paper
+   printPosters(office);printBoard(office);printForms(office)
+   printed=office
+   art.map.needsUpdate=true
+   return art.map
+  }
+  if(office!==displayed){
+   drawScreens(office)
+   displayed=office
+   display.map.needsUpdate=true
+   return display.map
+  }
+  return null
+ }
  function repaint(office){
-  ctx=paper
-  printPosters(office);printBoard(office);printForms(office)
-  drawScreens(office)
-  art.map.needsUpdate=display.map.needsUpdate=true
+  const remaining=stage(office)
+  while(remaining()){}
  }
  return {paper:art,display,repaint,tickets,posters,monitors,clock,board,palette,spine,print,brief,legends,phones,serial,brand,markers}
 }

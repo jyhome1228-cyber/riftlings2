@@ -15,7 +15,7 @@ export function setDepartment(floor){
  if(!offices[floor]||floor===department)return
  department=floor
  if(officeDoor)officeDoor.name=offices[floor].name
- for(const {draw} of signs.values())draw()
+ for(const {draw,variable} of signs.values())if(variable)draw()
  setStudioFloor(floor)
 }
 function plaque(title,sub,w,h,bg,ink='#fbf6df'){
@@ -40,7 +40,7 @@ function plaque(title,sub,w,h,bg,ink='#fbf6df'){
   tex.needsUpdate=true
  }
  draw()
- signs.set(key,{mat,draw})
+ signs.set(key,{mat,draw,variable:!bg||/\{(n|team|en)\}/.test(title+sub)})
  return mat
 }
 export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batch,city}){
