@@ -43,7 +43,7 @@ test('A moved monitor still provokes its own employee, once per break',()=>{
 
 test('A reserved responder can defend their own desk, while others only complain',()=>{
  const team=staffOn(3),r=officeReactions()
- const a=team.find(o=>o.responder),b=team.find(o=>o.name==='윤 사원')
+ const a=team.find(o=>o.responder),b=team.find(o=>o.name==='임 주임')
  r.broken(monitor(a),team,0)
  assert.ok(a.riseAt&&a.count)
  r.broken(monitor(b),team,1)
@@ -67,7 +67,7 @@ test('Noise is verbal, nearby, screened by walls and rate limited',()=>{
 
 test('Linger timer restarts on loss of sight and on a floor change',()=>{
  const staff=staffOn(3),r=officeReactions()
- const o=staff.find(o=>o.name==='정 차장'),p=nextTo(o)
+ const o=staff.find(o=>o.name==='박 과장'),p=nextTo(o)
  const tick=(start,end,see=clear)=>{
   for(let i=start;i<=end;i++)assert.equal(r.ambient(staff,p,i/10,see),null)
  }
@@ -85,7 +85,7 @@ test('Linger timer restarts on loss of sight and on a floor change',()=>{
 
 test('No incidental attack while other employees are already brawling nearby',()=>{
  const team=staffOn(3),r=officeReactions()
- const o=team.find(o=>o.name==='정 차장'),p=nextTo(o)
+ const o=team.find(o=>o.name==='박 과장'),p=nextTo(o)
  team[0].pos.copy(p.pos);team[0].count=1
  for(let t=0;t<40;t+=.05)assert.equal(r.ambient(team,p,t,clear),null)
  assert.equal(o.count,0)

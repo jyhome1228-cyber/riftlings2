@@ -128,6 +128,15 @@ function graphics(){
  label('#c4cacd','N°  2612 09019 006',31,1513,15,false)
  for(let j=0;j<49;j++)rect('#d6d7d4',283+j*3,1456,1+Math.round(sin(j*12.5)*.5+.5),55)
  label('#b3bfc6','N I N E    D I S P L A Y',510,1499,39)
+ // Inserts for the slim aluminium holders on the aisle side of each desk.
+ const markers=[]
+ for(let i=0;i<16;i++){
+  const x=952+i%8*73,y=1433+Math.floor(i/8)*48
+  markers.push([x,y,71,46])
+  rect('#dce0de',x,y,71,46)
+  rect(['#796452','#394f63','#476364','#835540'][i>>2],x+4,y+4,6,38)
+  label('#26333c',String(i+1).padStart(2,'0'),18+x,y+34,31)
+ }
  // Use the spare area of the print sheet for key legends and two lock screens.
  const legends=[922,1074,432,120]
  const rows=['`1234567890-=←＋−','→QWERTYUIOP[]789','⇪ASDFGHJKL;\'↵456','⇧ZXCVBNM,./⇧↑123','⌃✧⌘ ⌘↑←↓→0']
@@ -260,13 +269,41 @@ function graphics(){
   return lit?new T.MeshLambertMaterial({map}):screenGlass(map)
  }
  const art=atlas(sheet,true),display=atlas(screens,false)
+ // Matte display glass picks up the window bank and ceiling softboxes.
+ // Use the actual panel normal, including when picked up or thrown.
+ display.customProgramCacheKey=()=>'studio-display-v1'
+ display.onBeforeCompile=s=>{
+  const props='varying vec3 panelPos; varying vec3 panelN;\n'
+  s.vertexShader=props+s.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    mat4 screenModel=modelMatrix;
+    #ifdef USE_INSTANCING
+      screenModel=screenModel*instanceMatrix;
+    #endif
+    panelPos=(screenModel*vec4(transformed,1.)).xyz;
+    panelN=mat3(screenModel)*normal;`)
+  s.fragmentShader=props+s.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 e=normalize(panelPos-cameraPosition),n=normalize(panelN),r=reflect(e,n);
+    float rim=clamp(1.+dot(e,n),0.,1.);
+    vec2 windowHit=panelPos.xy+r.xy*((7.97-panelPos.z)/max(r.z,.05));
+    float windowMask=smoothstep(.1,.4,r.z)*(1.-smoothstep(6.6,7.1,abs(windowHit.x)))*
+       (1.-smoothstep(1.23,1.66,abs(windowHit.y-2.14)));
+    float post=smoothstep(.01,.18,abs(mod(windowHit.x+.7,1.4)-.7));
+    vec2 lampHit=panelPos.xz+r.xz*((3.49-panelPos.y)/max(r.y,.05));
+    vec2 cell=abs(mod(lampHit+vec2(1.,1.5),vec2(2.,3.))-vec2(1.,1.5));
+    float glint=smoothstep(.1,.32,r.y)*(1.-smoothstep(.4,.84,cell.x))*
+       (1.-smoothstep(.07,.42,cell.y))*(1.-smoothstep(6.,7.,max(abs(lampHit.x),abs(lampHit.y))));
+    outgoingLight*=1.-.37*rim*rim;
+    outgoingLight+=vec3(.78,.9,1.)*(.0035+.023*windowMask*post+.061*rim*rim*rim)+vec3(.046,.044,.04)*glint;
+    #include <opaque_fragment>`)
+ }
  function repaint(office){
   ctx=paper
   printPosters(office);printBoard(office);printForms(office)
   drawScreens(office)
   art.map.needsUpdate=display.map.needsUpdate=true
  }
- return {paper:art,display,repaint,posters,monitors,clock,board,palette,spine,print,brief,legends,phones,serial,brand}
+ return {paper:art,display,repaint,posters,monitors,clock,board,palette,spine,print,brief,legends,phones,serial,brand,markers}
 }
 
 // All furniture dimensions are in metres. The lights, loose objects and collision volumes live in main.js.
@@ -361,6 +398,13 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
  const thread=new T.CanvasTexture(swatch)
  thread.wrapS=thread.wrapT=T.RepeatWrapping;thread.repeat.set(2,2);thread.anisotropy=4
  const cloth=new T.MeshPhongMaterial({map:thread,bumpMap:thread,bumpScale:.00033,vertexColors:true,specular:0x20242b,shininess:9})
+ cloth.onBeforeCompile=s=>{
+  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+   // Light caught by fibres, strongest near the silhouettes of cushions.
+   float pile=clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.);
+   outgoingLight+=diffuseColor.rgb*.39*pile*pile+vec3(.013,.015,.016)*pile*pile*pile;
+   #include <opaque_fragment>`)
+ }
  paintOffice=office=>{
   art.repaint(office)
   cloth.color.setHex(office.fabric)
@@ -476,8 +520,30 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   g.setIndex(Array.from({length:uv.count},(_,j)=>j))
   return g
  })
- const divider=cube.clone()
+ const divider=new RoundedBoxGeometry(2.036,.524,.038,1,.013)
  for(let k=0;k<divider.attributes.uv.count;k++)divider.attributes.uv.setX(k,divider.attributes.uv.getX(k)*4)
+ // Over-ear headphones on a weighted stand in selected work bays.
+ const headband=new T.TubeGeometry(new T.CatmullRomCurve3([
+  [-.088,.148,0],[-.09,.197,0],[-.065,.247,0],[0,.271,0],
+  [.065,.247,0],[.09,.197,0],[.088,.148,0]
+ ].map(p=>new T.Vector3(...p))),20,.007,6)
+ const pad=new T.TorusGeometry(.036,.011,6,20).rotateY(PI/2)
+ const cup=new T.CylinderGeometry(.5,.45,1,20).rotateZ(PI/2)
+ function headphones(x,z,light){
+  const casing=light?0xbcc0bd:0x25292e,cushion=light?0x777872:0x171b1e
+  solid(steel,x,.787,z,.135,.009,.135,band)
+  solid(alu,x,.914,z,.012,.25,.012,rod)
+  solid(steel,x,1.039,z,.068,.010,.043)
+  solid(casing,x,.7825,z,1,1,2.064,headband)
+  for(const s of [-1,1]){
+   solid(alu,x+s*.088,.916,z,.004,.054,.015)
+   solid(casing,x+s*.092,.891,z,.023,.097,.084,cup)
+   solid(alu,x+s*.105,.891,z,.003,.074,.063,cup)
+   solid(casing,x+s*.107,.891,z,.003,.068,.057,cup)
+   solid(cushion,x+s*.072,.891,z,.021,.084,.072,cup).material=cloth
+   solid(cushion,x+s*.066,.891,z,1,1.09,.935,pad)
+  }
+ }
  const caps=[],coords=[],indices=[]
  // A single indexed mesh per keyboard keeps the fine print above each keycap
  // without introducing a draw call per key, or masking the gaps between keys.
@@ -499,8 +565,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
  keyFaces.setAttribute('position',new T.Float32BufferAttribute(caps,3))
  keyFaces.setAttribute('uv',new T.Float32BufferAttribute(coords,2))
  keyFaces.setIndex(indices);keyFaces.computeVertexNormals()
- function desk(x,z,id){
-  const trim=[0x60767d,0x587379,0x687a84,0x616e78][id%4]
+ function desk(x,z,id,station){
+  const trim=[0x5a6a71,0x46606a,0x75858a,0x777b77][station>>2]
   solid(oak,x,.755,z,1,1,1,tops[(id*3+Math.floor(id/4))%4])
   solid(0x886442,x,.737,z+.49,2.044,.005,.003)
   solid(0xdeb889,x,.775,z+.4905,2.044,.002,.002)
@@ -523,13 +589,24 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   }
   solid(alu,x+.828,.619,z+.454,.023,.023,.009,wheel)
   solid(black,x+.828,.619,z+.462,.003,.013,.004)
-  solid(trim,x,1.009,z-.47,2.04,.533,.038,divider).material=cloth
-  solid(alu,x,1.277,z-.47,2.04,.014,.044)
+  solid(trim,x,1.011,z-.47,1,1,1,divider).material=cloth
+  solid(alu,x,1.274,z-.47,2.035,.009,.028)
+  for(const s of [-1,1]){
+   solid(steel,x+s*.994,1.02,z-.489,.0025,.459,.002)
+   solid(steel,x+s*.881,.813,z-.491,.045,.127,.009)
+   solid(alu,x+s*.881,.832,z-.497,.009,.009,.004,wheel)
+  }
+  const marker=x+(station<8?1:-1)*.844
+  solid(steel,marker,1.188,z-.49,.117,.073,.009)
+  solid(alu,marker,1.188,z-.495,.109,.066,.003)
+  image(art.markers[station],marker,1.188,z-.497,.098,.060,PI)
   solid(0x333e42,x-.725,.705,z-.258,.22,.09,.238)
   solid(black,x,0,z,1,1,1,cable)
   solid(steel,x-.119,.792,z-.277,.021,.014,.029)
   solid(alu,x-.119,.792,z-.258,.013,.006,.012)
-  solid(steel,x-.184,.784,z-.35,.102,.005,.102,rod)
+  solid(alu,x-.184,.784,z-.35,.098,.005,.098,band)
+  solid(steel,x-.184,.787,z-.35,.086,.002,.086,band)
+  solid(black,x-.192,.788,z-.35,.042,.002,.042,rod)
   begin()
   solid(steel,x,.791,z-.18,.286,.015,.209)
   solid(black,x,.785,z-.18,.263,.005,.186)
@@ -537,7 +614,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   solid(slate,x,.951,z-.229,.057,.313,.068)
   solid(alu,x,.925,z-.264,.039,.169,.005)
   solid(black,x,1.205,z-.2,1,1,1,monitorBack).material=shell
-  solid(steel,x,1.205,z-.196,.809,.472,.005)
+  solid(steel,x,1.205,z-.196,.809,.462,.005)
   image(art.monitors[id%4],x,1.207,z-.177,.785,.448,0,0,0,art.display)
   solid(0xa4c9ba,x+.368, .974,z-.177,.013,.005,.003)
   solid(steel,x,1.181,z-.233,.408,.236,.044)
@@ -566,8 +643,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   loose('monitor','모니터',x,1.114,z-.2,.404,.332,.125,id%4,
    {display:art.display,screen:art.monitors[id%4]})
   if(id%3!==1){
-   solid(id%4===0?slate:0x394548,x+.061,.784,z+.2,.862,.003,.361).material=cloth
-   solid(0x708088,x+.061,.7856,z+.375,.849,.0005,.0016)
+   solid([slate,0x3f4d58,0x373f44,0x5c5550][id%4],x+.046,.784,z+.2,.832,.003,.361).material=cloth
+   solid(0x708088,x+.046,.7856,z+.375,.819,.0005,.0016)
   }
   solid(black,x,.795,z+.186,1,1,1,keyboard)
   for(const key of keyRows)solid(key.ink,x+key.x,.81,z+key.z,key.width,.012,.022)
@@ -579,19 +656,27 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   for(let k=0;k<3;k++)solid(k?0x364745:0x89c4ae,x+.132+k*.013,.806,z+.108,.005,.002,.003)
 
   solid(black,x+.345,.822,z+.192,.008,.007,.019)
+  // A bent sheet-steel support at each end of the loose book row.
+  for(const dir of [-1,1]){
+   const bx=x+.7115+dir*.129
+   solid(slate,bx,.862,z-.281,.003,.158,.145)
+   solid(alu,bx,.942,z-.281,.004,.002,.144)
+   solid(slate,bx+dir*.015,.784,z-.281,.03,.003,.145)
+  }
   // Personal pin-ups, paper proofs and standing samples, clear of the loose books.
   const print=id%2?art.print:art.brief
-  if(id%3===0)image(print,x-.683,1.074,z-.45,.417,.166,0,0,-.035)
+  if(id%3===0)image(print,x-.683,1.074,z-.449,.417,.166,0,0,-.035)
   else{
-   image(id%2?art.palette:art.posters[1],x-.82,1.089,z-.45,.179,.237,0,0,.047)
+   image(id%2?art.palette:art.posters[id%3],x-.82,1.089,z-.449,.179,.237,0,0,.047)
    for(let k=0;k<(id%2?1:2);k++){
     const px=x-.63+k*.118
     solid([0xe8bb81,0xf8d86b,0x97cab9][(id+k)%3],px,1.106,z-.446,.109,.114,.005).rotation.z=sin(k+id)*.14
     solid(0xaa764a,px,1.151,z-.442,.011,.011,.01,wheel)
    }
   }
-  if(id%3!==1)image(id%2?art.palette:art.posters[2],x+.869,1.119,z-.448,.135,.17,0,0,-.07)
+  if(id%3!==1)image(id%2?art.palette:art.posters[(station+1)%3],x+.869,1.119,z-.448,.135,.17,0,0,-.07)
   if(id%4===0||id%4===3){
+   if(id===0||id===4||id===11)headphones(x-.855,z-.29,id===0)
    solid(id%4?steel:alu,x-.596,.849,z-.292,.102,.131,.102,rod)
    solid(black,x-.596,.916,z-.292,.092,.003,.092,rod)
    for(let j=0;j<6;j++)solid([black,0xcd724a,alu][j%3],x-.596+sin(j*4)*.031,.943,z-.292+cos(j*4)*.031,.009,.127+.021*sin(j),.009).rotation.z=-.29*sin(j*4)
@@ -663,8 +748,10 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
  }
  let id=0
  for(const x of [-4.25,-2.17,2.17,4.25])for(const z of [-4.8,-1.35,2.1,5.55]){
-  const style=[1,3,0,2,0,1,2,3,3,0,1,2,2,1,3,0][id]
-  desk(x,z,style+4*Math.floor(id/4));chair(x,z+.95,id);id++
+  // Balance the four active projects along both axes while keeping the
+  // monitor geometry, its screen atlas and its breakable variant in sync.
+  const style=[1,3,0,2,0,1,2,3,2,0,3,1,3,2,1,0][id]
+  desk(x,z,style+4*Math.floor(id/4),id);chair(x,z+.95,id);id++
  }
  for(const side of [-1,1]){
   const yaw=-side*PI/2

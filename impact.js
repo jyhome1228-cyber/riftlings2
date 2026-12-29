@@ -1,0 +1,102 @@
+// Deliberate hit stop starts on the contact pose. Never steer the camera or
+// change attack range. Short taps release quickly, a clean finisher hangs.
+const profiles={
+ //        seconds, weight, body Hz, decay, snap, shaft
+ guard:  [.018,.16,172,38,.44,0],
+ hook:   [.041,.52,126,25,.79,0],
+ cross:  [.052,.65,110,21,.83,0],
+ knee:   [.057,.69, 93,19,.46,0],
+ kick:   [.064,.76, 97,18,.72,0],
+ spin:   [.074,.88, 84,16,.90,0],
+ club:   [.069,.83,106,19,.81,.23],
+ slam:   [.081,.95, 82,15,.93,.31],
+ throw:  [.045,.54,140,31,.62,0],
+ roll:   [.032,.41, 89,20,.19,0],
+ shot:   [.019,.26,154,28,.34,0]
+}
+function kindOf(type,options){
+ if(options.blocked)return 'guard'
+ switch(type){
+  case '왼훅': return 'cross'
+  case '니킥': return 'knee'
+  case '발차기': return 'kick'
+  case '되돌려차기': case '뒤돌려차기': case '날아차기': return 'spin'
+  case '골프채': return options.style==='overhead'?'slam':'club'
+  case '던지기': return options.bulky?'kick':'throw'
+  case '구르기': return 'roll'
+  case '사격': return 'shot'
+  default:return 'hook'
+ }
+}
+
+const rate=24000, tau=2*Math.PI
+// Each one-shot is baked once per context. The contact crack leads a
+// descending body resonance and the delayed rustle of clothes. Club strikes
+// add two inharmonic modes of the metal shaft. No samples or oscillator nodes.
+function bake(ctx,kind){
+ const [,,pitch,decay,snap,ring]=profiles[kind]
+ const n=6864,buffer=ctx.createBuffer(2,n,rate)
+ const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
+ let seed=pitch*307,phase=0,low=0,mid=0,previous=0
+ let crack=1,envelope=1,sweep=1,buzz=1
+ const dc=Math.exp(-138/rate),de=Math.exp(-decay/rate)
+ const ds=Math.exp(-49/rate),db=Math.exp(-29/rate)
+ for(let i=0;i<n;i++){
+  const t=i/rate
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0
+  const noise=seed/2147483648-1
+  low+=.067*(noise-low)
+  mid+=.43*(noise-mid)
+  const attack=((noise-previous)*.39+mid*.73)*snap*crack
+  const shell=(Math.sin(phase)+.32*Math.sin(2.26*phase+.15)+.15*Math.sin(3.81*phase))*envelope
+  const cloth=low*(.54+1.6*Math.max(0,1-Math.abs(t-.036)*33))*envelope
+  const metallic=ring?ring*buzz*(Math.sin(tau*926*t)+.61*Math.sin(tau*2174*t)):0
+  // Keep the initial edge crisp even on a phone speaker. Leave headroom
+  // for nearby reactions and the sound of glass.
+  const s=attack+.62*shell+.46*cloth+metallic
+  left[i]=.63*Math.tanh(s)*Math.min(1,i/10,(n-1-i)/480)
+  phase+=tau*pitch*(.65+1.25*sweep)/rate
+  previous=noise;crack*=dc;envelope*=de;sweep*=ds;buzz*=db
+ }
+ // Work backwards to keep the two short wall reflections out of the dry tap.
+ for(let i=n-1;i>=0;i--){
+  const fade=Math.min(1,(n-1-i)/480)
+  right[i]=left[i]+fade*(.15*(left[i-439]||0)-.08*(left[i-795]||0))
+  left[i]+=fade*(.13*(left[i-302]||0)-.09*(left[i-982]||0))
+ }
+ return buffer
+}
+
+const banks=new WeakMap()
+function play(ctx,kind,weight,received){
+ if(!ctx||ctx.state!=='running')return
+ let bank=banks.get(ctx)
+ if(!bank){
+  bank={buffers:new Map(),last:-Infinity,kind:'',variant:0}
+  banks.set(ctx,bank)
+ }
+ const now=ctx.currentTime,simultaneous=now-bank.last<.024
+ // A sweep can touch three bodies in the same tick. Do not stack three
+ // identical transients at full gain or repeat the sound on subsequent frames.
+ if(simultaneous&&bank.kind===kind)return
+ if(!bank.buffers.has(kind))bank.buffers.set(kind,bake(ctx,kind))
+ const source=ctx.createBufferSource(),gain=ctx.createGain()
+ source.buffer=bank.buffers.get(kind)
+ bank.variant=(bank.variant+3)%7
+ source.playbackRate.value=1.06-.11*weight+.014*(bank.variant-3)
+ gain.gain.value=(.49+.47*weight)*(received?.84:1)*(simultaneous?.46:1)
+ source.connect(gain);gain.connect(ctx.destination)
+ source.onended=()=>{source.disconnect();gain.disconnect()}
+ source.start()
+ bank.last=now;bank.kind=kind
+}
+
+export function strikeFeedback(audio,type,options={}){
+ const kind=kindOf(type,options)
+ const [pause,force]=profiles[kind]
+ const extra=options.blocked||kind==='shot'?0:(options.running?.08:0)+(options.finisher?.16:0)
+ const weight=Math.min(1,force+extra)
+ const stop=Math.min(.088,pause+extra*.075)
+ play(audio,kind,weight,options.received)
+ return {kind,weight,stop}
+}

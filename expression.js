@@ -1,0 +1,243 @@
+import * as T from 'three'
+const {sin,cos,PI,exp,abs,sqrt,min,max}=Math
+const bell=(x,r)=>exp(-x*x/(r*r))
+const soft=(a,b,r,s)=>exp(-a*a/(r*r)-b*b/(s*s))
+const saturate=x=>min(1,max(0,x))
+const lerp=(a,b,f)=>a+(b-a)*f
+const group=(root,x=0,y=0,z=0)=>{
+ const obj=new T.Group()
+ obj.position.set(x,y,z)
+ root.add(obj)
+ return obj
+}
+
+// Every piece uses indexed vertices so the existing renderer can batch the
+// face, ears and nose together, with separate pivots for lids and brows.
+function patch(root,material,cols,rows,sample){
+ const pos=[],uv=[],colors=[],idx=[]
+ for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
+  const u=k/cols,v=j/rows
+  const [x,y,z,r=1,g=1,b=1]=sample(u,v,k,j)
+  pos.push(x,y,z);uv.push(u,v);colors.push(r,g,b)
+  const n=j*(cols+1)+k
+  if(k&&j)idx.push(n-cols-2,n-cols-1,n,n-cols-2,n,n-1)
+ }
+ const geo=new T.BufferGeometry()
+ geo.userData.grid=[cols,rows]
+ geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.setIndex(idx);geo.computeVertexNormals()
+ root.add(new T.Mesh(geo,material))
+}
+
+// Height, temple radius, front and back depths. Interpolate slopes as well
+// as positions so that the chin, jaw and cheeks have no hard ring edges.
+const skull=[
+ [.016,.003,.067,.063],[.022,.024,.089,.023],[.032,.041,.099,-.009],
+ [.046,.053,.103,-.041],[.068,.065,.101,-.065],[.095,.073,.100,-.084],
+ [.113,.078,.101,-.101],[.139,.080,.100,-.116],[.159,.082,.099,-.122],
+ [.181,.083,.098,-.121],[.211,.080,.092,-.114],[.235,.073,.078,-.104],
+ [.255,.057,.055,-.083],[.271,.03,.022,-.048],[.275,.001,-.011,-.013]
+]
+function section(y,c){
+ const n=max(1,skull.findIndex(row=>row[0]>=y-1e-7))
+ const a=skull[n-1],b=skull[n],p=skull[max(0,n-2)],q=skull[min(skull.length-1,n+1)]
+ const d=b[0]-a[0],u=saturate((y-a[0])/d)
+ const left=d*(b[c]-p[c])/(b[0]-p[0]),right=d*(q[c]-a[c])/(q[0]-a[0])
+ return lerp(a[c],b[c],u*u*(3-2*u))+u*(1-u)*(left*(1-u)-right*u)
+}
+
+function contours(i,w){
+ const jaw=.052*cos(4.2*i),nose=.91+.07*sin(i*4),mass=.84+.19*cos(.9*i)
+ const width=y=>w*section(y,1)*(1+jaw*bell(y-.072,.033))
+ function relief(x,y){
+  const d=abs(x)
+  const cheek=.009*soft(d-.047,y-.121,.026,.027)
+  const orbit=-.0047*soft(d-.032,y-.146,.021,.012)+.0059*soft(d-.034,y-.164,.026,.011)
+  const bridge=.0115*soft(d,y-.133,.013,.029)
+  const tip=.0138*soft(d,y-.115,.0125,.0124)
+  const wing=.0086*soft(d-.0132,y-.109,.008,.007)
+  const lip=.0079*soft(d,y-.085,.039,.022)-.0014*soft(d,y-.096,.0031,.006)
+  const chin=.0048*soft(d,y-.046,.024,.013)
+  return cheek*mass+orbit+nose*(bridge+tip+wing)+lip+chin
+ }
+ function at(x,y){
+  const f=section(y,2),b=section(y,3),r=x/width(y)
+  return (f+b)*.5+(f-b)*.5*sqrt(max(0,1-r*r))+relief(x,y)
+ }
+ return {width,at}
+}
+function base(head,i,skin,contour,jaw){
+ const mat=skin.clone()
+ mat.vertexColors=true;mat.side=T.DoubleSide
+ mat.roughness=.62
+ mat.onBeforeCompile=s=>{
+  s.uniforms.speechOpening=jaw
+  s.vertexShader='uniform float speechOpening;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   float jawLine=(1.-smoothstep(.064,.088,position.y))*smoothstep(-.01,.086,position.z);
+   transformed.y-=speechOpening*jawLine*.009;
+   transformed.z-=speechOpening*jawLine*.0026;
+  `)
+  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+   float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+   outgoingLight+=diffuseColor.rgb*vec3(.117,.057,.039)*rim*rim;
+   #include <opaque_fragment>`)
+ }
+ const {width,at}=contour
+ const stubble=i===1||i===4||i===7?.19:.063
+ patch(head,mat,92,72,(u,v)=>{
+  const y=.016+.259*v,q=2*u-1
+  // More samples around the nose and eyes than under the hair.
+  const a=PI*(.415*q+.585*q*q*q)
+  const x=width(y)*sin(a),d=abs(x)
+  const f=section(y,2),b=section(y,3),c=cos(a)
+  const z=c>=0?at(x,y):(f+b)*.5+(f-b)*.5*c
+  const lid=soft(d-.033,y-.148,.024,.012)
+  const under=soft(d-.034,y-.136,.022,.006)
+  const blush=soft(d-.046,y-.12,.023,.016)+.73*soft(d,y-.111,.02,.011)
+  const groove=soft(d-.012,y-.105,.007,.003)+.39*soft(d-.023,y-.083,.009,.009)
+  const beard=soft(d,y-.047,.075,.022)+.6*soft(d,y-.093,.022,.005)
+  const down=soft(d,y-.067,.022,.004)
+  const hue=max(0,c)*blush,shade=max(0,c)*(.29*lid+.087*under+.38*groove+.11*down+stubble*beard)
+  const ao=1-shade-.17*bell(y-.021,.016)-.126*bell(y-.219,.024)
+  return [x,y,z,ao+.052*hue,ao-.168*hue,ao-.117*hue]
+ })
+ for(const sign of [-1,1]){
+  // Helix, antihelix and concha share one continuous surface.
+  patch(head,mat,32,13,(u,v)=>{
+   const a=2*PI*u,up=sin(a),fore=cos(a)
+   const z=-.002+.0155*fore*v-.0054*up*v
+   const y=.13+.027*up*v
+   const rim=bell(v-.83,.124),ridge=bell(v-.49,.141)*(.51-.47*fore)
+   const bowl=bell(v,.4),edge=bell(v-1,.08)
+   const x=width(.13)-.001+.0054+.0068*rim+.0085*ridge-.0029*bowl-.021*edge-.27*z-.0046*up*up*v*v
+   const shade=.91-.43*bowl-.08*bell(v-.66,.095)
+   return [sign*x,y,z,shade+.055,shade*.76,shade*.72]
+  })
+  patch(head,mat,14,6,(u,v)=>{
+   const q=u*2-1,x=sign*(.0093+.0037*q)
+   const y=.1056-.0008*q+.0013*(2*v-1)*sqrt(1-q*q)
+   const tone=.087+.22*q*q+.16*v
+   return [x,y,at(x,y)+.00041,tone,tone*.56,tone*.55]
+  })
+ }
+}
+function eyesAndBrows(head,i,skin,hair,{at}){
+ const eyes=[],brows=[]
+ const detail=new T.MeshStandardMaterial({vertexColors:true,roughness:.55,side:T.DoubleSide})
+ const {r,g,b}=skin.color
+ for(const side of [-1,1]){
+  const x=side*(.0321+.0012*sin(2.13*i)),y=.146
+  const eye=group(head,x,y,0);eyes.push(eye)
+  const slant=-.0009+.00061*sin(i*3.14+.83),size=1+.073*sin(i*1.7)
+  function outline(q,t){
+   const curve=powArch(q)
+   return slant*q+size*curve*lerp(-.0039,.0054,t)
+  }
+  function powArch(q){return max(0,1-q*q)**.74}
+  patch(eye,detail,36,12,(u,v)=>{
+   const q=u*2-1,dx=side*q*.0148,dy=outline(q,v)
+   const z=at(x+dx,y+dy)+.0017+.0031*powArch(q)*sin(PI*v)
+   const r=Math.hypot(dx-side*.00013,dy-.001)
+   const iris=saturate((.00615-r)*2300),pupil=saturate((.00326-r)*2300)
+   const light=(.93-.44*v*v-.23*q*q)
+   const brown=.035+.071*bell(r-.004,.001)*(.97-v)
+   const glint=soft(dx+.0019,dy-.0022,.00091,.001)
+   const a=lerp(.78*light,lerp(brown,.009,pupil),iris)+1.85*glint
+   return [dx,dy,z,a,a*(1-.412*iris)+glint*.54,a*(.94-.55*iris)+glint*.85]
+  })
+  for(const upper of [false,true]){
+   patch(eye,detail,22,5,(u,v)=>{
+    const q=u*2-1,dx=side*q*.0148,curve=powArch(q)
+    const dy=outline(q,+upper)+(upper?1:-1)*(.0045*v-.00029)*curve
+    const z=at(x+dx,y+dy)+.0011+.00127*cos(v*PI*.8)+.00036*curve
+    const lash=upper?1-saturate(v*3.3):.19*(1-v)
+    const crease=1-(upper?.33:.16)*bell(v-.84,.14)
+    return [dx,dy,z,lerp(r*crease,.026,lash),lerp(g*.89*crease,.014,lash),lerp(b*.91*crease,.013,lash)]
+   })
+  }
+  const brow=group(head,x,.163,0);brows.push(brow)
+  const base=new T.Color(hair)
+  patch(brow,detail,28,5,(u,v)=>{
+   const dx=side*lerp(-.018,.028,u)
+   const arch=.001+.0045*sin(PI*.97*u)-.004*u*u*u+.0015*sin(i)*u
+   const thick=(.0031-.0013*u)*sin(PI*u)**.31
+   const dy=arch+(v*2-1)*thick+.00029*sin(62*u+v)
+   const z=at(x+dx,.163+dy)+.0014+.00064*sin(PI*v)
+   const fade=.45*max(abs(2*v-1)**6,abs(2*u-1)**7)
+   return [dx,dy,z,lerp(base.r*1.46,r,fade),lerp(base.g*1.46,g,fade),lerp(base.b*1.46,b,fade)]
+  })
+ }
+ return {eyes,brows}
+}
+
+function lips(head,i,skin,{at}){
+ const lip=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.58})
+ const lower=group(head),inside=group(head,0,.081,0),{r,g,b}=skin.color
+ const h=.0235+.0012*cos(i*2)
+ const line=q=>.081+.00031*cos(PI*q*2)-.00083*q*q
+ patch(inside,lip,28,8,(u,v)=>{
+  const q=2*u-1,x=h*q,shape=1-q*q
+  const dy=(v-1)*.0097*shape-.00122*q*q
+  const z=at(x,line(q))+.0011+.0019*shape
+  const tooth=v>.81&&abs(q)<.78?.49:0
+  return [x,dy,z,.043+tooth,.008+tooth*.914,.009+tooth*.801]
+ })
+ for(const top of [false,true]){
+  patch(top?head:lower,lip,28,6,(u,v)=>{
+   const q=2*u-1,x=q*h
+   const shape=(1-q*q)**.78,thickness=top?.0041+.0014*bell(abs(q)-.31,.19):.00545
+   const y=line(q)+(top?1:-1)*shape*(v*thickness+.00024)
+   const z=at(x,y)+shape*(.0031+.0014*sin(PI*v)-.0028*v*v)+.00026
+   const amount=(1-.7*(v**3))*shape**.41
+   const shade=(1-.46*bell(v,.155))*(top?.82:1)
+   return [x,y,z,r*(1-.16*amount)*shade,g*(1-.48*amount)*shade,b*(1-.34*amount)*shade]
+  })
+ }
+ return {inside,lower}
+}
+
+const rounds=new Set([8,9,10,11,12,13,14,15,16,17])
+export function features(head,i,w,skin,hair){
+ const contour=contours(i,w),jaw={value:0}
+ base(head,i,skin,contour,jaw)
+ const {eyes,brows}=eyesAndBrows(head,i,skin,hair,contour)
+ const {inside,lower}=lips(head,i,skin,contour)
+ let start=0,last=false,tokens=[],previous=-1
+ // The fourth argument can be a chat bubble or a boolean. A synchronized
+ // voice envelope in the fifth slot can control opening instead of the beat.
+ return function expression(time,power=0,reaction=0,talk=false,envelope){
+  if(last!==talk||time<previous){
+   last=talk;start=time
+   tokens=typeof talk==='string'?Array.from(talk):[]
+  }
+  const step=max(0,time-start)*(6.25+.27*sin(i*2.5))
+  const token=tokens.length?tokens[Math.floor(step)%tokens.length]:'가'
+  const phoneme=token.charCodeAt(0)-44032
+  const vowel=phoneme>=0&&phoneme<11172?Math.floor(phoneme/28)%21:-1
+  const round=rounds.has(vowel)?1:0
+  const beat=talk?sin(PI*(step-Math.floor(step)))**1.13:0
+  const pause=/[\s.,!?…]/.test(token)
+  const speech=Number.isFinite(envelope)?saturate(envelope):(talk&&!pause?beat*(round?.58:vowel===20?.42:.93):0)
+  const target=min(1,reaction*.8+power*.154+speech)
+  const ease=previous<0?1:1-exp(-min(.1,max(0,time-previous))*37)
+  previous=time
+  const open=jaw.value=lerp(jaw.value,target,ease)
+  const blink=bell(1-cos(time*(1.63+i*.071)+i*2.187+1.03),.004)
+  const shut=max(reaction,blink)
+  for(let j=0;j<eyes.length;j++){
+   eyes[j].scale.y=max(.092,1-shut-.29*power)
+   eyes[j].rotation.z=(j?1:-1)*(.025*sin(.78*time+i)-.035*reaction)
+   brows[j].rotation.z=(j?1:-1)*(.138*power-.14*reaction+.027*speech)
+   brows[j].position.y=.163-.0022*power+.0019*reaction+.0012*speech
+  }
+  inside.scale.y=.073+open
+  inside.scale.x=1-.17*round*open
+  inside.position.y=.0814
+  lower.position.y=-.00835*open
+  lower.position.z=.00145*open
+  lower.scale.x=1-.062*round*open
+ }
+}

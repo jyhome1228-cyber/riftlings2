@@ -1,0 +1,82 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {strikeFeedback} from './impact.js'
+import {thud} from './impulse.js'
+
+function recorder(){
+ const sources=[]
+ const ctx={state:'running',currentTime:0,sampleRate:48000,
+  createBuffer(channels,n,rate){
+   const data=Array.from({length:channels},()=>new Float32Array(n))
+   return {getChannelData:i=>data[i],duration:n/rate}
+  },
+  createBufferSource(){
+   return {playbackRate:{},start(){sources.push(this)},
+    connect(gain){this.out=gain},disconnect(){this.out=null}}
+  },
+  createGain(){
+   return {gain:{},connect(){},disconnect(){this.done=true}}
+  }
+ }
+ return {ctx,sources}
+}
+
+test('Contact holds distinguish a deflection, a hook, a clean finisher and a heavy strike without changing any game state',()=>{
+ const options=Object.freeze({blocked:true,finisher:true,running:true})
+ const guard=strikeFeedback(null,'왼훅',options)
+ const punch=strikeFeedback(null,'오른훅')
+ const left=strikeFeedback(null,'왼훅')
+ const combo=strikeFeedback(null,'왼훅',{finisher:true})
+ const slam=strikeFeedback(null,'골프채',{style:'overhead'})
+ assert.equal(guard.kind,'guard')
+ assert.equal(slam.kind,'slam')
+ for(const property of ['weight','stop']){
+  const values=[guard,punch,left,combo,slam].map(x=>x[property])
+  assert.ok(values.every((x,i)=>x>0&&(!i||x>values[i-1])))
+ }
+ assert.ok(strikeFeedback(null,'오른훅',{running:true}).weight>punch.weight)
+ assert.ok(strikeFeedback(null,'골프채',{style:'overhead',running:true,finisher:true}).stop<=.09)
+})
+
+test('A three-target sweep plays one transient. Repeat blows reuse buffers with distinct playback speeds',()=>{
+ const {ctx,sources}=recorder()
+ for(let n=0;n<3;n++)strikeFeedback(ctx,'골프채',{style:'sweep'})
+ assert.equal(sources.length,1)
+ ctx.currentTime+=.6
+ strikeFeedback(ctx,'골프채',{style:'outward'})
+ assert.equal(sources.length,2)
+ assert.equal(sources[0].buffer,sources[1].buffer)
+ assert.notEqual(sources[0].playbackRate.value,sources[1].playbackRate.value)
+ const gain=sources[0].out
+ sources[0].onended()
+ assert.equal(sources[0].out,null)
+ assert.ok(gain.done)
+ ctx.state='suspended'
+ const {kind}=strikeFeedback(ctx,'발차기')
+ assert.equal(kind,'kick')
+ assert.equal(sources.length,2)
+})
+
+test('Strike transients are stereo, bounded, fade out and leave no constant or clipped signal',()=>{
+ const {ctx,sources}=recorder()
+ for(const type of ['오른훅','왼훅','구르기','니킥','발차기','날아차기','뒤돌려차기','되돌려차기','골프채','던지기','사격']){
+  ctx.currentTime+=1
+  strikeFeedback(ctx,type)
+ }
+ const [right,left]=sources
+ assert.notDeepEqual(right.buffer.getChannelData(0),left.buffer.getChannelData(0))
+ for(const src of sources){
+  assert.ok(src.out.gain.value>0&&src.out.gain.value<1)
+  const l=src.buffer.getChannelData(0),r=src.buffer.getChannelData(1)
+  assert.notDeepEqual(l,r)
+  for(const signal of [l,r]){
+   assert.ok(signal.every(s=>Math.abs(s)<.81))
+   assert.ok(signal.slice(0,480).some(s=>Math.abs(s)>.28))
+   assert.ok(Math.abs(signal[0])===0&&Math.abs(signal.at(-1))===0)
+  }
+ }
+ thud(ctx,'swish',.52)
+ const swish=sources.at(-1)
+ assert.ok(swish.buffer.duration<.2)
+ assert.ok(swish.buffer.getChannelData(0).every(x=>Math.abs(x)<1))
+})

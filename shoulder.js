@@ -1,0 +1,35 @@
+import {MathUtils,Vector3} from 'three'
+const {sin,cos,tan}=Math
+// The camera knows about the controls and obstructions, never the opponent,
+// striking hand, animation progress or impulse. Heading remains independent
+// of where the character aims his hands, even very close to a wall.
+export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, gun, clip, cabinetClip){
+ const portrait=camera.aspect<.8
+ const side=riding?0:MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat)
+ const anchor=player.clone().setY(1.31-.105*seat)
+ const shoulder=anchor.clone()
+ shoulder.x+=cos(yaw)*side
+ shoulder.z+=sin(yaw)*side
+ anchor.lerp(shoulder,Math.min(clip(anchor,shoulder),cabinetClip(anchor,shoulder)))
+ const back=new Vector3(-sin(yaw),0,cos(yaw))
+ let range=MathUtils.lerp(3.1-close*(portrait?.64:.96),portrait?2.09:1.90,seat)
+ if(carZ< -12.4&&carZ> -17.4){range=1.52;anchor.y=1.42}
+ if(riding){
+  anchor.y=1.63
+  if(portrait)anchor.x*=.36
+ }
+ if(gun&&carZ< -16.7)anchor.y=1.42
+ const eye=anchor.clone().addScaledVector(back,range)
+ range*=Math.min(clip(anchor,eye),cabinetClip(anchor,eye))
+ const elevation=riding?.01:pitch
+ camera.position.copy(anchor)
+ if(range<.72)camera.position.y=1.59
+ else{
+  camera.position.addScaledVector(back,range)
+  const lift=.28*(1-MathUtils.smoothstep(range,.72,1.29))
+  camera.position.y=MathUtils.clamp(anchor.y+lift+range*tan(elevation),.23,gun?2.03:3.39)
+ }
+ camera.rotation.set(-elevation,-yaw,0,'YXZ')
+ camera.updateMatrixWorld()
+ return range
+}

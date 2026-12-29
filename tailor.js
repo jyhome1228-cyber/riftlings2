@@ -8,7 +8,8 @@ const soles=new T.MeshLambertMaterial({color:0x101317})
 const thread=new T.MeshPhongMaterial({color:0x242326,shininess:16,specular:0x3e3b33})
 const horn=new T.MeshPhongMaterial({color:0x26232a,shininess:23,specular:0x827567})
 const shade=new T.MeshLambertMaterial({color:0x171a20,side:T.DoubleSide})
-const shades=[0xdca384,0xc99776,0xe6ae8e,0xe3a68c,0xd79c75,0xc48768,0xe1ac92,0xc39278]
+const shades=[0xe2aa88,0xcc9576,0xeabc9f,0xe3a68c,0xd79c75,0xc48768,0xe1ac92,0xc39278]
+const hair=[0x211d20,0x443c39,0x322521,0x2a2220,0x413634,0x29201f,0x332424,0x302c2c]
 const ties=[0x324873,0x662f39,0x30394c,0x684546,0x2b4355,0x713b34,0x3e4940,0x2d384d]
 
 // Bake soft occlusion into the wool. A shared vertex colour layer keeps
@@ -161,7 +162,7 @@ export function dressActor({body,torso,head,oval,group,coat,i}){
  const drape=jacket(torso,suit,skin,shirt,tie,waist,chest,oval)
  oval(body,pants,0,-.016,-.005,.364*waist,.193,.235)
  oval(head,skin,0,.035,-.008,.116,.137,.117)
- const expression=portrait(head,i,skin)
+ const expression=portrait(head,i,skin,hair[index])
  const limbs=[]
  for(const j of [-1,1]){
   const arm=group(torso,j*.218,.505,0),elbow=group(arm,0,-.31),hand=group(elbow,0,-.29)

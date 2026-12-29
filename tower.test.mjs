@@ -34,7 +34,8 @@ function session(mobile){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended})'
+  .replace('const draw=makeLens(renderer,camera)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,pitch,drinking,chat})'
  const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
@@ -58,8 +59,14 @@ function session(mobile){
   else{up('KeyW');up('KeyS')}
  }
  const use=()=>mobile?byId('sit').onpointerdown({preventDefault(){}}):tap(state().seated?'KeyC':'KeyE')
- const hit=()=>mobile?byId('jab').onpointerdown():state().canvas.onpointerdown({pointerType:'mouse',button:0})
- const kick=()=>mobile?byId('special').onpointerdown():state().canvas.onpointerdown({pointerType:'mouse',button:2})
+ // Pointer lock is unavailable in this headless renderer. Complete the tap.
+ function click(button){
+  const e={pointerType:'mouse',button,pointerId:1,clientX:400,clientY:260}
+  state().canvas.onpointerdown(e)
+  state().canvas.onpointerup(e)
+ }
+ const hit=()=>mobile?byId('jab').onpointerdown():click(0)
+ const kick=()=>mobile?byId('special').onpointerdown():click(2)
  const jump=()=>mobile?byId('jump').onpointerdown():tap('Space')
  function counter(){
   use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
@@ -80,7 +87,7 @@ function session(mobile){
   until(({floors})=>floors.choosing);stop()
  }
  step(4)
- return {byId,state,step,until,key,up,tap,walk,stop,use,hit,kick,jump,counter,ride,headForLift}
+ return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift}
 }
 
 test('Keyboard: 3F door → 2F equipment → lobby visitor → weapon decision and security response',()=>{
@@ -366,15 +373,67 @@ test('Touch actions: club drop and pickup, grounded spin, airborne kick, dodge a
  assert.ok(p.club)
 })
 
+
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through Kim’s hit and two hooks, drink and restore a single cup',()=>{
+ const {byId,state,step,until,walk,stop,use,hit,tap,key,up}=session(mobile)
+ const drink=()=>mobile?byId('drink').onpointerdown({preventDefault(){}}):tap('KeyH')
+ assert.equal(state().chat.current.who,state().p)
+ use();step(39)
+ walk(true);until(s=>s.story.phase==='message')
+ // Allow a slight off-centre input just before Kim's first swing.
+ key('ArrowRight');step(2);up('ArrowRight')
+ const start=state().camera.quaternion.clone(),look=state().yaw
+ until(s=>s.story.phase==='confront');stop()
+ assert.equal(state().chat.current.who,state().kim)
+ assert.equal(state().chat.current.text,state().kim.msg)
+ until(s=>s.story.phase==='counter')
+ assert.equal(state().p.hp,94)
+ assert.equal(byId('drink').hidden,false)
+ assert.equal(state().yaw,look)
+ const stock=state().items.filter(it=>it.full)
+ assert.equal(stock.length,16)
+ drink()
+ const cup=state().holding
+ assert.equal(cup.kind,'coffee')
+ const seat=cup.start.clone()
+ step(25)
+ assert.equal(state().p.hp,94)
+ assert.ok(cup.full)
+ until(s=>s.p.hp===100)
+ assert.equal(cup.full,false)
+ assert.ok(cup.surface.length>=2&&cup.surface.every(part=>!part.visible))
+ until(s=>!s.holding)
+ assert.equal(cup.owner,null)
+ assert.ok(cup.node.position.distanceTo(seat)<1e-6)
+ drink()
+ assert.equal(state().items.filter(it=>it.full).length,15)
+ assert.ok(!state().holding)
+ // Kim steps away after his attack. Walk toward him before retaliating.
+ walk(true);until(s=>s.p.pos.distanceTo(s.kim.pos)<1.04);stop()
+ hit();step(4);hit()
+ const moves=new Set()
+ for(let i=0;i<27;i++){
+  step()
+  const {camera,p,pitch,yaw}=state()
+  assert.equal(pitch,.175);assert.equal(yaw,look)
+  assert.ok(camera.quaternion.angleTo(start)<.000001)
+  if(p.swing)moves.add(p.swing.type)
+ }
+ assert.ok(moves.has('오른훅')&&moves.has('왼훅'))
+ assert.ok(state().kim.hp<120)
+ tap('KeyM');assert.ok(!state().chat.enabled)
+ tap('KeyM');assert.ok(state().chat.enabled)
+})
 test('C stands, E stays contextual, both Shift keys drive forward strikes and stationary jumps spin',()=>{
- const {state,step,until,key,up,tap,walk,stop,hit}=session(false)
+ const {state,step,until,key,up,tap,walk,stop,hit,click}=session(false)
  tap('KeyE');step(2)
  assert.equal(state().seated,true)
  tap('KeyC');step(38)
  assert.equal(state().seated,false)
  walk(true);until(s=>s.story.phase==='confront');stop()
  until(s=>s.story.phase==='counter');step(6)
- const kick=()=>state().canvas.onpointerdown({pointerType:'mouse',button:2})
+ const kick=()=>click(2)
  key('ShiftRight');walk(true);hit()
  assert.ok(state().p.swing.running)
  until(s=>s.kim.hp<120);stop();up('ShiftRight')
@@ -492,7 +551,7 @@ test('A passerby who lingers attracts a provocation and a jump kick can land aft
  const {counter,state,step,until}=session(false)
  counter()
  const {p,staff}=state()
- const bully=staff.find(o=>o.name==='정 차장')
+ const bully=staff.find(o=>o.name==='박 과장')
  p.pos.set(.62,0,-3.68)
  until(()=>bully.count>0,510)
  assert.ok(bully.msg&&bully.riseAt&&!bully.swing)

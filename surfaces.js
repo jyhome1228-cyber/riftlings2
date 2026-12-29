@@ -45,7 +45,7 @@ function packSurface(ctx,type){
  const heights=new Uint8Array(n*n)
  for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]
  // Retain the distinctive oak grain, soften the mottling of painted plaster.
- const contrast=[1.07,.67,.84][type]
+ const contrast=[1.15,.49,.88][type]
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const pos=512*y+x,i=4*pos
   pixels[i]=128+(heights[pos]-128)*contrast
@@ -141,7 +141,7 @@ export function interior(mat,kind='solid'){
       float sideShade=smoothstep(5.4,7.,ax);
       float fringe=1.-.30*(1.-edgeY)*(1.-edge);
       outgoingLight*=vec3(.91,.96,1.04)*(.88+.10*lamp+.04*low-.16*sideShade)*fringe;
-      outgoingLight+=vec3(.126,.085,.05)*daylight*(.45+low);
+      outgoingLight+=vec3(.02,.014,.01)*daylight*(.45+low);
     }else if(wp.z>-23.02){
       float wide=1.-smoothstep(-18.1,-17.9,wp.z);
       float inSuite=(1.-wide)*smoothstep(1.98,2.14,ax);
@@ -243,11 +243,15 @@ function glassMarks(){
   }
  })
 }
-export function glazing(frost=false){
+export function glazing(frost=false,sky=null){
  const mat=new T.MeshPhongMaterial({color:frost?0xafc7c6:0x85a6ac,side:T.DoubleSide,transparent:true,opacity:frost?.44:.086,specular:0x424d4f,shininess:frost?12:76,depthWrite:false})
  mat.forceSinglePass=true
- mat.customProgramCacheKey=()=>frost?'etch':'glass'
+ mat.customProgramCacheKey=()=>frost?'etch':sky?'skyglass':'glass'
  mat.onBeforeCompile=s=>{
+  if(sky){
+   s.uniforms.horizonTexture={value:sky}
+   s.fragmentShader='uniform sampler2D horizonTexture;\n'+s.fragmentShader
+  }
   if(!frost){
    s.uniforms.wipes={value:wipeMask??=glassMarks()}
    s.vertexShader='varying vec2 paneUv;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n paneUv=uv;')
@@ -261,7 +265,10 @@ export function glazing(frost=false){
    vec3 wp=cameraPosition-inverseTransformDirection(dir,viewMatrix)*length(vViewPosition);
    vec2 projected=wp.xz+r.xz*((3.48-wp.y)/max(.01,r.y));
    vec2 rect=abs(mod(projected+vec2(1.,1.5),vec2(2.,3.))-vec2(1.,1.5));
-   float studio=(1.-smoothstep(.44,.65,rect.x))*(1.-smoothstep(.07,.23,rect.y))*smoothstep(-8.1,-7.7,projected.y);
+   vec2 stripHit=wp.xz+r.xz*((3.05-wp.y)/max(.01,r.y));
+   float studio=(1.-smoothstep(1.74,1.95,abs(abs(stripHit.x)-3.21)))*
+    (1.-smoothstep(.11,.239,abs(mod(stripHit.y+6.525,3.45)-1.725)))*
+    smoothstep(-7.,-4.8,stripHit.y)*(1.-smoothstep(5.7,6.1,stripHit.y));
    float led=(1.-smoothstep(.025,.139,abs(abs(projected.x)-1.25)))*
     (1.-smoothstep(1.1,1.33,abs(mod(-projected.y-8.,3.)-1.5)))*
     (1.-smoothstep(-8.1,-7.7,projected.y))*smoothstep(-23.,-22.5,projected.y);
@@ -294,6 +301,19 @@ export function glazing(frost=false){
     outgoingLight+=vec3(.47,.63,.61)*bevel;
     diffuseColor.a+=wipe*.37+.22*edge+.039*horizon+.064*bevel;
    `}
+   ${sky?`
+    // Parallax re-projection onto the distant skyline. The mask clips the
+    // reflection to the rear window wall, even as a glass door is sliding.
+    float travel=(7.97-wp.z)/max(.01,r.z);
+    vec2 panel=wp.xy+r.xy*travel;
+    vec2 viewHit=wp.xy+r.xy*((37.-wp.z)/max(.01,r.z));
+    vec2 coord=vec2(.5-viewHit.x/98.,.5+(viewHit.y-1.)/39.);
+    float opening=smoothstep(.12,.35,r.z)*smoothstep(.65,.81,panel.y)*(1.-smoothstep(2.82,3.45,panel.y))*(1.-smoothstep(6.85,7.,abs(panel.x)));
+    opening*=smoothstep(.018,.065,abs(mod(panel.x+.7,1.4)-.7));
+    vec3 skyColor=texture2D(horizonTexture,coord).rgb;
+    outgoingLight+=skyColor*opening*(.62+angle);
+    diffuseColor.a+=.118*opening;
+   `:''}
    diffuseColor.a=min(.94,diffuseColor.a);
    #include <opaque_fragment>`)
  }

@@ -7,12 +7,13 @@ const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const {damp,clamp,smoothstep:ss,lerp}=MathUtils
 const right=new V(1,0,0),up=new V(0,1,0),forward=new V(0,0,1)
 const local=new V(),pole=new V(),goal=new V(),aim=new V(),a=new V(),b=new V()
-const q1=new Q(),q2=new Q()
+const q1=new Q(),q2=new Q(),wrist=new Q(),relative=new Q()
 const bell=(t,start,peak,end)=>ss(t,start,peak)*(1-ss(t,peak,end))
 const kneeFlex=2.184
 const bentKnee=new V(0,-.432-kneeZ*S(kneeFlex),kneeZ*C(kneeFlex))
 
 export function carryFrame(o,item){
+ if(o.drinkFrame?.item===item)return o.drinkFrame
  if(o.haul?.item===item)return o.haul
  return {position:item.node.position.clone(),quaternion:item.node.quaternion.clone()}
 }
@@ -63,9 +64,9 @@ function handheld(o,item,reach,t,walk){
  let f=o.haul
  if(!f||f.item!==item||f.origin!==item.start){
   f=o.haul={item,origin:item.start,position:new V(),quaternion:new Q(),grip:new V(),
-   start:item.start.clone(),rot:item.rot.clone(),dir:1}
+   start:item.start.clone(),rot:item.rot?.clone()||new Q(),dir:1}
  }
- const mug=item.label==='머그컵',book=item.diary||item.label==='책'||item.label==='다이어리'
+ const mug=item.kind==='coffee'||item.coffee||item.label==='머그컵',book=item.diary||item.label==='책'||item.label==='다이어리'
  f.grip.set(mug?.093:book?-.088:-.14,-.002,mug?0:.063)
  if(item.cosmetic)f.grip.set(-.018,0,.012)
  const wind=bell(t,0,.15,.313),drive=ss(t,.143,.348),sway=walk*.024
@@ -117,6 +118,40 @@ function palm(o,limb,pt,weight,sideSpread=1,under=-1){
  bend(arm,elbow,local,pole,.31,.29+palmLength,-1,weight)
 }
 
+// The ceramic rim pivots around the moving lips. In the working frame the
+// handle points to the actor's right (-X); the model itself faces +X.
+function holdCup(o,item,limb,amount,raise,sip){
+ const {head,torso}=o,{arm,elbow,hand,fingers}=limb
+ const f=o.drinkFrame??={position:new V(),quaternion:new Q()}
+ f.item=item
+ torso.getWorldQuaternion(f.quaternion)
+ head.getWorldQuaternion(q1)
+ f.quaternion.slerp(q1,raise)
+ f.quaternion.multiply(q2.setFromAxisAngle(right,-.095*raise-.38*sip))
+ torso.localToWorld(f.position.set(-.154,.212,.402))
+ head.localToWorld(goal.set(0,.08,.115))
+ goal.sub(a.set(0,.079,-.065).applyQuaternion(f.quaternion))
+ f.position.lerp(goal,raise)
+ // Arc away from the chest, then close the last few centimetres to the lips.
+ f.position.add(b.set(-.028,0,.092).applyQuaternion(f.quaternion).multiplyScalar(S(PI*raise)))
+ // Raise the knuckles with the forearm. Pivot about the gripping fingers
+ // so the wrist does not fold sideways as the elbow moves below the chin.
+ wrist.copy(f.quaternion).multiply(q1.setFromAxisAngle(right,-PI*.5-.736*raise))
+ goal.set(-.129,.008,0).applyQuaternion(f.quaternion).add(f.position)
+ goal.add(a.set(0,.076,0).applyQuaternion(wrist))
+ torso.worldToLocal(goal)
+ pole.set(-.34-.36*raise,-1,-.18)
+ bend(arm,elbow,goal,pole,.31,.29,-1,amount)
+ elbow.getWorldQuaternion(relative).invert()
+ hand.quaternion.slerp(relative.multiply(wrist),amount)
+ fingers.rotation.z=lerp(fingers.rotation.z,1.62,amount)
+ f.quaternion.multiply(q2.setFromAxisAngle(up,PI))
+ if(amount<1){
+  f.position.lerp(o.haul.position,1-amount)
+  f.quaternion.slerp(o.haul.quaternion,1-amount)
+ }
+}
+
 function pace(o,dt){
  if(!o.footwork)o.footwork={x:o.pos.x,z:o.pos.z,phase:0,dx:0,dz:1,run:0,fast:0}
  const w=o.footwork
@@ -143,6 +178,11 @@ export function createPose({p,dist,state}){
  const item=me?holding:o.holding,reach=.78-((me?reachTime:o.reachTime)||0)
  const tail=(me?throwTime:o.throwTime)||0,throwing=tail>0,toss=throwing?.54-tail:0
  const heavy=!!item?.bulky
+ const cup=(item?.kind==='coffee'||item?.coffee===true)&&!heavy&&!o.down&&!swing&&o.hp>0
+ const drink=cup&&!throwing&&Number.isFinite(o.drinkPhase)?clamp(o.drinkPhase,0,1):0
+ const raise=ss(drink,.035,.403)*(1-ss(drink,.684,.987))
+ const sipTilt=ss(drink,.405,.581)*(1-ss(drink,.603,.688))
+ if(!cup)o.drinkFrame=null
  if(!throwing&&!item)o.haul=null
  const finish=throwing&&!item?o.haul:null
  const windThrow=bell(toss,0,.16,.29),launch=bell(toss,.145,.33,.54)
@@ -173,16 +213,37 @@ export function createPose({p,dist,state}){
  const walk=gait*C(w.phase+.394*w.run)
  const bob=gait*(.5-.5*C(2*w.phase+.68*w.run-.94*w.fast))
  const running=me&&(o.sprinting||o.moving&&w.run>.58)
- const effort=timing(t),wind=bell(t,0,.153,.337),follow=bell(t,.41,.533,.72)
- const hip=ss(t,.087,.342)*(1-ss(t,.465,.863))
+ // Feet initiate the turn, hips lead shoulders, fist arrives at t=.43.
+ // Retract before the combo handoff at .72 so the next hook starts in guard.
+ const effort=timing(t)*(1-ss(t,.518,leg?.818:.734))
+ const wind=bell(t,0,leg?.164:.144,.332),follow=bell(t,.407,.521,.716)
+ const hip=ss(t,leg?.117:.089,.361)*(1-ss(t,.46,leg?.86:.758))
+ const turn=bell(t,.067,.372,.723),chamber=leg?bell(t,.014,.229,.438):0
  const transfer=down?1-ss(1.65-down,0,.167):0
- const r=down?(o.launchReaction||0)*transfer:S(PI*Math.pow(clamp(1-o.hit/.34,0,1),.55))*(o.hit<=.121&&o.block>.66?.41:1)
- const recoil=o.react==='왼훅'?-1:1,bodyBlow=['발차기','니킥'].includes(o.react)
+ // Absorb a clean blow in stages. The cheek turns first, the ribs follow,
+ // then the knees flex to catch the weight. A block instead gives way at
+ // the forearms. All motion is local to the skeleton, including recovery.
+ const blocked=!!o.guardedHit&&o.hit>0
+ const response=down||!(o.hit>0)?1:clamp(1-o.hit/(blocked?.12:.34),0,1)
+ const recoil=o.react==='왼훅'?-1:1
+ const bodyBlow=o.react==='발차기'||o.react==='니킥'
+ const absorb=blocked?bell(response,0,.29,.97):0
+ const r=down?(o.launchReaction||0)*transfer:bell(response,0,.305,1)*(blocked?.31:1)
+ const snap=blocked?.095*absorb:down?r:bell(response,0,.182,.819)-.106*bell(response,.63,.817,1)
+ const sink=down?r:bell(response,.065,.435,1)*(blocked?.39:bodyBlow?1.38:1)
+ const twist=(bodyBlow?.31:1)*recoil
  const frame=heavy?load(o,item,reach,toss,walk):item?handheld(o,item,reach,toss,walk):null
  const dip=(item||throwing)?bell(reach,0,.237,.61):0
  const depth=item?clamp((1.23-(item.start?.y??1)+(item.kind==='pot'?.33*(item.size||1):0))*.95,.12,1):0
  const fling=o.flight,stagger=down?(o.launchStagger||0)*transfer:fling?ss(fling.range,.68,2.3)*bell(fling.t/fling.duration,0,.284,1):0
  if(!down){o.launchStagger=stagger;o.launchReaction=r}
+ // A colleague addressing the player leans in, one hand gesturing.
+ // Keep the gesture separate from attack poses and their contact timing.
+ const waiting=!seat&&!club&&!me&&!o.security&&!o.count&&!o.hit&&!swing&&!down&&!loaded&&!o.moving
+ o.atEase=damp(o.atEase??(waiting?1:0),waiting?1:0,13,dt)
+ const relax=o.atEase*(1-gait),chat=relax*(o.time>0?1:0)
+ const breathe=S(1.87*elapsed+.8*o.i),beat=S(3.05*elapsed+1.3*o.i)
+ const sign=o.i%2===0?1:-1
  const engaged=!running&&!seat&&!standing&&!lift&&!o.gun&&!loaded&&!down&&(swing||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
  const guard=!running&&(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
  o.block=damp(o.block||0,guard?1:0,running?28:18,dt)
@@ -190,7 +251,7 @@ export function createPose({p,dist,state}){
  const sprint=swing?.running?bell(t,0,.43,.925):0
  const strikeGuard=leg?ss(t,0,.28)*(1-ss(t,.49,.89)):ss(t,0,.21)*(1-ss(t,.41,.73))
  const stance=max(o.stance,running?strikeGuard:effort,wind*.66,club&&o.practice?.82:0),base=stance*(1-gait*.83)
- const weight=spin?0:leg?-side*(.96*hip+.26*effort):side*(wind*.71-hip*.57)
+ const weight=spin?0:leg?-side*(.95*hip+.21*effort+.49*chamber):side*(wind*.76-hip*.65)
  const wave=base*S(elapsed*4.6+o.i)
  const contact=ss(t,.12,.43)*(1-ss(t,.51,.8))
  if(swing&&!driving){
@@ -207,24 +268,42 @@ export function createPose({p,dist,state}){
  const loadThrow=brace?bell(toss,0,.129,.288):0
  body.position.set(.022*gait*S(w.phase)+.081*weight+.015*wave+.039*windThrow-.053*launch,
   .903-.284*squat-.355*seat-(.056+.056*w.run)*gait+(.041+.069*w.run)*bob+.004*S(elapsed*3+o.i)+lift
-   -base*(.055+.023*wind+.008*wave)-.037*r-.244*dip*depth+.112*stagger-.074*loadThrow-.034*launch-.094*landing,
-  (knee?.033:leap?.107:leg?-.007:.065)*hip-.039*wind-.044*r+.101*dip+.071*launch-.059*windThrow+.053*dash)
+   -base*(.055+.023*wind+.008*wave)-.055*sink-.244*dip*depth+.112*stagger-.074*loadThrow-.034*launch-.094*landing,
+  (knee?.033:leap?.107:leg?-.007:.065)*hip-.039*wind-.054*sink+.101*dip+.071*launch-.059*windThrow+.053*dash)
  if(leap)body.position.y+=min(0,height)
+ body.position.x-=.026*sink*twist
  body.rotation.set(0,-walk*.092-side*(leg?.18:.28)*hip+side*.154*wind,.029*gait*S(w.phase)-.059*weight,'XYZ')
- torso.rotation.set(.35*squat+.064*seat+(bodyBlow?.51:-.21)*r+(leg?(knee?-.07:-.32):.124)*effort+(.052+.145*w.run)*gait,
+ torso.rotation.set(.35*squat+(me?.153:.064)*seat+(bodyBlow?.51:-.21)*r+(leg?(knee?-.07:-.32):.124)*effort+(.052+.145*w.run)*gait,
   -side*((leg?.21:.481)*effort-.31*wind+.075*follow)+walk*.15,-.102*side*effort,'XYZ')
- torso.rotation.y+=.11*base+.253*r*recoil
- torso.rotation.z+=.147*r*recoil
+ torso.rotation.y+=.11*base+.326*r*twist
+ torso.rotation.z+=.157*r*twist
  torso.rotation.x+=.116*base+.024*wave+(.546+.572*depth)*dip-.124*windThrow+.359*launch-.397*stagger+.119*dash+.139*landing
- head.rotation.set(-.267*r+.07*effort+.082*base-.17*dip,.634*r*recoil-torso.rotation.y*.54,.246*r*recoil,'XYZ')
+ head.rotation.set((bodyBlow?.127:-.284)*snap+.095*absorb+.07*effort+.082*base-.17*dip,
+  .697*snap*twist-torso.rotation.y*.54-body.rotation.y*.49*turn,.221*snap*twist,'XYZ')
  head.rotation.x-=.205*dash+.082*landing
  body.rotation.y-=.158*windThrow-.193*launch
+ if(relax>.001){
+  body.position.x+=sign*relax*(.028+.009*breathe)
+  torso.rotation.z-=sign*.053*relax
+  torso.rotation.y+=relax*(.083*sign+.018*breathe)
+  torso.rotation.x+=chat*(.052+.016*breathe)
+  head.rotation.y+=relax*(.19*S(.86*elapsed+o.i)-sign*.064)
+  head.rotation.x+=chat*(.076+.049*beat)+relax*.026*S(.62*elapsed+o.i)
+  head.rotation.z+=sign*.036*breathe*relax
+ }
  if(me){
-  const weight=1-effort
+  const weight=(1-effort)*(1-raise)
   torso.rotation.y+=look*.245*weight
   if(rise){torso.rotation.x+=.4*S(PI*min(1,(1-rise)/.53));torso.rotation.y+=Math.sign(seatX)*.47*S(PI*rise);body.position.y+=.023*abs(S(4*PI*rise))}
   head.rotation.y+=look*.65*weight
-  head.rotation.x+=tilt*.8*weight
+  head.rotation.x+=tilt*.8*weight-.047*seat
+ }
+ if(raise>0){
+  torso.rotation.x+=.033*raise-.068*sipTilt
+  torso.rotation.y+=.069*raise
+  head.rotation.y-=.112*raise
+  head.rotation.x+=.061*raise-.208*sipTilt
+  head.rotation.z+=.032*raise
  }
  if(throwing&&!heavy&&!finish?.item.bulky)torso.rotation.y+=-.42*windThrow+.5*launch
  if(knee&&swing.target&&contact){
@@ -257,7 +336,7 @@ export function createPose({p,dist,state}){
   torso.rotation.y-=side*.176*sprint
   head.rotation.x-=sprint*.108
  }
- const sip=me&&item?.label==='머그컵'&&o.sip>0?.94-o.sip:0
+ const sip=me&&!cup&&item?.label==='머그컵'&&o.sip>0?.94-o.sip:0
  if(sip){
   const weight=ss(sip,0,.336)*(1-ss(sip,.628,.94))
   const tilt=bell(sip,.315,.527,.735)
@@ -291,7 +370,7 @@ export function createPose({p,dist,state}){
  torso.rotation.x-=alarm*.22
  head.rotation.x-=alarm*.11
  if(club)golfFrame(o,swing?.t||0,elapsed,walk,leg,seat,stagger,me)
- o.expression(elapsed,driving?timing(swing.t):effort,max(r,ss(down,0,.27)),o.time>0)
+ o.expression(elapsed,driving?timing(swing.t):effort,max(r,snap,ss(down,0,.27)),o.time>0&&o.hp>0&&o.msg?o.msg:false,o.speechLevel)
  for(const l of limbs){
   const {shoe,j,arm,elbow,hand,fingers,thigh,knee:shin}=l
   const active=j===side,strike=active?effort:0
@@ -303,13 +382,16 @@ export function createPose({p,dist,state}){
   const strideLength=w.step*2*plant
   const stride=(swinging?ss(u,0,.972)-.5:.5-u)*strideLength*gait
   const liftOff=swinging?S(u*PI)*gait:0
-  const drive=leg&&!active?effort:active?hip*.37:0
-  let x=j*(.116+.072*base+.04*squat+.035*dip)+w.dx*stride
-  let z=j*(.145*base+.057*squat)+w.dz*stride+.033*weight
+  const pivot=(leg?(!active?turn:0):active?turn*.51:0)*(1-gait)*(fly||spin?0:1)
+  const angle=j*(.061+.133*base)
+  const toe=angle+(leg?j:-j)*(knee?.29:.52)*pivot
+  // Pivot about the planted forefoot as the rear hip comes around.
+  let x=j*(.116+.072*base+.04*squat+.035*dip)+w.dx*stride+.152*(S(angle)-S(toe))
+  let z=j*(.145*base+.057*squat)+w.dz*stride+.152*(C(angle)-C(toe))
   if(swinging)z+=w.dz*dash*(.114*bell(u,.38,.79,1)-.081*bell(u,0,.21,.4))
-  const toe=j*(.061+.133*base+.58*drive)
   let footPitch=(swinging?.235*(1-ss(u,0,.24))+.54*bell(u,0,.26,.769)-.12*ss(u,.67,.95):.235*ss(u,.659,1)-.12*(1-ss(u,0,.174)))*gait
   footPitch+=swinging?(.415*w.run+.176*w.fast)*bell(u,0,.275,.745)*gait:0
+  footPitch+=(leg?.071:.224)*pivot
   const heelLift=footPitch>0?.203*S(footPitch):-.076*S(footPitch)
   const plantStrike=sprint*(leg&&!active?1:leg?0:.78)
   let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast)+heelLift,.063,plantStrike)
@@ -400,10 +482,50 @@ export function createPose({p,dist,state}){
    -j*dash*(.16-.128*pump),j*(.106+.397*lift+.052*dash)+.308*crossing*walk,'YXZ')
   elbow.rotation.set(-.197-seat*1.238-gait*(.217+.849*w.run)-dash*(.22-.309*pump),0,0)
   hand.rotation.set(0,0,0);fingers.rotation.z=-j*(.188+.745*dash)
+  if(relax>.001){
+   if(j===sign){
+    const wave=ss(.21+.32*breathe+.47*chat,0,1)
+    const gesturing=chat>.01
+    const tuck=o.i%3===0?.79:.19
+    const emphasis=gesturing?.68+.32*wave:tuck
+    goal.set(j*(.236+.074*beat*emphasis),.038+(.28+.052*beat)*emphasis,.123+(.21+.039*breathe)*emphasis)
+    pole.set(j*.48,-1,-.37)
+    bend(arm,elbow,goal,pole,.31,.341,-1,relax*emphasis)
+    hand.rotation.y-=j*relax*emphasis*.85
+    fingers.rotation.z-=j*relax*(.32+.09*breathe)
+   }else{
+    elbow.rotation.x-=relax*(.147+.08*breathe)
+    arm.rotation.x+=relax*.12
+    fingers.rotation.z-=j*relax*.39
+   }
+  }
+  if(me&&seat>0&&!loaded&&!down){
+   // Reach across the desktop in seat space. Keep wrists level as the
+   // torso breathes, then release them before the pelvis leaves the chair.
+   const armWeight=ss(seat,.42,1)
+   const mouse=j<0
+   const tap=S(elapsed*7.6)*S(elapsed*3.1)*.003
+   goal.set(seatX+(mouse?.343:-.109),mouse?.863:.852+tap,o.pos.z-(mouse?.600:.615))
+   torso.worldToLocal(goal)
+   pole.set(.36*j,-1,-.18)
+   bend(arm,elbow,goal,pole,.31,.29,-1,armWeight)
+   elbow.getWorldQuaternion(relative).invert()
+   wrist.copy(root.quaternion).multiply(q1.setFromAxisAngle(right,-PI*.5))
+    .multiply(q2.setFromAxisAngle(up,-j*PI*.5))
+   hand.quaternion.slerp(relative.multiply(wrist),armWeight)
+   fingers.rotation.z=-j*(mouse?.24:.29+tap*24)*seat
+  }
   if((o.block>.01||stance>.01)&&!o.gun&&!loaded){
    const v=max(o.block,stance*.94)
    goal.set(j*(.145+.027*wind),.514+.124*o.block+.04*j,.28+.043*j)
-   if(!leg&&active){goal.z-=.094*wind;goal.x+=j*.102*wind}
+   if(absorb){
+    const give=absorb*(j===recoil?1:.56)
+    goal.z-=.072*give
+    goal.y+=.032*give
+    goal.x-=j*.023*give
+   }
+   if(!leg&&active){goal.z-=.078*wind;goal.x+=j*.104*wind}
+   if(!active){goal.y+=.074*effort;goal.z-=.07*effort;goal.x-=j*.028*effort}
    pole.set(j*.264,-1,-.33)
    bend(arm,elbow,goal,pole,.31,.346,-1,v)
    if(leg&&active){
@@ -446,10 +568,11 @@ export function createPose({p,dist,state}){
   }
   if(strike&&!leg){
    goal.copy(aim)
-   const lateral=j*(.139*bell(t,.085,.269,.432)-.081*ss(t,.43,.59))
+   const lateral=j*(.197*bell(t,.085,.269,.432)-.094*ss(t,.43,.59))
    goal.x+=C(root.rotation.y)*lateral;goal.z-=S(root.rotation.y)*lateral
+   goal.y+=.033*bell(t,.18,.304,.429)-.032*bell(t,.43,.535,.71)
    knuckles(torso,arm,elbow,hand,goal,j,t,strike)
-   fingers.rotation.z=-j*2.236
+   fingers.rotation.z=lerp(fingers.rotation.z,-j*2.236,strike)
   }
   if(club&&club.visible&&(!me||j===-1)){
    // Only the practising employee uses both hands on the grip.
@@ -491,10 +614,11 @@ export function createPose({p,dist,state}){
    gripPoint(frame,j,goal)
    palm(o,l,goal,frame.amount,heavy?.93:.74,-.62)
    // Roll the wrist around its long axis so fingers curl into the prop.
-   const dir=heavy?frame.dir:item.label==='머그컵'?-1:1
+   const dir=heavy?frame.dir:(cup||item.label==='머그컵')?-1:1
    a.set(dir,0,0).applyQuaternion(frame.quaternion).applyQuaternion(elbow.getWorldQuaternion(q1).invert())
    hand.rotation.y=clamp(Math.atan2(-a.z,max(.34,a.x)),-1.08,1.08)*frame.amount
    fingers.rotation.z=-j*(.17+1.53*frame.amount)
+   if(cup)holdCup(o,item,l,ss(reach,.31,.64)*(1-ss(toss,0,.134)),raise,sipTilt)
    if(throwing)l.releaseRoll=hand.rotation.y
   }else if(finish&&(finish.item.bulky||j===-1)){
    // Follow the actual release pose before the elbows drop back to rest.

@@ -1,3 +1,4 @@
+import {nickname} from './nicknames.js'
 // Indexed by the number on the lift panel. Coordinates are in world metres.
 export const departments=['','로비','영업팀','디자인팀','개발팀','마케팅팀','경영지원팀']
 
@@ -29,7 +30,7 @@ const people={
   ['강 주임',1.18,-16.23,75,0x819591,nope,'mz'],
   desk('공 팀장',2.17,-4.8,100,0x464960,'오늘 안에 도장 받아 와요.'),
   desk('장 과장',-4.25,-4.8,95,0x967663,'견적서에 부가세 빠졌는데요?'),
-  desk('배 대리',2.17,-1.35,80,0x475f78,'저도 미팅 같이 가요?'),
+  desk('김 대리',2.17,-1.35,80,0x475f78,'아까 화장실에서 뭐 들었어요?'),
   ['구 인턴',2.19,-19.64,65,0x8a705c,nope,'mz'],
   desk('나 차장',-4.25,2.1,105,0x60585a,'일단 된다고 했으니까 맞춰 봐.'),
   desk('안 사원',-2.17,5.55,70,0x4a6463,'명함 다 떨어졌는데요.','mz'),
@@ -42,16 +43,16 @@ const people={
  3:[
   ['김 부장',0,1.23,120,0x505760,'박 대리, 오늘 야근 가능하지?','golf'],
   desk('이 사원',-2.17,-4.8,60,0x93aabb,'저 먼저 갈게요!','mz'),
-  desk('최 과장',-2.17,-1.35,100,0x735b50,'최종본 다시 주세요.',null,true),
-  desk('한 대리',2.17,-1.35,80,0x60817b,'점심값 보내셨죠?',null,true),
-  desk('정 차장',2.17,-4.8,110,0x4b5064,'보고서 어디까지 됐어요?'),
-  desk('윤 사원',4.25,-1.35,70,0xac8b72,'단톡 봤어요?'),
+  desk('최 과장',-2.17,-1.35,100,0x735b50,'박 대리, 식장 뷔페 진짜 괜찮더라.',null,true),
+  desk('김 과장',2.17,-1.35,80,0x60817b,'휴가인 건 아는데, 노트북 챙겼지?',null,true),
+  desk('박 과장',2.17,-4.8,110,0x4b5064,'토요일 새벽 다섯 시, 등산로 입구다.'),
+  desk('임 주임',4.25,-1.35,70,0xac8b72,'이번엔 진짜 비밀로 해 주세요.'),
   desk('오 팀장',2.17,2.1,100,0x495a6a,'회의 딱 5분만!',null,true),
   ['유 인턴',-1.2,-10.49,65,0x7792a0,jj,'mz'],
-  desk('신 실장',-4.25,2.1,110,0x544759,'원본 파일도 같이 넘겨.',null,true),
+  desk('최 대리',-4.25,2.1,110,0x544759,'어우, 누가 창문 좀 열어 봐.',null,true),
   ['고 주임',1.26,-15.92,80,0x5f7061,nope,'mz'],
   ['전 대리',-2.62,-20.42,85,0x565d6d,'로고 조금만 더 키워 달래요.'],
-  desk('류 과장',-4.25,-1.35,90,0x785d4d,'설마 인쇄 넘긴 건 아니지?')
+  desk('김 대리',-4.25,-1.35,90,0x785d4d,'에어컨 좀 더 세게 틀죠?')
  ],
  4:[
   ['노 팀장',-.15,-1.53,105,0x38465d,'배포한 사람 누구야?'],
@@ -59,7 +60,7 @@ const people={
   desk('민 과장',4.25,2.1,90,0x726363,'새로고침 해 보셨어요?'),
   desk('차 사원',-2.17,-1.35,70,0x466b67,'제 컴에선 되는데요?','mz'),
   desk('표 실장',4.25,-4.8,115,0x544859,'일정 좀 당기자. 이번 주로.'),
-  desk('허 대리',2.17,2.1,85,0x835f50,'아직도 로딩 중이에요?'),
+  desk('김 대리',2.17,2.1,85,0x835f50,'기름값 반만 내면 태워 드릴게요.'),
   desk('하 부장',-4.25,-4.8,110,0x4d5761,'로그부터 가져와 봐.'),
   ['신 사원',2.29,-20.54,70,0x828680,jj,'mz'],
   desk('마 주임',2.17,-1.35,80,0x607890,'퇴근 전에 한 번만 봐 줘요.'),
@@ -89,7 +90,7 @@ const people={
   ['김 주임',2.62,-20.37,80,0x766050,jj,'mz'],
   desk('박 차장',-4.25,-4.8,100,0x706574,'휴가 신청은 미리미리.'),
   ['남 사원',1.18,-15.87,75,0x86949e,nope,'mz'],
-  desk('변 부장',4.25,2.1,110,0x495568,'어제 왜 지각했어?'),
+  desk('임 부장',4.25,2.1,110,0x495568,'집은 내 거지. 월세는… 관리비야.'),
   desk('정 대리',2.17,2.1,85,0x596459,'영수증 하나 빠졌어요.'),
   desk('채 실장',4.25,-1.35,110,0x565157,'이번 분기 비용 좀 줄이자.'),
   desk('임 인턴',-2.17,-4.8,65,0x817b77,'제 사원증 못 보셨어요?','mz'),
@@ -100,7 +101,8 @@ const people={
 }
 
 export function roster(floor){
- return people[floor].map(([name,x,z,hp,coat,line,role,seat,responder=false])=>({
+ return people[floor].map(([name,x,z,hp,coat,line,role,seat,responder=false],i)=>({
+  nickname:nickname(floor,i),voiceKey:name==='김 대리'?floor+'층 '+name:name,
   name,x,z:floor>1&&z< -19?-19.04:z,hp,coat,line,mz:role==='mz',security:role==='security',client:floor===1&&!role,
   seat:seat?{...seat}:null,responder,golf:role==='golf'
  }))
@@ -116,7 +118,8 @@ export function liftReinforcements(){
   ['영업팀 백 사원',-.8,-25.29,45,0x74859a,'부장님 어디 계세요?'],
   ['영업팀 차 과장',.8,-25.29,55,0x665755,'누가 2층까지 전화했어?']
  ]
- return team.map(([name,x,z,hp,coat,line,unarmedGuard=false])=>({
+ return team.map(([name,x,z,hp,coat,line,unarmedGuard=false],i)=>({
+  nickname:nickname(0,i),
   name,x,z,hp,maxHP:hp,coat,line,unarmedGuard,reinforcement:true,sourceFloor:unarmedGuard?1:2,
   security:false,client:false,golf:false,seat:null,responder:false,mz:name==='영업팀 백 사원'
  }))

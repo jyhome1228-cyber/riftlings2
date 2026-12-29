@@ -6,8 +6,8 @@
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
- --ink:#101a27;--panel:rgba(12,22,36,.91);--paper:#fcfaf5;--gold:#ffcb69;
- --line:#e4ecff36;--soft:#c2cfdf;--edge:22px;
+ --ink:#101a27;--panel:rgba(12,24,41,.93);--paper:#f8fbff;--gold:#ffcb69;
+ --line:#e4ecff36;--soft:#c2cfdf;--edge:20px;
  --left:max(var(--edge),env(safe-area-inset-left));--right:max(var(--edge),env(safe-area-inset-right));
  --top:max(var(--edge),env(safe-area-inset-top));--bottom:max(var(--edge),env(safe-area-inset-bottom));
  --shadow:0 3px 12px #080e1b30
@@ -20,8 +20,8 @@ button{appearance:none;cursor:pointer;color:inherit;border:1px solid var(--line)
 button:disabled{cursor:default}
 button:focus-visible{outline:2px solid var(--paper);outline-offset:-4px}
 kbd{display:inline-grid;place-items:center;font:700 12px/1 Arial,sans-serif;letter-spacing:0;border:1px solid var(--line);background:#ffffff10;color:var(--paper);height:21px;min-width:21px;padding:0 4px;margin-right:6px}
-header,aside,footer,#tip,#hit,#storyLine,#notification,#mission,#clubMarker,#pick,#aim,#damage,#stick,.tag,#sidearm,nav{position:fixed;pointer-events:none}
-header,aside,footer,#tip,#storyLine,#mission,#hit,#notification{z-index:3;background:var(--panel);box-shadow:var(--shadow)}
+header,aside,footer,#clubMarker,#pick,#aim,#damage,#stick,.tag,#sidearm,nav{position:fixed;pointer-events:none}
+header,aside,footer,#tip{z-index:3;background:var(--panel);box-shadow:var(--shadow)}
 header,aside{top:var(--top);height:74px;display:flex;flex-direction:column;justify-content:space-between;padding:12px 15px}
 header{left:var(--left);width:196px}
 .brand{display:flex;align-items:center;gap:8px;font:italic 950 17px/.95 Arial,sans-serif;letter-spacing:-.05em}
@@ -40,21 +40,13 @@ aside{right:var(--right);text-align:right;justify-content:center;gap:5px;min-wid
 #aim,#pick{left:50%;top:50%;transform:translate(-50%,-50%);text-shadow:0 1px 4px #000;z-index:1}
 #aim{font-size:19px}
 #pick{width:8px;height:8px;border:1.5px solid #152339;background:var(--gold);box-shadow:0 0 0 1px #ffffffad;transform:translate(-50%,-50%) rotate(45deg)}
-footer,#tip,#hit,#notification,#mission,#storyLine{left:50%;transform:translateX(-50%);width:max-content;text-align:center}
+footer{left:50%;transform:translateX(-50%);width:max-content;text-align:center}
 footer{bottom:var(--bottom);display:flex;align-items:center;gap:clamp(12px,1.25vw,25px);padding:10px 15px;background:#0e1827e0;font-size:13px;color:#dbe4ef}
 footer{flex-direction:column;gap:6px}
 footer>div{display:flex;justify-content:center;align-items:center;gap:clamp(9px,1vw,20px)}
 footer .clubKeys{color:var(--gold);padding-left:12px;border-left:1px solid var(--line)}
 footer span{display:flex;align-items:center;white-space:nowrap}
 footer kbd{border-bottom-width:2px}
-#tip,#hit,#mission,#storyLine{padding:10px 16px;max-width:78vw}
-#tip{bottom:calc(var(--bottom) + 81px);cursor:pointer;pointer-events:auto;border-left:3px solid var(--gold);line-height:1.45}
-#hit{top:var(--top)!important;font-size:17px;letter-spacing:-.03em;color:var(--gold);padding:7px 13px}
-#storyLine{bottom:calc(var(--bottom) + 139px);font-size:17px;padding:12px 19px}
-#storyLine span{color:var(--gold);font-size:14px;display:inline-block;padding-right:12px;margin-right:12px;border-right:1px solid #ffffff4f;vertical-align:1px}
-#mission{top:var(--top);max-width:42vw;color:var(--gold)}
-#mission:not([hidden])~#hit{top:calc(var(--top) + 48px)!important}
-#notification:not([hidden])~#hit{display:none}
 #clubMarker{font-size:12px;background:var(--panel);color:var(--gold);padding:4px 8px;transform:translate(-50%,-100%)}
 #clubMarker:after,.tag span:after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border-top:4px solid var(--gold);border-left:4px solid transparent;border-right:4px solid transparent}
 .tag{transform:translate(-50%,-100%);text-align:center;white-space:nowrap;font-size:12px;font-weight:700;background:#101b2be0;padding:3px 8px 0;min-width:76px;box-shadow:0 1px 5px #0003}
@@ -62,17 +54,6 @@ footer kbd{border-bottom-width:2px}
 .tag em{background:#ff925e}
 .tag.security em{background:#9ecaf9}
 .tag.client em{background:#f5ce8b}
-.tag span{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 7px);background:var(--paper)!important;color:var(--ink);white-space:normal;line-height:1.35;font-size:14px;width:max-content;max-width:min(206px,53vw);text-wrap:balance;padding:6px 10px;box-shadow:var(--shadow)}
-.tag span:after{border-top-color:var(--paper)}
-.tag span:empty{display:none}
-#notification{top:var(--top);display:flex;align-items:center;gap:13px;padding:13px 18px 13px 13px;text-align:left;background:var(--paper);color:var(--ink);animation:notify .32s ease-out both}
-#notification .sender{display:flex;gap:13px;align-items:center;font-weight:800}
-#notification small{font-size:11px;color:#686e76;margin-left:auto}
-#notification p{margin:4px 0 0;font-weight:500}
-.chat{display:grid;place-items:center;background:#fee500;width:44px;height:44px;flex-shrink:0}
-.chat span{position:relative;border-radius:50%;background:#382320;color:#fee500;font:900 10px/1 Arial;padding:9px 4px}
-.chat span:after{content:'';position:absolute;bottom:-3px;left:6px;border-left:6px solid #382320;border-bottom:7px solid transparent;transform:skew(-17deg)}
-@keyframes notify{from{transform:translate(-50%,-115%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 /* Touch controls. The stick's first child is the moving thumb. */
 nav{display:none;right:var(--right);bottom:var(--bottom);grid-template-columns:repeat(3,72px);grid-template-rows:44px 44px 62px;gap:6px;z-index:4}
 nav button,#sidearm{pointer-events:auto;background:#0f1d30de;border:1px solid #e1edff47;box-shadow:0 2px 6px #040c1930;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;line-height:1.15;font-size:13px}
@@ -94,7 +75,7 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #stick.running div{background:var(--gold)}
 #stick.running:before{content:'달리기';position:absolute;top:-31px;padding:3px 8px;color:var(--gold);background:var(--panel);font-size:12px}
 /* Elevator and equipment selection. */
-.inLift :is(nav,header,aside,footer,.tag,#tip,#hit,#pick,#aim,#mission,#clubMarker,#storyLine,#notification){display:none}
+.inLift :is(nav,header,aside,footer,.tag,#tip,#hit,#pick,#aim,#mission,#clubMarker,#notification){display:none}
 #liftPanel{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#070e1b99}
 #console,#gunChoice{background:#101c2bf7;box-shadow:0 22px 65px #02081282;border:1px solid #f4f7ff32;width:min(430px,93vw);padding:24px}
 #console .display{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}
@@ -122,8 +103,8 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 #webglNotice p{font-size:15px;font-weight:500;line-height:1.65;color:var(--soft);max-width:430px}
 #retry{width:120px;height:44px}
 /* Compact layouts keep the central action area clear. */
-@media(max-width:1350px){footer{font-size:12px;gap:5px;padding:8px 12px}footer>div{gap:9px}footer kbd{font-size:11px;margin-right:4px}}
-@media(max-width:1080px),(max-height:540px){footer{display:none}#tip{bottom:var(--bottom)}#storyLine{bottom:calc(var(--bottom) + 55px)}}
+@media(max-width:1380px){footer{font-size:12px;gap:5px;padding:8px 12px}footer>div{gap:8px}footer kbd{font-size:11px;margin-right:4px}}
+@media(max-width:1080px),(max-height:540px){footer{display:none}}
 @media(pointer:coarse),(max-width:720px){
  :root{--edge:12px}
  nav{display:grid}
@@ -136,28 +117,14 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  .identity,#hp,#score{font-size:12px}
  aside{min-width:108px;gap:1px}
  #where{font-size:14px}
- #tip,#mission,#storyLine,#hit{font-size:13px;padding:8px 12px}
- #tip{bottom:calc(var(--bottom) + 178px);max-width:92vw}
- #storyLine{bottom:calc(var(--bottom) + 224px);max-width:94vw}
- #storyLine span{font-size:12px;margin-right:8px;padding-right:8px}
- .tag span{font-size:12px;max-width:min(163px,53vw)}
- #notification{padding:8px 12px;gap:9px}
- #notification .sender{font-size:13px}
- #notification p{font-size:12px;margin-top:2px}
- .chat{width:36px;height:36px}
  #gunChoice{bottom:42%}
  #landings button{padding:8px 10px}
  #console{padding:18px}
 }
 @media(max-width:610px){
- #storyLine{top:calc(var(--top) + 65px);bottom:auto}
- #notification,#mission,#hit{top:calc(var(--top) + 65px)!important;max-width:94vw}
- #mission:not([hidden])~#hit{top:calc(var(--top) + 107px)!important}
- header{width:min(138px,40vw)}
  aside{max-width:47vw}
  #score{font-size:11px;line-height:1.1}
  #sidearm{bottom:calc(var(--bottom) + 169px);left:var(--left);width:89px}
- body:has(#sidearm:not([hidden])) #tip{bottom:calc(var(--bottom) + 221px)}
 }
 @media(max-width:390px){
  :root{--edge:9px}
@@ -181,44 +148,194 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 @media(max-height:540px) and (min-width:530px) and (pointer:coarse),(max-height:540px) and (min-width:530px) and (max-width:720px){
  nav{grid-template-columns:repeat(3,clamp(59px,8.4vw,74px));gap:5px;grid-template-rows:42px 42px 58px}
  #sidearm{bottom:calc(var(--bottom) + 157px);left:auto}
- body:has(#sidearm:not([hidden])) #tip{bottom:var(--bottom)}
+
  :root{--gameKeys:calc(3 * clamp(59px,8.4vw,74px) + 10px + var(--right) + 8px);--stickEdge:calc(max(24px,env(safe-area-inset-left)) + 114px)}
- #tip,#storyLine{left:calc((100vw + var(--stickEdge) - var(--gameKeys)) / 2);max-width:calc(100vw - var(--stickEdge) - var(--gameKeys));font-size:12px;padding:7px 10px}
- #tip{bottom:var(--bottom)}
- #storyLine{bottom:calc(var(--bottom) + 53px);font-size:13px}
- #storyLine span{font-size:12px}
- #notification,#mission{top:var(--top)!important;max-width:42vw}
- #hit{top:var(--top)!important}
- #mission:not([hidden])~#hit{top:calc(var(--top) + 40px)!important}
 }
 @media(max-width:320px){
  #stick{width:84px;height:84px;left:8px}
  nav{grid-template-columns:repeat(3,min(17vw,54px))}
 }
-@media(prefers-reduced-motion:reduce){#notification{animation:none}#bar{transition:none}}
+
+/* Status, sound and contact book. Give buttons real touch targets. */
+header,aside{box-shadow:inset 0 1px #ffffff1f,var(--shadow)}
+#voice{position:absolute;right:2px;top:0;width:40px;height:37px;display:grid;place-items:center;border:none;background:none;color:var(--gold);pointer-events:auto}
+#voice .silent,#voice[data-muted=yes] .sound{display:none}
+#voice[data-muted=yes] .silent{display:block}
+#voice[data-muted=yes]{color:var(--soft)}
+aside{padding:0}
+#contacts{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:4px;height:100%;padding:0 15px;background:none;border:0;pointer-events:auto}
+#contacts small{display:flex;align-items:center;gap:6px}
+#contacts svg{width:15px;height:15px;color:var(--gold);flex:none}
+#contacts:hover,#voice:hover{background:#ffffff0c}
+#contacts:active,#voice:active{background:#ffffff21}
+#directory{width:min(1090px,96vw);height:min(810px,92vh);height:min(810px,92dvh);max-width:100vw;max-height:100dvh;border:0;padding:0;background:white;color:#14253a;overflow:hidden;touch-action:auto}
+#directory::backdrop{background:#071622af}
+#book{height:100%;touch-action:auto}
+@media(max-width:710px),(max-height:490px){#directory{width:100vw;height:100vh;height:100dvh}}
+
+/* Dialogue. Stack live messages and objectives in one lane. */
+.notices{z-index:3;pointer-events:none;position:fixed;top:var(--top);left:50%;transform:translateX(-50%);width:min(392px,calc(100vw - 2 * (var(--left) + 206px)));display:grid;gap:7px}
+#notification{position:relative;left:50%;transform:translateX(-50%);width:100%;display:flex;gap:12px;padding:11px 15px 12px 12px;background:#f9fbfffa;color:var(--ink);box-shadow:0 4px 16px #07192c36;border-radius:15px;line-height:1.38}
+#mission{width:fit-content;max-width:100%;justify-self:center;background:var(--panel);font-size:13px;padding:8px 14px;text-align:center;text-wrap:balance;box-shadow:var(--shadow);color:var(--gold)}
+.profile{display:block;flex:0 0 44px;width:44px;height:44px;border-radius:15px;align-self:flex-start}
+.words{flex:1;min-width:0}
+.words>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.words small{color:#65717e;font-size:11px;font-weight:500}
+#speaker{font-weight:750;font-size:14px}
+#words{margin:3px 0 0;font-weight:500;font-size:14px;line-height:1.39;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+#notification[data-self=yes]{background:#ffeb68}
+#notification[data-self=yes] small{color:#695314}
+#notification[data-remote=yes] .profile{border:2px solid #ffdf37}
+#notification[data-remote=yes] .words strong:after{content:'';display:inline-block;background:#ffcf2e;border-radius:50%;width:7px;height:7px;margin-left:6px;vertical-align:2px}
+
+#speaker{text-wrap:balance}
+#channel{flex:none}
+.tag{width:max-content;display:flex;flex-direction:column;align-items:center;line-height:1.3;padding:4px 8px 5px;box-shadow:0 2px 8px #08172635;background:#101c2cef}
+.tag:after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border-top:5px solid #101c2cef;border-inline:5px solid transparent}
+.tag i{width:100%;margin:4px 0 0}
+.tag>small{order:-1;display:none}
+.tag[data-named=yes]{padding:6px 10px;font-size:13px}
+.tag[data-named=yes]>small{display:block;color:#ffdb91;font-size:12px;font-weight:550;margin-bottom:2px;max-width:min(156px,42vw);white-space:normal;text-wrap:balance}
+.tag span{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:min(235px,53vw);white-space:normal;overflow-wrap:anywhere;text-wrap:balance;text-align:left;background:#fff;color:#142034;border-radius:12px;padding:8px 12px;box-shadow:var(--shadow);font-weight:550;font-size:14px;line-height:1.38}
+.tag span:after{border-top-color:#fff;border-top-width:6px;border-inline-width:6px}
+.tag span:empty{display:none}
+/* Prompt and hit feedback share a single baseline above the controls. */
+.prompts{position:fixed;z-index:3;pointer-events:none;bottom:calc(var(--bottom) + 79px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:7px;width:max-content;max-width:80vw;text-align:center;text-wrap:balance}
+#tip{pointer-events:auto;cursor:pointer;padding:10px 15px;border-left:3px solid var(--gold);line-height:1.4}
+.feedback{display:flex;align-items:stretch;max-width:100%;gap:4px;justify-content:center}
+.feedback:not(:has(#hit:not(:empty),#streak:not([hidden]))){display:none}
+#hit,#streak{display:grid;place-items:center;padding:6px 12px;font-weight:800;line-height:1.25;box-shadow:var(--shadow);font-size:16px;background:var(--panel);color:var(--gold)}
+.feedback:has(#streak:not([hidden])) #hit{transform-origin:right center}
+#streak{transform-origin:left center;font-variant-numeric:tabular-nums;white-space:nowrap;color:#142033;background:var(--gold)}
+#hit:is([data-kind=slam],[data-kind=spin],[data-kind=club]){color:#ffb16c}
+#hit[data-kind=received]{color:#ff9682}
+#hit[data-kind=guard]{color:#b9d8fb}
+@keyframes impact{from{scale:1.14;translate:0 3px}to{scale:1;translate:0}}
+@media(prefers-reduced-motion:no-preference){#streak:not([hidden]){animation:impact .14s ease-out}}
+#drink,#healed{position:fixed;left:var(--left);top:calc(var(--top) + 82px);z-index:3;width:196px;min-height:42px;background:var(--panel);color:white;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;border:0;border-left:3px solid #89e4c6;box-shadow:var(--shadow)}
+#drink small,#drink svg,#healed{color:#89e4c6}
+#healed{pointer-events:none}
+#drink:active{background:#144239}
+.inLift :is(.prompts,.notices,#drink,#healed){display:none}
+@media(max-width:1080px),(max-height:540px){.prompts{bottom:var(--bottom)}}
+@media(max-width:1080px),(pointer:coarse){
+ :root{--edge:12px}
+ header,aside{height:61px}
+ header{width:152px;padding:8px 11px}
+ .brand{font-size:14px;gap:6px}
+ .brand:before{height:11px;width:14px}
+ .identity,#hp,#score{font-size:12px}
+ #voice{width:31px;height:30px}
+ #voice svg{width:16px}
+ aside{min-width:114px;max-width:164px}
+ #where{font-size:14px}
+ #contacts{gap:2px;padding:0 10px}
+ #contacts small{line-height:1.22}
+ .notices{width:min(355px,calc(100vw - 2 * max(var(--left),var(--right)) - 350px))}
+ #notification{gap:9px;padding:9px 11px}
+ .profile{width:36px;height:36px;flex-basis:36px;border-radius:12px}
+ #words,#speaker,#mission{font-size:13px}
+ #drink,#healed{top:calc(var(--top) + 68px);width:152px;font-size:12px;min-height:40px}
+ #drink svg{width:16px}
+ .tag[data-named=yes]{padding:4px 7px;font-size:12px}
+ .tag[data-named=yes]>small{font-size:11px}
+ .tag span{max-width:min(170px,52vw);font-size:12px;padding:7px 10px}
+}
+@media(pointer:coarse),(max-width:720px){
+ .prompts{bottom:calc(var(--bottom) + 173px);max-width:92vw}
+ #tip{font-size:13px;padding:8px 11px}
+ #hit,#streak{font-size:14px;padding:6px 10px}
+ #sidearm{bottom:calc(var(--bottom) + 218px)}
+}
+@media(max-width:720px) and (min-height:541px),(max-width:529px){
+ .notices{width:min(372px,calc(100vw - var(--left) - var(--right)));top:calc(var(--top) + 69px)}
+ #drink,#healed{top:auto;bottom:calc(var(--bottom) + 129px);width:125px}
+ #drink svg{width:14px}
+ #contacts small{font-size:11px}
+ aside{max-width:calc(100vw - var(--left) - var(--right) - 160px)}
+ #sidearm{left:var(--left);width:91px;bottom:calc(var(--bottom) + 174px)}
+ body:has(#sidearm:not([hidden])) .prompts{bottom:calc(var(--bottom) + 224px)}
+}
+@media(max-width:420px){
+ :root{--edge:9px}
+ #stick{left:10px;bottom:18px}
+ nav{grid-template-columns:repeat(3,clamp(52px,17vw,64px));gap:4px}
+ #drink,#healed{width:clamp(107px,31vw,128px);font-size:12px;gap:4px}
+ #drink small{font-size:11px}
+}
+@media(max-width:370px){
+ #stick{width:89px;height:89px;left:9px}
+ #drink,#healed{bottom:calc(var(--bottom) + 116px);width:92px;flex-wrap:wrap;gap:0 4px;padding:3px}
+ #drink svg,.brand:before,#channel{display:none}
+ header{width:129px}
+ aside{max-width:calc(100vw - 157px)}
+}
+@media(max-height:540px) and (min-width:530px) and (pointer:coarse),(max-height:540px) and (min-width:530px) and (max-width:720px){
+ .prompts{left:calc((100vw + var(--stickEdge) - var(--gameKeys)) / 2);max-width:calc(100vw - var(--stickEdge) - var(--gameKeys));bottom:var(--bottom);gap:5px}
+ #sidearm{bottom:calc(var(--bottom) + 157px)}
+ #tip,#hit,#streak{font-size:12px;padding:6px 9px}
+ #speaker,#words,#mission{font-size:12px;line-height:1.3}
+ #notification{border-radius:12px;padding:7px 10px}
+ #channel{display:none}
+ .notices{width:min(320px,calc(100vw - var(--left) - var(--right) - 326px))}
+}
+@media(max-height:540px) and (min-width:530px) and (max-width:719px){
+ .brand:before,.profile,#channel{display:none}
+ header{width:124px}
+ aside{max-width:126px}
+ .notices{width:calc(100vw - var(--left) - var(--right) - 264px)}
+ #drink,#healed{width:124px}
+}
+@media(prefers-reduced-motion:reduce){#bar{transition:none}}
 </style>
 <body>
-<div id="storyLine" hidden><span>박 대리</span><strong id="thought"></strong></div>
-<div id="notification" role="status" hidden><div class="chat"><span>TALK</span></div><div><div class="sender">김 부장<small>카카오톡　지금</small></div><p>박 대리, 이걸 시안이라고 보냈어?<br>지금 당장 내 자리로 와.</p></div></div>
-<div id="mission" hidden></div><div id="clubMarker" hidden>골프채</div>
+<div class="notices">
+<section id="notification" hidden role="status" aria-live="polite" aria-atomic="true">
+ <svg class="profile" id="profile" viewBox="0 0 48 48" aria-hidden="true">
+  <path id="coat" fill="#313b52" d="M2 51Q4 35 24 34Q45 35 46 51Z"/>
+  <path fill="#faf7f0" d="M16 35L24 48 32 35Z"/><path fill="#913d36" d="M21 36H27L25 40 26 45 24 48 22 45 23 40Z"/>
+  <path fill="#df9d7a" d="M19 28H29V36Q24 39 19 36Z"/>
+  <path fill="#efb993" d="M11 18Q7 17 10 24L13 26Q15 34 24 34Q33 34 35 26L38 23Q40 17 36 18L35 11Q21 0 12 13Z"/>
+  <path id="hair" d="M11 21Q8 10 14 8Q23 1 32 7Q40 7 36 22L33 15Q26 15 21 10Q20 14 14 16L12 22Z"/>
+  <g fill="#2e2422"><ellipse cx="18.5" cy="21" rx="1.2" ry="1.65"/><ellipse cx="29.5" cy="21" rx="1.2" ry="1.65"/></g>
+  <path fill="none" stroke="#984f46" stroke-width="1.6" stroke-linecap="round" d="M22 28Q24 29 26 28"/>
+  <g id="spectacles" stroke="#302a27" stroke-width="1.45" fill="none"><circle cx="18" cy="21" r="5"/><circle cx="30" cy="21" r="5"/><path d="M23 20h2M11 19h2M35 19h2"/></g>
+ </svg>
+ <div class="words"><div><strong id="speaker"></strong><small id="channel"></small></div><p id="words"></p></div>
+</section>
+<div id="mission" hidden></div></div>
+<div id="clubMarker" hidden>골프채</div>
+<button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><span id="sipHint"></span><small id="sipValue"></small></button>
+<div id="healed" hidden role="status"></div>
 <section id="webglNotice" hidden role="alert"><b class="brand">RIFTLINGS</b><p>3D 화면을 열 수 없습니다. 브라우저에서 그래픽 가속을 켜거나 WebGL 2를 지원하는 브라우저로 열어 주세요.</p><button id="retry">다시 열기</button></section>
 <div id="damage"></div>
-<header><b class="brand">RIFTLINGS</b><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i></header>
-<aside><span id="where">3F · 디자인팀</span><small id="score">직원 12 / 12</small></aside>
+<header><b class="brand">RIFTLINGS</b><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="대화음 끄기 (M)" aria-pressed="true" aria-label="대화음 끄기 (M)">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path fill="currentColor" d="M3 9H7L12 5V19L7 15H3Z"/><path class="sound" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="silent" d="M16 9L22 15M16 15L22 9"/></svg>
+</button>
+</header>
+<aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">직원 12명</span></small></button></aside>
+<dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
+
 <footer aria-label="조작 안내">
- <div><span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기</span><span><kbd>C</kbd>앉기·일어서기</span>
- <span><kbd>E</kbd>문·집기·놓기·숨기·마시기</span><span><kbd>R</kbd>물건 선택</span>
- <span><kbd>A 또는 D ×2</kbd>옆으로 회피</span><span><kbd>Space</kbd>점프</span><span><kbd>W + Space ×2</kbd>구르기</span>
- <span><kbd>V</kbd>근접</span><span><kbd>Esc</kbd>마우스 해제</span></div>
+ <div><span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기</span><span><kbd>C</kbd>앉기</span>
+ <span><kbd>E</kbd>상호작용</span><span><kbd>R</kbd>선택</span><span><kbd>H</kbd>커피</span>
+ <span><kbd>A·D ×2</kbd>회피</span><span><kbd>Space</kbd>점프</span><span><kbd>W + Space ×2</kbd>구르기</span>
+ <span><kbd>V</kbd>시점 거리</span><span><kbd>N</kbd>연락처</span><span><kbd>M</kbd>대화음</span><span><kbd>Esc</kbd>마우스 해제</span></div>
  <div><span><kbd>Q</kbd>가드</span><span><kbd>좌클릭</kbd>훅·던지기</span><span><kbd>우클릭</kbd>발차기</span>
  <span><kbd>우클릭 ×2</kbd>뒤돌려차기</span><span><kbd>공중 우클릭</kbd>날아차기</span>
  <span class="clubKeys">골프채</span><span><kbd>좌클릭 ×2</kbd>스윙 후 내려찍기</span><span><kbd>Q + 좌클릭</kbd>내려찍기</span><span><kbd>우클릭</kbd>바깥 스윙</span></div>
 </footer>
-<div id="tip"></div><div id="hit"></div><div id="aim" hidden>＋</div><div id="pick" hidden></div>
+
+<div class="prompts">
+ <div class="feedback"><div id="hit"></div><div id="streak" hidden></div></div>
+ <div id="tip"></div>
+</div>
+<div id="aim" hidden>＋</div><div id="pick" hidden></div>
 <nav aria-label="터치 조작">
  <button id="crouch">앉기</button><button hidden id="next">바꾸기</button>
  <button id="guard">가드</button><button id="evade">회피</button><button id="sit">사용</button>
- <button id="view">근접 OFF</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
+ <button id="view">가까이</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
  <button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>
 <section id="liftPanel" role="dialog" aria-modal="true" aria-labelledby="liftTitle" hidden>
@@ -230,6 +347,6 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  <div><button id="draw"><kbd>G</kbd>총 꺼내기</button><button id="unarmed"><kbd>X</kbd>맨손 격투</button></div>
 </section>
 <button hidden id="sidearm">총 꺼내기</button>
-<script src="office.js?v=9.1.1"></script>
+<script src="office.js?v=10.0.0"></script>
 </body>
 </html>

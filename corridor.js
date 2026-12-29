@@ -45,7 +45,7 @@ function plaque(title,sub,w,h,bg,ink='#fbf6df'){
 }
 export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batch,city}){
  const b=(...a)=>mesh(hall,...a)
- const glass=glazing(),etch=glazing(true)
+ const glass=glazing(false,city.map),etch=glazing(true)
  const metal=0x26343b,trim=0x706756
  const chrome=brushedMetal()
  const bronze=brushedMetal(0xac9165)

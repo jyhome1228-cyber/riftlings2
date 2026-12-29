@@ -65,15 +65,24 @@ export function thud(audio,type,amount=1){
    swish:[278,14,.04,.006,.4],metal:[348,27,.48,.4,.34],
    shot:[109,15,.85,.49,.48],wood:[182,26,.45,.38,.22]
   })[type]||[110,22,.48,.49,.24]
-  const rate=audio.sampleRate,b=audio.createBuffer(1,Math.round(rate*.51),rate)
+  const rate=audio.sampleRate,length=type==='swish'?.19:.51
+  const b=audio.createBuffer(1,Math.round(rate*length),rate)
   const data=b.getChannelData(0)
-  let slow=0,prev=0,phase=0
+  let slow=0,prev=0,phase=0,air=0
   for(let i=0;i<data.length;i++){
    const t=i/rate,n=Math.random()*2-1
    slow+=.21*(n-slow)
+   // Cloth accelerates into a short rush of air. End before the
+   // actual impact tail, so a missed swing has no artificial thump.
+   if(type==='swish'){
+    const u=Math.min(1,t/.082),v=Math.max(0,1-(t-.082)/.108)
+    air+=(.038+.08*u)*(n-air)
+    data[i]=Math.tanh(1.52*air+.35*(slow-air))*u*u*Math.min(1,v*v)
+    continue
+   }
    phase+=6.283185*hz*(.54+.64*Math.exp(-29*t))/rate
    const rasp=(n-prev)*noise*.46*Math.exp(-t*95)
-   const a=type==='swish'?1.65*slow*Math.exp(-((t-.083)**2)*409):rasp+
+   const a=rasp+
     body*(Math.sin(phase)+.32*Math.sin(phase*1.67))*Math.exp(-t*decay)+
     tail*slow*(Math.exp(-t*11)+1.6*Math.exp(-Math.abs(t-.045)*72))
    data[i]=Math.tanh(a)*.84;prev=n
@@ -81,6 +90,8 @@ export function thud(audio,type,amount=1){
   cache.set(type,b)
  }
  const src=audio.createBufferSource(),g=audio.createGain()
- src.buffer=cache.get(type);src.playbackRate.value=.938+.124*Math.random()
- g.gain.value=Math.min(1,amount);src.connect(g);g.connect(audio.destination);src.start()
+ src.buffer=cache.get(type);src.playbackRate.value=(type==='swish'&&amount<.7?1.14:.938)+.124*Math.random()
+ g.gain.value=Math.min(1,amount);src.connect(g);g.connect(audio.destination)
+ src.onended=()=>{src.disconnect();g.disconnect()}
+ src.start()
 }
