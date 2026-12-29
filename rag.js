@@ -7,10 +7,10 @@ const parts=[]
 function block(x,y,z,w,h,d){
  world.addBody(new P.Body({shape:new P.Box(new P.Vec3(w,h,d)),position:new P.Vec3(x,y,z)}))
 }
-export function prepare(blocks){
- block(0,-.12,0,7,.12,8)
+export function prepare(blocks,solids){
+ block(0,-.12,-12,8,.12,20);for(const [x,z,w,d] of solids)block(x,.54,z,w,.54,d)
  for(const [x,z,w,d] of blocks)block(x,.39,z,w,.39,d)
- for(const j of [-1,1]){block(j*6.35,1,0,.2,1,8);block(0,1,j*8,.0+7,1,.05)}
+ for(const j of [-1,1]){block(j*6.35,1,0,.2,1,8);if(j>0)block(0,1,8,7,1,.05);block(j*4.2,1,-8,2.8,1,.05)}
 }
 export function collapse(o,a){
  o.root.updateMatrixWorld(true)

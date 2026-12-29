@@ -1,3 +1,5 @@
+import {timing,knuckles,support} from './combat.js'
+import {buildFloors} from './floors.js'
 import {routing,insults} from './pursuit.js'
 import seoul from './seoul.js'
 import {portrait,skinMat,fabric} from './human.js'
@@ -69,13 +71,13 @@ box(ceiling,0,3.63,0,14,.12,16)
 for(let side of [-1,1]){
  box(0xb4baba,side*7,1.8,0,.1,3.6,16)
  box(steel,side*6.93,.08,0,.06,.16,16)
- box(0x858783,0,.35,side*8,14,.7,.1)
- for(let x=-7;x<=7;x+=1.4)box(steel,x,2,side*8,.06,3.3,.08)
+ if(side>0)box(0x858783,0,.35,side*8,14,.7,.1);else for(let k of [-1,1])box(steel,k*4.2,.35,-8,5.6,.7,.1)
+ for(let x=-7;x<=7;x+=1.4)if(side>0||abs(x)>1)box(steel,x,2,side*8,.06,3.3,.08)
  for(let j=0;j<7;j++)box(white,0,3.52-j*.085,side*7.93,14,.038,.11)
  const exterior=mesh(scene,city,0,1,side*37,98,39,1,new T.PlaneGeometry())
  exterior.rotation.y=side>0?PI:0
  mesh(scene,glass,0,1.96,side*7.97,13.95,2.72,1,new T.PlaneGeometry()).rotation.y=exterior.rotation.y
- for(let i=-4;i<=4;i++){
+ if(side>0)for(let i=-4;i<=4;i++){
  const x=i*5.3+1.4,base=-5-3*C(i*4),z=side*(21+S(i*6)*6)
  box(0x596572,x,base-5,z,3.5,10,3.7)
  box(0x84909a,x+.56,base+.35,z,1.2,.69,1.2)
@@ -191,7 +193,8 @@ function batch(root){
  for(const [mat,gs] of sets)root.add(new T.Mesh(mergeGeometries(gs),mat))
 }
 batch(room)
-prepare(blocks)
+const floors=buildFloors(scene,mesh,batch,city,steel,white,oak)
+prepare(blocks,floors.solids)
 const pursue=routing(blocks)
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
@@ -252,8 +255,12 @@ function actor(i,name,x,z,maxHP,coat,line){
  for(let f=0;f<3;f++)oval(elbow,0x202534,j*.058,-.248+f*.021,0,.009,.014,.014)
  mesh(knee,pants,0,-.195,.068,.004,.34,.009).rotation.x=.03
  oval(hand,skin,-j*.028,-.064,.049,.047,.093,.04)
- oval(knee,0x191d24,0,-.417,.065,.16,.115,.305)
- limbs.push({j,arm,elbow,hand,fingers,thigh,knee})
+ const shoe=group(knee,0,-.417,0)
+ oval(shoe,0x191d24,0,0,.065,.15,.115,.285)
+ oval(shoe,0x0f1218,0,-.039,.064,.154,.041,.288)
+ oval(elbow,coat,0,-.012,0,.138,.135,.135)
+ oval(knee,pants,0,.012,0,.174,.15,.174)
+ limbs.push({shoe,j,arm,elbow,hand,fingers,thigh,knee})
  }
  root.traverse(n=>{if(n.isGroup)batch(n)})
  root.traverse(n=>{if(n.isMesh)n.castShadow=n.receiveShadow=true});const tag=document.createElement('div');tag.className='tag';document.body.append(tag)
@@ -263,10 +270,77 @@ function actor(i,name,x,z,maxHP,coat,line){
 }
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
 const npcs=['김 부장','이 사원','최 과장','한 대리','정 차장','윤 사원','오 팀장'].map((n,i)=>actor(i+1,n,[0,.4,-3.3,3.4,-5.1,5.2,.1][i],[1.23,-3.3,.22,.23,-3,-3,5.1][i],[120,60,100,80,110,70,100][i],[0x505760,0x93aabb,0x735b50,0x60817b,0x4b5064,0xac8b72,0x495a6a][i],['박 대리, 오늘 야근 가능하지?','저 먼저 갈게요!','최종본 다시 주세요.','점심값 보내셨죠?','보고서 어디까지 됐어요?','단톡 봤어요?','회의 딱 5분만!'][i]))
+const staff=npcs.slice(),guards=[]
+let guarded=false,gunMode=false,fireWait=0,chainKick=false,rounds=12,reload=0
 const all=[p,...npcs],keys=new Set
+function pistol(o){
+ const hand=o.limbs[0].hand
+ o.gun=group(hand,0,-.083,0)
+ mesh(o.gun,0x232b36,0,-.079,0,.047,.222,.062)
+ mesh(o.gun,0x141c24,0,-.018,.053,.04,.062,.134).rotation.x=-.18
+ mesh(o.gun,0xc3ced6,0,-.175,-.03,.015,.03,.007)
+ o.muzzle=group(o.gun,0,-.206,0)
+}
+function armLobby(){
+ gunMode=true;pistol(p);holding=null
+ // Once the car leaves, the office is unreachable. Release unique GPU geometry.
+ for(const obj of [room,...staff.map(o=>o.root),...items.map(it=>it.node)]){
+ obj.visible=false
+ obj.traverse(m=>{if(m.geometry&&m.geometry!==cube&&m.geometry!==ball)m.geometry.dispose()})
+ }
+ sun.position.z=-27;sun.target.position.z=-22;scene.add(sun.target)
+ renderer.renderLists.dispose()
+ for(const [i,x,z] of [[1,-1.34,-23],[2,1.54,-25.1],[3,.05,-27.6]]){
+ let o=actor(i,'보안 '+i+'팀',x,z,75,0x1f3345,'')
+ pistol(o);o.security=true;o.cd=1.3+i*.65;o.tag.hidden=true
+ guards.push(o);npcs.push(o);all.push(o)
+ }
+}
+const traces=[]
+function fire(from,to){
+ const start=from.muzzle.getWorldPosition(new V()),end=to?to.pos.clone().setY(1.35):start.clone().addScaledVector(new V(S(yaw),.14-pitch,-C(yaw)),15)
+ const line=new T.Line(new T.BufferGeometry().setFromPoints([start,end]),new T.LineBasicMaterial({color:0xffcf73}))
+ scene.add(line);traces.push({line,time:.088});from.kickback=.14;impact(true)
+ if(to&&to.hp&&floors.clear(from.pos,to.pos))damage(from,to,'사격')
+}
+let aimTarget=null
+function acquire(){
+ const valid=guards.filter(o=>o.hp&&floors.clear(p.pos,o.pos)).map(o=>{
+ const projected=o.pos.clone().setY(1.33).project(camera)
+ return {o,projected,d:hypot(projected.x*camera.aspect,projected.y)}
+ }).filter(a=>a.projected.z>0&&a.projected.z<1&&a.d<.65)
+ const pick=valid.sort((a,b)=>a.d-b.d)[0]
+ aimTarget=pick?.o
+ const mark=$('aim')
+ mark.style.left=(50+(pick?.projected.x||0)*50)+'%'
+ mark.style.top=(50-(pick?.projected.y||0)*50)+'%'
+ mark.style.color=pick?'#ffaf54':'#fff'
+}
+function shoot(){
+ if(fireWait>0||reload>0||!p.hp||p.swing||floors.riding)return
+ acquire()
+ const o=aimTarget
+ fireWait=.21;rounds--;if(!rounds)reload=1.18
+ if(o)face(p,o)
+ fire(p,o)
+}
+function security(o,dt){
+ if(o.swing)return
+ face(o,p)
+ const d=dist(o),clear=floors.clear(o.pos,p.pos)
+ o.moving=false
+ if(clear&&o.cd<0&&p.hp&&p.pos.z< -18.25){
+ fire(o,p);o.cd=2.3+.17*o.i;o.msg=['','멈춰!','여기다!','지원 요청!'][o.i];o.time=.91
+ }
+ if(d>5&&p.pos.z< -16.5){
+ const a=o.root.rotation.y
+ move(o,S(a)*dt*.86,C(a)*dt*.86);o.moving=true
+ }
+}
 let air=0,combo=0,queueHook=false,crouch=false,cinema=false,seatX=-2.17,seatZ=3.05,exitX=-.63;let seated=true,rise=0,yaw=0,pitch=.19,joyX=0,joyY=0,freeze=0,shake=0,elapsed=0,notice=0,audio,ended=false
 p.root.rotation.y=PI
 function sitKey(){
+ if(floors.riding)return
  if(seated||ended)return stand()
  if(air||rise||p.swing||holding||throwTime)return
  let near=blocks.filter(b=>b[2]===.25).find(([x,z])=>hypot(x-p.pos.x,z-p.pos.z)<1.18)
@@ -282,7 +356,7 @@ function stand(){
 }
 function move(o,x,z){
  const v=o.pos
- function valid(x,z){return abs(x)<5.94&&abs(z)<7.53&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.21&&abs(z-b)<h+.2)&&!all.some(k=>k!==o&&k.hp&&hypot(x-k.pos.x,z-k.pos.z)<.48)}
+ function valid(x,z){return floors.valid(x,z)&&(o===p||o.security||z> -7.5)&&(!o.security||z< -16.7)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.21&&abs(z-b)<h+.2)&&!all.some(k=>k!==o&&k.hp&&hypot(x-k.pos.x,z-k.pos.z)<.48)}
  if(valid(v.x+x,v.z))v.x+=x
  if(valid(v.x,v.z+z))v.z+=z
 }
@@ -302,10 +376,12 @@ function kneeAvailable(target){
 }
 function attack(kick){
  if(seated||ended)return stand()
- if(!p.hp||rise||throwTime)return
+ if(!p.hp||rise||throwTime||floors.riding)return
+ p.combatUntil=elapsed+2.2
+ if(gunMode&&!kick&&!air)return shoot()
  if(holding&&!kick){grab();return}
  if(p.swing&&air&&!kick&&!p.swing.leg){p.swing=null;queueHook=false}
- if(p.swing){if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
+ if(p.swing){if(kick&&!p.swing.leg)chainKick=true;else if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
  crouch=false
  const type=air?'날아차기':kick?(kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
  const leg=type.endsWith('차기')||type==='니킥'
@@ -368,8 +444,10 @@ function impact(low){
  const src=audio.createBufferSource();src.buffer=n;src.connect(audio.destination);src.start()
 }
 function damage(o,k,type){
- const amount=o===p?({'오른훅':16,'왼훅':19,'니킥':22,'발차기':24,'날아차기':32,'던지기':18})[type]:5+o.i
- k.hp=max(0,k.hp-amount);k.hit=.34;k.react=type;k.count++;k.time=2.3
+ const defended=k!==p&&k.block>.68&&!k.swing&&type.endsWith('훅')&&k.count>0
+ const blocked=defended||type!=='사격'&&k===p&&guarded&&!p.swing
+ const amount=blocked?1:o===p?({'오른훅':16,'왼훅':19,'니킥':22,'발차기':24,'날아차기':32,'던지기':18,'사격':26})[type]:5+o.i
+ k.hp=max(0,k.hp-amount);k.hit=blocked?.12:.34;k.react=type;k.count++;k.time=2.3
  const lines=[
  ['이 자식아, 지금 뭐 해!','야, 이게 미쳤나!','인사팀 불러!','아오, 허리야!'],
  ['이 시X로미!','아 씨, 개아프잖아!','와 미친, 또 때려?','야, 너 퇴사하냐?!','진짜 개빡치네!'],
@@ -382,9 +460,11 @@ function damage(o,k,type){
  k.msg=choices[(k.count-1)%choices.length]
  if(type==='날아차기')k.msg='뭐야, 이 미친놈이 날아오네!'
  const a=o.root.rotation.y
- k.pushAngle=a;k.recoil=type.endsWith('차기')?.33:.11
- shake=.052;freeze=.054;impact(type.endsWith('차기'))
+ k.pushAngle=a;k.recoil=blocked?.036:type.endsWith('차기')?.33:type==='니킥'?.23:.11
+ shake=blocked?.014:.044;freeze=blocked?.026:type.endsWith('차기')?.072:.048;impact(type.endsWith('차기')||type==='니킥')
  $('hit').textContent=(k===p?'피격':type)+'  −'+amount;notice=.53
+ if(blocked)$('hit').textContent='가드  −1'
+ if(k.security)k.msg=k.hp>30?'접근 금지!':'지원 요청!'
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
  if(!k.hp){k.swing=null;collapse(k,a)}
 }
@@ -396,13 +476,23 @@ function pose(o,dt){
  const lift=o===p?Math.max(0,air*(.72-air)*4.75):0
  const wind=swing?S(PI*min(1,tw/.34)):0
  const gait=o.stride||0
- const effort=power*power*(3-2*power)
+ const effort=timing(tw)
+ const stanceTarget=!seat&&!rise&&!lift&&!o.security&&!gunMode&&!holding&&(swing||guarded||o.count&&dist(o)<2.3||o===p&&elapsed<(p.combatUntil||0))
+ o.stance=T.MathUtils.damp(o.stance||0,stanceTarget?1:0,10,dt)
+ const base=o.stance*(1-gait*.94)
+ const weightShift=leg?-side*effort:side*(wind*.65-effort*.36)
+ const sway=o.stance*S(elapsed*4.6+o.i)
  const recoil=o.react==='왼훅'?-1:1
  body.position.y=.91-.29*squat-.36*seat+.019*abs(walk)+.004*S(elapsed*3+o.i)+lift
- body.position.x=.024*gait*C(o.phase)
- body.rotation.set(0,-walk*.096,.035*gait*C(o.phase))
+ body.position.y-=base*(.048+.016*wind+.007*sway)+.031*r
+ body.position.x=.024*gait*C(o.phase)+.086*weightShift+.018*sway
+ body.rotation.set(0,-walk*.096-side*.19*effort+side*.12*wind,.035*gait*C(o.phase)-.064*weightShift)
  torso.rotation.set(.31*squat+.06*seat+(['발차기','니킥'].includes(o.react)?.49:-.19)*r+(leg?(kneeStrike?-.08:-.34):.11)*effort+.08*gait,-side*(.47*effort-.45*wind)+walk*.19,-.12*side*effort)
  head.rotation.set(-.23*r+.08*effort,.85*r*recoil-torso.rotation.y*.58,.28*r*recoil)
+ torso.rotation.y+=.13*base+.19*r*recoil
+ torso.rotation.z+=.14*r*recoil
+ torso.rotation.x+=.13*base+.035*sway
+ head.rotation.x+=.085*base
  if(o===p){
  const weight=1-effort,stretch=S(PI*reachTime/.78)
  torso.rotation.y+=look*.29*weight
@@ -412,8 +502,13 @@ function pose(o,dt){
  head.rotation.y+=look*.65*weight
  head.rotation.x+=tilt*.8*weight+stretch*.27
  }
+ const guard=(o===p?guarded&&!p.swing&&!holding&&!gunMode:o.count>0&&!swing&&!o.security&&o.cd>.42)&&!seat
+ o.block=T.MathUtils.damp(o.block||0,guard?1:0,18,dt)
+ body.position.z=effort*(kneeStrike?.07:leg?0:.038)-.024*wind-.028*r
+ if(o.gun)o.gun.visible=!o.swing
+ o.kickback=max(0,(o.kickback||0)-dt)
  o.expression(elapsed,power,r,o.time>0)
- for(let {j,arm,elbow,hand,fingers,thigh,knee:shin} of limbs){
+ for(let {shoe,j,arm,elbow,hand,fingers,thigh,knee:shin} of limbs){
  const strike=j===side?effort:0
  const bend=max(0,-j*C(o.phase))*gait
  thigh.rotation.x=-.87*squat-seat*1.53+j*walk*.46-.13*bend-(leg?strike*(kneeStrike?2.02:fly?1.68:1.91)+(j===side?wind:0)*.92:0)-(lift&&(!leg||j!==side)?lift*.75:0)
@@ -424,6 +519,9 @@ function pose(o,dt){
  thigh.rotation.z+=.26*step*swingLeg;shin.rotation.x+=max(0,swingLeg)*step*.71
  thigh.rotation.x-=max(0,swingLeg)*step*.36
  }
+ shoe.rotation.set(0,0,0)
+ if(!leg||j!==side)support(thigh,shin,shoe,body,base,j,leg?effort:0)
+ else shoe.rotation.x=kneeStrike?-.35*effort:.25*effort
  arm.rotation.set(-.39*seat-j*walk*.36-.16-(kneeStrike?.26:.58)*effort,0,j*(.108+.31*effort+.49*lift),'YXZ')
  elbow.rotation.set(-.2-seat*1.24-effort*(kneeStrike?1.6:.9)-gait*.22,0,0)
  if(o===p&&j===-1&&(holding||throwTime)){
@@ -443,23 +541,36 @@ function pose(o,dt){
  arm.rotation.x+=(-Math.acos(T.MathUtils.clamp(-aim.y/Math.max(.01,aim.length()),-1,1))-arm.rotation.x)*blend
  arm.rotation.z*=1-blend
  }
+ if((o.block>.01||o.stance>.01)&&!o.gun&&!(holding&&o===p)){
+ const v=max(o.block,o.stance*.89)*(1-.5*strike)
+ arm.rotation.x+=(-.6-arm.rotation.x)*v;arm.rotation.z=j*(.21+.07*S(o.phase))*v
+ elbow.rotation.x+=(-2.38-elbow.rotation.x)*v;arm.rotation.y=-j*.24*v
+ fingers.rotation.z=-j*1.96*v
+ }
+ if(o.gun&&!swing){
+ arm.rotation.x=-1.31-o.kickback*.84;arm.rotation.z=-j*.31
+ elbow.rotation.x=-.34;hand.rotation.x=.07;fingers.rotation.z=-j*1.76
+ }
  if(strike&&!leg){
  const target=swing.target
- const aim=target?target.head.localToWorld(new V(-j*.056,.122,.065)):new V()
- torso.worldToLocal(aim).sub(arm.position)
- if(!target)aim.set(0,.18,.62)
- aim.x+=j*(.43-tw)*1.28
- const length=min(.682,max(.2,aim.length())),angle=Math.acos(T.MathUtils.clamp((length**2-.31**2-.373**2)/(.62*.373),-1,1))
- arm.rotation.y=Math.atan2(aim.x,aim.z)*strike
- arm.rotation.z=j*(.12+wind*.82)*(1-strike)
- arm.rotation.x=-(PI/2+Math.atan2(aim.y,hypot(aim.x,aim.z))-Math.atan2(.373*S(angle),.31+.373*C(angle)))*strike-.61*wind
- elbow.rotation.x=-angle*strike-1.09*wind
- hand.rotation.y=j*1.1*strike
+ const goal=target?target.head.localToWorld(new V(-j*.065,.123,.064)):torso.localToWorld(new V(j*.12,.66,.62))
+ const lateral=j*(.16*wind-.082*T.MathUtils.smoothstep(tw,.41,.68))
+ goal.x+=C(root.rotation.y)*lateral;goal.z-=S(root.rotation.y)*lateral
+ knuckles(torso,arm,elbow,hand,goal,j,tw,strike)
+ fingers.rotation.z=-j*2.25
+
  }
  }
  o.floor.position.set(o.pos.x,.009,o.pos.z)
 }
 function update(dt){
+ floors.animate(dt,p.pos.z)
+ if(floors.arrived&&!gunMode)armLobby()
+ fireWait-=dt
+ if(reload>0){reload=max(0,reload-dt);if(!reload)rounds=12}
+ for(let i=traces.length-1;i>=0;i--){
+ const t=traces[i];t.time-=dt;if(t.time<=0){scene.remove(t.line);t.line.geometry.dispose();t.line.material.dispose();traces.splice(i,1)}
+ }
  elapsed+=dt;air=max(0,air-dt);combo=max(0,combo-dt);notice-=dt;if(notice<=0)$('hit').textContent=''
  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
  let x=axis('KeyD','KeyA')+joyX,y=axis('KeyW','KeyS')-joyY
@@ -482,8 +593,10 @@ function update(dt){
  if(o.recoil>0&&o.hp){let len=min(dt*.96,o.recoil);move(o,S(o.pushAngle)*len,C(o.pushAngle)*len);o.recoil-=len}o.hit=max(0,o.hit-dt);o.cd-=dt;o.time-=dt
 }
  for(const o of all){
+  if(gunMode&&o!==p&&!o.security)continue
   if(!o.hp){o.fall=min(1,o.fall+dt*.38);continue}
- if(o!==p&&o.hp){
+ if(o.security)security(o,dt)
+ else if(o!==p&&o.hp){
  let d=dist(o);o.moving=false
  if(!o.count&&d<2.85){o.msg=o.line;o.time=1}
  if(!seated&&!o.count&&d>1.6){
@@ -491,11 +604,19 @@ function update(dt){
  if(abs(delta)>.045){o.root.rotation.y=delta>0?0:PI;move(o,0,Math.sign(delta)*dt*.49);o.moving=true}
  }
  if(o.count&&o.hit<.16)face(o,p)
- if(o.count&&!o.swing&&p.hp&&o.hit<.14){
+ if(o.count&&!o.swing&&p.hp&&p.pos.z> -8&&o.hit<.14){
  if(o.time<=0&&elapsed>(o.nextShout||0)){
  o.shouts=(o.shouts||0)+1;o.msg=insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.63;o.nextShout=elapsed+2.45+Math.random()*.94
  }
- if(d<.89&&o.cd<=0){o.swing={type:'주먹',target:p,t:0,duration:.39};o.cd=1.32}
+ if(d<1.12&&o.cd<=0){
+ const n=o.turn||0;o.turn=n+1
+ const type=n===0?'오른훅':n%4===2?(d<.76?'니킥':'발차기'):n%2?'왼훅':'오른훅'
+ const leg=type==='니킥'||type==='발차기'
+ o.swing={type,target:p,t:0,duration:leg?.61:.41,leg,side:type==='왼훅'?1:-1};o.cd=n%4===1?.61:1.38
+ }else if(d<1.02&&o.cd>.48){
+ const a=o.root.rotation.y;let sidestep=dt*.44*(o.i%2?1:-1)
+ move(o,C(a)*sidestep,-S(a)*sidestep);o.moving=true
+ }
  else if(d>.68){
  const a=d<1.15?Math.atan2(p.pos.x-o.pos.x,p.pos.z-o.pos.z):pursue(o.pos,p.pos,elapsed)
  o.root.rotation.y=a
@@ -512,7 +633,7 @@ function update(dt){
  if(s.type==="날아차기"&&!s.target&&s.t<.43)move(o,S(o.root.rotation.y)*3*dt,C(o.root.rotation.y)*3*dt)
  if(s.t<.43&&s.target?.hp){
  face(o,s.target)
- let d=o.pos.distanceTo(s.target.pos),reach=s.type==='니킥'?.56:s.leg?1.035:.64
+ let d=o.pos.distanceTo(s.target.pos),reach=s.type==='니킥'?.53:s.leg?1.035:.64
  if(s.leg&&d<reach){const back=max(-dt*3,d-reach);move(o,S(o.root.rotation.y)*back,C(o.root.rotation.y)*back)}
  if(d>reach&&d<(s.leg?2.2:1.41)){let step=min(dt*(s.leg?6:5),d-reach);move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)}
  }
@@ -521,43 +642,66 @@ function update(dt){
  s.done=true;s.t=.43
  if(s.target?.hp&&dist(o===p?s.target:o)<(s.type==='니킥'?.82:s.leg?1.19:.92))damage(o,s.target,s.type)
  }
- if(s.t>=1){
+ if(s.t>=1||o===p&&s.done&&s.t>.72&&(chainKick||queueHook)){
  o.swing=null
- if(o===p&&s.type==='오른훅'){combo=.5;if(queueHook){queueHook=false;attack(false)}}
+ if(o===p&&queueHook&&s.type==='오른훅'){queueHook=false;combo=.5;attack(false)}else if(o===p&&chainKick){chainKick=false;attack(true)}else if(o===p&&s.type==='오른훅')combo=.5
  }
  }
  pose(o,dt)
  }
  simulate(dt);updateItems(dt);for(const o of all)if(!o.hp){o.body.getWorldPosition(o.floor.position);o.floor.position.y=.009}
- let down=npcs.filter(o=>!o.hp).length
- $('hp').textContent=p.hp+' HP';$('bar').style.width=p.hp+'%';$('score').textContent='DOWN　'+down+' / 7'
- ended=p.fall===1||npcs.every(o=>o.fall===1)
+ let down=(gunMode?guards:staff).filter(o=>!o.hp).length
+ $('hp').textContent=p.hp+' HP';$('bar').style.width=p.hp+'%';$('score').textContent=gunMode?'보안팀 '+down+'/3 · '+(reload?'재장전':rounds+' / 12'):'DOWN　'+down+' / 7'
+ ended=p.fall===1||gunMode&&guards.every(o=>o.fall===1)
  if(ended&&document.pointerLockElement)document.exitPointerLock();let target=closest(),touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
  $('special').textContent=kneeAvailable(target)?'니킥':'발차기'
  $('tip').textContent=ended?(p.hp?'전원 다운':'체력 소진')+' · 다시 출근하기':seated?(touch?'터치':'E')+'　의자에서 일어나기':rise?'일어나는 중':holding?holding.label+' · '+(touch?'던지기':'F 던지기'):target?target.name+'　'+(air?'날아차기':combo?'왼훅':'오른훅'):nearestItem()?(touch?'집기':'F')+'　'+nearestItem().label:'직원에게 다가가세요'
 }
 function view(){
+ const z=p.pos.z
+ room.visible=!gunMode
+ if(gunMode){
+ for(const item of items)item.node.visible=false
+ for(const o of staff)o.floor.visible=false
+ }
+ $('where').textContent=floors.riding?floors.level+' · 이동 중':gunMode?'1F · 보안 로비':z< -8?'3F · 엘리베이터':'3F · 디자인팀'
+ $('jab').textContent=gunMode?'사격':'훅'
+ $('aim').hidden=!gunMode||ended
+ if(!ended){
+ if(floors.riding)$('tip').textContent='1층으로 이동 중'
+ else if(gunMode)$('tip').textContent=z> -18.25?'앞으로 이동해 로비 진입':reload?'재장전 중':'보안팀 · '+rounds+'발'
+ else if(z< -7.65)$('tip').textContent='정면 엘리베이터에 탑승하세요'
+ else if(!seated&&!rise&&!closest()&&!nearestItem()&&!holding)$('tip').textContent='정면 복도 · 엘리베이터로 이동'
+ }else if(p.hp)$('tip').textContent='보안팀 제압 · 다시 시작'
+
  let focus=p.pos.clone();focus.y=1.31
  const side=seated?.83:.4
  focus.x+=C(yaw)*side;focus.z+=S(yaw)*side
  let back=new V(-S(yaw),0,C(yaw)),range=seated?2.35:3.1
- for(let [key,bound] of [['x',6.82],['z',7.82]])if(abs(back[key])>.001)range=min(range,(bound-Math.sign(back[key])*focus[key])/abs(back[key]))
+ if(z< -12.4&&z> -17.4){range=1.52;focus.y=1.42}
+ for(let [key,bound] of [['x',z< -16.6?7.2:6.82],['z',back.z<0?31.2:7.82]])if(abs(back[key])>.001)range=min(range,(bound-Math.sign(back[key])*focus[key])/abs(back[key]))
  range=max(.36,range)
  camera.position.copy(focus).addScaledVector(back,range)
+ if(z< -13&&z> -16.7){
+ camera.position.z=T.MathUtils.clamp(camera.position.z,-16.22,-13.14)
+ camera.position.x=T.MathUtils.clamp(camera.position.x,-1.37,1.37)
+ }else if(z<=-16.7)camera.position.z=min(-16.61,camera.position.z)
+ range=min(range,camera.position.distanceTo(focus))
  camera.position.y=T.MathUtils.clamp(camera.position.y+range*Math.tan(pitch)+shake*(Math.random()-.5),.23,3.39)
+ if(gunMode&&z< -16.7){focus.y=1.42;camera.position.y=min(2.03,camera.position.y)}
  const target=p.swing?.target
  if(cinema&&target){
  const mid=p.pos.clone().lerp(target.pos,.5);mid.y=p.swing.type==='날아차기'?1.45:p.swing.leg?1.16:1.51
  const a=p.root.rotation.y,r=camera.aspect<1?2.1:p.swing.type==='날아차기'?2.19:p.swing.leg?1.62:1.07,angle=p.swing.side||1
  camera.position.set(mid.x+C(a)*r*.92*angle+S(a)*r*.39,mid.y+.08,mid.z-S(a)*r*.92*angle+C(a)*r*.39);focus.copy(mid)
  }
- camera.lookAt(focus);camera.updateMatrixWorld()
+ camera.lookAt(focus);camera.updateMatrixWorld();if(gunMode)acquire()
  p.root.visible=range>.84
  let used=[]
  for(let o of [...npcs].sort((a,b)=>dist(a)-dist(b))){
- const local=camera.worldToLocal(o.pos.clone());o.root.visible=(cinema&&target===o)||local.z<-.95&&!(local.z>-range+.32&&abs(local.x)<.65);let v=o.pos.clone();v.y=2.02;v.project(camera)
+ const local=camera.worldToLocal(o.pos.clone());o.root.visible=(cinema&&target===o)||(!gunMode||o.security)&&local.z<-.95&&!(local.z>-range+.32&&abs(local.x)<.65);let v=o.pos.clone();v.y=2.02;v.project(camera)
  let x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2
- const show=o.root.visible&&o.hp&&v.z<1&&v.z>0&&abs(v.x)<1&&dist(o)<4.7&&!used.some(([a,b])=>abs(a-x)<130&&abs(b-y)<70)
+ const show=o.root.visible&&o.hp&&v.z<1&&v.z>0&&abs(v.x)<1&&dist(o)<(o.security?14:4.7)&&!used.some(([a,b])=>abs(a-x)<130&&abs(b-y)<70)
  o.tag.hidden=!show||!!(cinema&&target);if(!show)continue
  used.push([x,y])
  o.tag.style.left=max(77,min(innerWidth-77,x))+'px';o.tag.style.top=max(80,y)+'px'
@@ -570,9 +714,11 @@ function view(){
  renderer.render(scene,camera)
 }
 addEventListener('pointerdown',()=>{audio??=new AudioContext();audio.resume()})
-onkeydown=e=>{keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)grab();if(e.code==='KeyE'&&!e.repeat)sitKey();if(e.code==='KeyV'&&!e.repeat)cinema=!cinema;if(e.code==='Space'&&!e.repeat){e.preventDefault();jump()}}
-onkeyup=e=>keys.delete(e.code)
-onblur=()=>{keys.clear();joyX=joyY=0}
+$('guard').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);guarded=true}
+$('guard').onlostpointercapture=()=>guarded=false
+onkeydown=e=>{if(e.code==='KeyQ')guarded=true;keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)grab();if(e.code==='KeyE'&&!e.repeat)sitKey();if(e.code==='KeyV'&&!e.repeat)cinema=!cinema;if(e.code==='Space'&&!e.repeat){e.preventDefault();jump()}}
+onkeyup=e=>{if(e.code==="KeyQ")guarded=false;keys.delete(e.code)}
+onblur=()=>{guarded=false;keys.clear();joyX=joyY=0}
 document.addEventListener('mousemove',e=>{
  if(document.pointerLockElement===canvas){yaw+=e.movementX*.003;pitch=T.MathUtils.clamp(pitch+e.movementY*.002,-.57,.6)}
 })
@@ -601,9 +747,12 @@ $('tip').onclick=()=>seated||ended?stand():attack(true)
 $('grab').onpointerdown=grab;$('jump').onpointerdown=jump;$('jab').onpointerdown=()=>attack(false);$('special').onpointerdown=()=>attack(true)
 let last=performance.now()
 function frame(t){
- const dt=min(.066,(t-last)/1000);last=t
- if(freeze>0)freeze-=dt
- else if(!ended){shake=max(0,shake-dt*.47);update(dt)}
+ let rest=min(.19,(t-last)/1000);last=t
+ if(freeze>0)freeze=max(0,freeze-rest)
+ else while(!ended&&rest>.00001){
+ const dt=min(.034,rest);rest-=dt;shake=max(0,shake-dt*.47);update(dt)
+ if(freeze>0)break
+ }
  view();requestAnimationFrame(frame)
 }
 frame(last)
