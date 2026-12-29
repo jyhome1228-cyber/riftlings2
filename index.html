@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=12.1.2" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=14.0.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -48,6 +48,8 @@ footer>div{display:flex;justify-content:center;align-items:center;gap:clamp(9px,
 footer .clubKeys{color:var(--gold);padding-left:12px;border-left:1px solid var(--line)}
 footer span{display:flex;align-items:center;white-space:nowrap}
 footer kbd{border-bottom-width:2px}
+footer .diveKey{color:var(--gold)}
+@media(max-width:1230px){footer .clubKeys+span{display:none}}
 #clubMarker{font-size:12px;background:var(--panel);color:var(--gold);padding:4px 8px;transform:translate(-50%,-100%)}
 #clubMarker:after,.tag span:after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border-top:4px solid var(--gold);border-left:4px solid transparent;border-right:4px solid transparent}
 .tag{transform:translate(-50%,-100%);text-align:center;white-space:nowrap;font-size:12px;font-weight:700;background:#101b2be0;padding:3px 8px 0;min-width:76px;box-shadow:0 1px 5px #0003}
@@ -75,30 +77,58 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #stick.running{border-color:var(--gold);box-shadow:0 0 0 3px #ffbc5040}
 #stick.running div{background:var(--gold)}
 #stick.running:before{content:'달리기';position:absolute;top:-31px;padding:3px 8px;color:var(--gold);background:var(--panel);font-size:12px}
-/* Elevator and equipment selection. */
-.inLift :is(nav,header,aside,footer,.tag,#tip,#hit,#pick,#aim,#mission,#clubMarker,#notification){display:none}
-#liftPanel{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#070e1b99}
-#console,#gunChoice{background:#101c2bf7;box-shadow:0 22px 65px #02081282;border:1px solid #f4f7ff32;width:min(430px,93vw);padding:24px}
-#console .display{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}
-#console .display .brand{font-size:16px;letter-spacing:.03em;font-style:normal}
-#console .display small{font:600 12px Arial;color:var(--soft);letter-spacing:.08em;margin-left:11px;margin-right:auto}
-#levelReadout{font:800 26px/1 Arial;letter-spacing:-.04em;color:var(--gold)}
+/* Cabin display. Its dimensions are registered against the 3D panel in lift-view.js. */
+.inLift :is(#actions,#help,#turn,nav,header,aside,footer,.tag,#tip,#hit,#pick,#aim,#mission,#clubMarker,#notification){display:none}
+#liftPanel{position:fixed;inset:0;z-index:9;overflow:hidden;background:radial-gradient(ellipse at 61% 50%,transparent 30%,#07121947 105%)}
+#console{position:absolute;left:50%;top:50%;width:360px;height:382px;margin:-191px 0 0 -180px;transform-origin:center;isolation:isolate;padding:13px 15px;color:#f6f7f6;background:linear-gradient(110deg,#2c373f,#151e26 37%,#121d24 67%,#202c35);box-shadow:0 0 0 1px #000,inset 0 1px 2px #ffffff36,inset 0 -2px 6px #040b12}
+#console:after{content:'';position:absolute;pointer-events:none;inset:0;background:linear-gradient(122deg,#f5fbff12,#f5fbff03 26%,transparent 27%,transparent 76%,#f5fbff08)}
+#console .display{height:73px;background:linear-gradient(122deg,#071016,#0d181c 78%,#1a2429);display:grid;grid-template-columns:84px auto auto;align-items:center;grid-template-rows:28px 36px;border:1px solid #050a0f;box-shadow:0 1px 1px #f9fdff4a,inset 0 2px 5px #000a;padding-top:3px}
+#console .display b,#console .display small{font:700 11px/1 Arial;letter-spacing:.14em;align-self:end;color:#d4dfe4}
+#console .display small{text-align:right;padding-right:14px;color:#aebecc}
+#levelReadout{grid-row:1/3;font:700 37px/1 Arial;letter-spacing:-.045em;color:#ffca71;text-shadow:0 0 12px #ffb64159;margin-right:10px;text-align:center;padding-right:3px;border-right:1px solid #ffffff21}
 h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
-#landings{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-#landings button{display:grid;grid-template-columns:43px 1fr;text-align:left;align-items:center;padding:11px 14px;min-height:66px}
-#landings strong{grid-row:1/3;font:800 24px/1 Arial;letter-spacing:-.055em}
-#landings small{font-size:12px;color:var(--soft);font-weight:500}
-#landings button:disabled{color:var(--gold);border-color:var(--gold);background:#ffcb6914}
-#landings button:disabled small{color:inherit}
-#console #closeLift{display:flex;align-items:center;justify-content:center;gap:9px;margin:14px 0 -10px;width:100%;height:44px;background:none;border:none;font-size:14px}
-#closeLift:focus{outline:none}
-#closeLift:focus-visible{text-decoration:underline;text-underline-offset:4px}
+#liftTitle{outline:none;grid-column:2/4;margin:0;color:#f9fcfe;font-size:18px}
+#landings{padding-top:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px}
+#landings button{position:relative;display:grid;grid-template-columns:74px 1fr;text-align:left;align-items:center;border:0;height:60px;grid-template-rows:1fr 1fr;background:none}
+#landings button[data-level="7"]{grid-column:1/-1;grid-template-columns:74px 1fr auto}
+#landings button[data-level="7"]:after{content:attr(data-equipment);grid-column:3;grid-row:1/3;padding-right:14px;font-weight:600;font-size:13px;color:#e5c590;white-space:nowrap}
+#landings button:nth-child(n+2){box-shadow:inset 0 1px #fbfffa14}
+#landings strong{--lit:#afb7bd;position:relative;grid-row:1/3;justify-self:center;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;font:700 22px/1 Arial;letter-spacing:-.035em;color:#eff4f4;background:linear-gradient(135deg,#f5f8fc,#667079 42%,#d0d4d6 61%,#707883);box-shadow:0 2px 5px #0009,0 0 0 2px #050e14,inset 0 1px #fff7;isolation:isolate;transition:transform .12s,box-shadow .15s,color .15s}
+#landings strong:after{content:'';position:absolute;inset:3px;z-index:-1;border-radius:inherit;background:linear-gradient(155deg,#343f47,#1b252e);border:2px solid var(--lit);box-shadow:0 0 0 1px #16232c,inset 0 2px 6px #0204088f;transition:border-color .15s}
+#landings span{font-size:15px;align-self:end}
+#landings small{white-space:nowrap;font-size:13px;color:#bdcbd6;font-weight:500;align-self:start;padding-top:2px}
+#landings button:disabled :is(small,strong){color:#ffcc7a}
+#landings button:disabled strong{--lit:#ffb855;text-shadow:0 0 8px #ffbd5d99}
+#landings button.selected :is(span,small){color:#ffc467}
+#landings button:enabled:active strong,#landings button.selected strong{--lit:#ffdc84;transform:scale(.94);color:#ffe5a8;box-shadow:0 0 10px 2px #ffb34396,0 0 0 2px #ffbc58}
+#console #closeLift{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:4px;width:100%;height:42px;box-shadow:inset 0 1px #fbfffa40;background:none;border:none;font-size:16px}
+#closeLift svg{height:21px;color:#88e8cc}
+#closeLift kbd{font-size:13px}
+#console button:focus-visible{outline:2px solid #8dd6ff;outline-offset:-2px}
+#rideReadout{position:fixed;top:var(--top);left:50%;transform:translateX(-50%);z-index:9;min-width:207px;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:1px 13px;white-space:nowrap;padding:10px 18px;background:#0a151df5;box-shadow:0 3px 20px #02040b42;border-bottom:2px solid var(--gold);pointer-events:none}
+#rideLevel{grid-row:1/3;display:flex;align-items:center;gap:8px;font:700 25px/1 Arial;color:var(--gold)}
+#rideLevel:before{content:'';border:6px solid transparent;border-top:8px solid currentColor;border-bottom:none}
+#rideReadout[data-dir=up] #rideLevel:before{transform:rotate(180deg)}
+#rideState{font-size:12px;color:#bbcad1}
+#rideReadout[data-state=arriving]{border-color:#85ebca}
+#rideReadout[data-state=arriving] #rideLevel{color:#85ebca}
+#rideReadout[data-state=arriving] #rideLevel:before{border:0;background:currentColor;width:8px;height:8px;border-radius:50%}
+@media(hover:hover){
+ #landings button:enabled:hover strong{--lit:#ffca71;transform:translateY(-1px);color:#ffdf9d;box-shadow:0 0 13px #ffd27f55,0 0 0 2px #17120d}
+ #landings button.selected:hover strong{color:#fff0b6;box-shadow:0 0 10px 2px #ffb34396,0 0 0 2px #ffbc58}
+ #closeLift:hover{color:#85ebca}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes liftLED{50%{opacity:.35}}
+ #rideReadout[data-state=moving] #rideLevel:before{animation:liftLED .59s ease-in-out infinite}
+}
+#gunChoice{background:#101c2bf7;box-shadow:0 22px 65px #02081282;border:1px solid #f4f7ff32}
 #gunChoice{position:fixed;z-index:7;bottom:16%;left:50%;transform:translateX(-50%);width:min(365px,92vw);padding:20px;text-align:center}
 #gunChoice small{font-size:13px;color:var(--gold)}
 #gunChoice h2{margin:5px 0 16px}
 #gunChoice div{display:flex;gap:6px}#gunChoice button{flex:1;min-height:45px;padding:7px}
 #draw,#retry{color:var(--ink);background:var(--gold)}
-@media(hover:hover){#landings button:enabled:hover,#gunChoice button:hover,#closeLift:hover{background:#46596d;color:white}}
+@media(hover:hover){#gunChoice button:hover{background:#46596d;color:white}}
 .gpuUnavailable> :not(#webglNotice){display:none!important}
 #webglNotice{position:fixed;inset:0;padding:7vw;display:grid;place-content:center;background:var(--ink)}
 #webglNotice p{font-size:15px;font-weight:500;line-height:1.65;color:var(--soft);max-width:430px}
@@ -119,8 +149,6 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  aside{min-width:108px;gap:1px}
  #where{font-size:14px}
  #gunChoice{bottom:42%}
- #landings button{padding:8px 10px}
- #console{padding:18px}
 }
 @media(max-width:610px){
  aside{max-width:47vw}
@@ -133,19 +161,11 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  nav button,#crouch{font-size:12px}
  #stick{left:10px;bottom:18px}
  #sidearm{bottom:calc(var(--bottom) + 161px)}
- #console{padding:13px}
- #console .display .brand{font-size:14px}
- #landings button{grid-template-columns:38px 1fr}
 }
 @media(max-height:500px){
- #console{padding:11px 15px}
- #console .display{padding-bottom:8px;margin-bottom:9px}
- #landings button{min-height:44px;padding:5px 10px}
- #console #closeLift{margin:7px 0 -6px;height:37px}
- #gunChoice h2,#console h2{font-size:16px;margin-bottom:9px}
+ #gunChoice h2{font-size:16px;margin-bottom:9px}
  #gunChoice{padding:12px;bottom:30%;max-width:43vw}
 }
-@media(max-height:330px){#console .display{display:none}}
 @media(max-height:540px) and (min-width:530px) and (pointer:coarse),(max-height:540px) and (min-width:530px) and (max-width:720px){
  nav{grid-template-columns:repeat(3,clamp(59px,8.4vw,74px));gap:5px;grid-template-rows:42px 42px 58px}
  #sidearm{bottom:calc(var(--bottom) + 157px);left:auto}
@@ -384,17 +404,71 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
  @keyframes promptIn{from{transform:translateY(4px);opacity:.38}to{transform:translateY(0);opacity:1}}
  #actions button:not([hidden]),#drink:not([hidden]),#healed:not([hidden]){animation:promptIn .15s ease-out}
 }
-
-#landings button[data-level="7"]{grid-column:1/-1}
-#console{max-height:96dvh;overflow:auto;touch-action:pan-y}
-#landings button small{white-space:nowrap}
+/* Shared status and contextual states */
+header,aside{background:linear-gradient(115deg,#0c1828ed,#13263be0);border-color:#d0dfec35}
+header{border-left:3px solid var(--gold)}
+header i{height:6px;background:#354457;box-shadow:0 0 0 1px #f9fbff12}
+header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
+.hurt header{border-left-color:#ff816d}
+.hurt header #bar{background:#ff826c}
+.hurt #hp{color:#ff9987}
+#where,#score,#hp,#edgeRange{font-variant-numeric:tabular-nums}
+#contacts{position:relative}
+#score{color:#d1dfef;font-weight:560}
+#landings small{font-variant-numeric:tabular-nums;color:#d0dce4}
+#landings button:enabled:is(:focus-visible,:hover){background:linear-gradient(90deg,#f7ce6b04,#f7ce6b12)}
+#shortcuts{border:0;background:linear-gradient(90deg,#091629b8,#0c192ae8 16% 84%,#091629b8)}
+#shortcuts kbd,#help kbd{background:#f5f8fc14;border-color:#e9f3ff5c;font-weight:650}
+#primaryLabel,#extraLabel{line-height:1.2}
+#actions #primary{border:1px solid #ffce7380;border-left:3px solid var(--gold)}
+#actions #quickItem:not(:first-child){background:#142338f5;color:#f1f7ff;border-color:#dae5fc47}
+#actions #quickItem kbd{background:#e7eef9;color:var(--ink)}
+#grip{display:flex;align-items:center;gap:12px;padding:9px 13px;min-height:45px;background:#0a1829f2;box-shadow:0 5px 16px #0004;border-left:3px solid var(--gold);white-space:nowrap}
+#gripName{color:var(--gold);font-weight:740}
+#gripKey,#grip kbd,#restart kbd{background:var(--paper);color:var(--ink);margin:0 4px 0 0;vertical-align:middle}
+#grip span:last-child{border-left:1px solid #dde8ff40;padding-left:12px}
+.gripping :is(#tip,#shortcuts,#actions,nav button:not(#jab,#sit),#drink,#pick){display:none!important}
+.gripping #jab{grid-area:3/2/4/4;flex-direction:row;gap:8px;font-size:14px;background:#182334e6;color:#bdcbe0}
+.gripping #jab:before{display:none}
+.gripping #sit{grid-area:2/2/3/4}
+.throwReady #grip{border-left-color:var(--mint)}
+.throwReady #gripName{color:var(--mint)}
+.throwReady #gripKey,.throwReady #jab{background:var(--gold);color:#12243a}
+#edgeHint{position:fixed;display:flex;align-items:center;gap:7px;pointer-events:none;transform:translate(-50%,-100%);z-index:4;background:#331c1aed;color:#fff8ed;font-size:12px;letter-spacing:-.02em;padding:6px 9px;line-height:1.4;border-bottom:2px solid #ff886b;box-shadow:0 3px 9px #0003}
+#edgeHint svg,#edgeRange{color:#ffae92}
+#edgeRange{font-size:11px}
+#edgeHint[data-side=center]:after{content:"";position:absolute;bottom:-8px;left:calc(50% - 5px);border:5px solid transparent;border-top:6px solid #ff886b;border-bottom:0}
+#edgeHint[data-side=right]:after,#edgeHint[data-side=left]:before{content:"";width:6px;height:6px;transform:rotate(45deg);border:solid #ffd8b9;border-width:2px 2px 0 0}
+#edgeHint[data-side=left]:before{transform:rotate(225deg)}
+/* The grip prompt already shows the live throw action. Keep the head and reply clear. */
+.throwReady #edgeHint{display:none}
+#endCard{position:fixed;inset:0;z-index:18;display:grid;place-content:center;background:linear-gradient(180deg,#09122555,#081321c9);padding:22px}
+#endCard article{width:min(382px,90vw);padding:25px;background:#0b192af5;border:1px solid #fcfaff38;color:#fff;box-shadow:0 20px 65px #0004;border-top:3px solid #ff947a}
+#endCard small{color:#ffab93;font-size:12px;font-weight:750}
+#endCard h2{font-size:24px;margin:15px 0 7px;letter-spacing:-.05em}
+#endCard p{margin:0 0 23px;color:#d1dce9;font-size:14px;font-weight:500;line-height:1.55}
+#restart{background:var(--gold);color:var(--ink);width:100%;height:46px;font-weight:740;border:0}
+#restart kbd{background:#12223a;color:#fff;margin-right:8px}
+:is(.falling,.finished) :is(header,aside,nav,.tag,.notices,footer,.prompts,#actions,#sidearm,#drink,#help,#edgeHint,#clubMarker,#pick,#healed,#waypoint,#aim){display:none!important}
+@media(pointer:coarse),(max-width:720px){
+ #grip{font-size:12px;gap:7px;padding:7px 10px;min-height:35px}
+ #grip span:last-child,#restart kbd{display:none}
+ #edgeHint{font-size:11px;padding:5px 7px;gap:4px}
+ #edgeRange{display:none}
+ .gripping #jab:disabled{display:none}
+ .gripping:not(.throwReady) #sit{grid-area:3/2/4/4}
+}
+@media(max-width:660px) and (max-height:540px){#gripName{display:none}}
+@media(prefers-reduced-motion:no-preference){
+ #endCard:not([hidden]) article,#grip:not([hidden]){animation:promptIn .19s ease-out}
+ .throwReady #jab{animation:promptIn .12s ease-out}
+}
 #homecoming{position:fixed;inset:0;z-index:200;display:grid;align-items:center;justify-items:center;background:linear-gradient(#101b2a26,#0e1525d9);pointer-events:auto}
 #homecoming article{width:min(350px,90vw);padding:26px;background:#101c2bf5;color:#fff;border-top:2px solid var(--gold)}
 #homecoming small{color:var(--gold);font-weight:700;letter-spacing:.16em}
 #homecoming h2{margin:15px 0 9px;font-size:25px}
 #journey{color:#e6ebf3;font-size:14px}
 #replay{display:block;margin-top:24px;width:100%;height:46px;background:var(--gold);color:#101c2b;font-weight:800;pointer-events:auto}
-@media(max-height:380px){#landings button{min-height:38px;padding:3px 8px}#console #closeLift{margin-top:3px}#console h2{margin:0 0 5px}}
 </style>
 <body>
 <div id="boot" role="status" style="position:fixed;inset:0;z-index:998;background:#101b29;color:white;display:grid;place-content:center;text-align:center;gap:14px"><strong style="letter-spacing:.18em">RIFTLINGS</strong><span style="font-size:13px">사무실을 준비하고 있습니다</span><progress style="accent-color:#ffcf80;width:210px"></progress></div>
@@ -406,6 +480,7 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
   <path fill="#faf7f0" d="M16 35L24 48 32 35Z"/><path fill="#913d36" d="M21 36H27L25 40 26 45 24 48 22 45 23 40Z"/>
   <path fill="#df9d7a" d="M19 28H29V36Q24 39 19 36Z"/>
   <path fill="#efb993" d="M11 18Q7 17 10 24L13 26Q15 34 24 34Q33 34 35 26L38 23Q40 17 36 18L35 11Q21 0 12 13Z"/>
+  <g id="bun" style="display:none"><circle cx="31" cy="7" r="6" fill="#858685"/><circle cx="32" cy="6" r="4" fill="#adb1af"/></g>
   <path id="hair" d="M11 21Q8 10 14 8Q23 1 32 7Q40 7 36 22L33 15Q26 15 21 10Q20 14 14 16L12 22Z"/>
   <g fill="#2e2422"><ellipse cx="18.5" cy="21" rx="1.2" ry="1.65"/><ellipse cx="29.5" cy="21" rx="1.2" ry="1.65"/></g>
   <path fill="none" stroke="#984f46" stroke-width="1.6" stroke-linecap="round" d="M22 28Q24 29 26 28"/>
@@ -418,29 +493,32 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
 <button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><kbd>H</kbd><span id="sipHint"></span><small id="sipValue"></small></button>
 <div id="healed" hidden role="status"></div>
 <section id="webglNotice" hidden role="alert"><b class="brand">RIFTLINGS</b><p>3D 화면을 열 수 없습니다. 브라우저에서 그래픽 가속을 켜거나 WebGL 2를 지원하는 브라우저로 열어 주세요.</p><button id="retry">다시 열기</button></section>
+<div id="edgeHint" hidden><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 2 17 16H1Z"/><path d="M9 7v4m0 1v1.5"/></svg><span id="edgeText"></span><small id="edgeRange"></small></div>
+<section id="endCard" hidden role="dialog" aria-modal="true" aria-labelledby="resultTitle"><article><small id="resultFloor"></small><h2 id="resultTitle"></h2><p id="resultDetail"></p><button id="restart"><kbd>E</kbd>다시 출근하기</button></article></section>
 <div id="damage"></div>
 <header><b class="brand">RIFTLINGS</b><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="대화음 끄기 (M)" aria-pressed="true" aria-label="대화음 끄기 (M)">
 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path fill="currentColor" d="M3 9H7L12 5V19L7 15H3Z"/><path class="sound" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="silent" d="M16 9L22 15M16 15L22 9"/></svg>
 </button>
 </header>
-<aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">직원 12명</span></small></button></aside>
+<aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button></aside>
 <dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
 
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
 <button id="help" aria-label="조작법 보기" aria-haspopup="dialog" title="조작법 (I)"><kbd>I</kbd>조작법</button>
-<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>앉기 · 일어서기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>T · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>점프 후 우클릭</span><b>날아차기</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 가로 스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>M · N</span><b>대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>앉기 · 일어서기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>깨진 창 앞</span><b>잡고 던지기</b></div><div><span>가까이서 사용</span><b>멱살 잡기 · 놓기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>T · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>점프 후 우클릭</span><b>날아차기</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 가로 스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>M · N</span><b>대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
 <div class="bindings touchHelp"><section><h3>이동</h3><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>앉기</span><b>착석 · 웅크리기</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 길게 누르기</span><b>측면 근접 모드</b></div></section>
-<section><h3>격투</h3><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>뒤돌려차기</span><b>지상 회전 킥</b></div><div><span>점프 후 발차기</span><b>날아차기</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
+<section><h3>격투</h3><div><span>깨진 창 앞</span><b>잡고 던지기</b></div><div><span>가까이서 사용</span><b>멱살 잡기 · 놓기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>뒤돌려차기</span><b>지상 회전 킥</b></div><div><span>점프 후 발차기</span><b>날아차기</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
 <section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>마신 뒤 장비 복귀</b></div><div><span>던지기</span><b>시선 방향으로 투척</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
-<section><h3>골프채</h3><div><span>채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>가로 스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>채 놓기</span><b>맨손으로 전환</b></div></section>
+<section><h3>골프채 · 장우산 · 대걸레</h3><div><span>채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>가로 스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>채 놓기</span><b>맨손으로 전환</b></div></section>
 </div>
-<p>7층 대표이사 책상에서 권총을 챙기세요. 1층 보안팀을 제압하면 로비 정문을 통해 집으로 갈 수 있습니다.</p>
-<p class="pcHelp">문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
+<p class="pcHelp">맨손으로 가까운 사람을 보고 E로 멱살을 잡으세요. 깨진 외벽 창문 쪽으로 움직여 좌클릭으로 던지거나 E로 놓을 수 있습니다. 창문 밖으로 직접 나가면 추락합니다. 달리면서 우클릭하면 드롭킥이 나갑니다. 문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
+<p>7층 대표이사실 책상을 확인하세요. 1층 정문에서 걸어 나가면 새봄빌라로 향합니다. 보안팀을 제압했다면 정문 앞에서 상점가를 거쳐 솔빛아파트로 가는 길도 선택할 수 있습니다.</p>
 </div></dialog>
 
 <div class="prompts">
  <div class="feedback"><div id="hit"></div><div id="streak" hidden></div></div>
+ <div id="grip" hidden><strong id="gripName"></strong><span><kbd id="gripKey"></kbd><b id="gripMove"></b></span><span><kbd>E</kbd>내려놓기</span></div>
  <div id="tip"></div>
  <div id="actions">
   <button id="primary" hidden><kbd>E</kbd><span id="primaryLabel"></span></button>
@@ -459,14 +537,28 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
  <article><small>솔빛아파트 101동</small><h2 id="homeTitle">드디어 집에 왔다.</h2><p id="journey"></p><button id="replay">다시 출근하기</button></article>
 </section>
 <section id="liftPanel" role="dialog" aria-modal="true" aria-labelledby="liftTitle" hidden>
- <div id="console"><div class="display"><b class="brand">NINE TOWER</b><small>EV 01</small><strong id="levelReadout">3F</strong></div>
- <h2 id="liftTitle">이동할 층을 선택하세요</h2>
- <div id="landings"></div><button id="closeLift">그대로 내리기 <kbd>Esc</kbd></button></div>
+ <div id="console">
+  <div class="display"><strong id="levelReadout">3F</strong><b>NINE TOWER</b><small>EV 01</small><h2 id="liftTitle" tabindex="-1">목적층 선택</h2></div>
+  <div id="landings"></div>
+  <button type="button" id="closeLift"><svg viewBox="0 0 34 20" aria-hidden="true" fill="currentColor"><path d="M3 10 13 2v16ZM31 10 21 2v16ZM16 1h2v18h-2Z"/></svg>그대로 내리기<kbd>Esc</kbd></button>
+ </div>
 </section>
+<div id="rideReadout" hidden role="status" aria-atomic="true"><strong id="rideLevel"></strong><span id="rideWhere"></span><small id="rideState"></small></div>
 <section id="gunChoice" hidden><small>보안팀 접근 중</small><h2>품속의 총을 꺼내시겠습니까?</h2>
  <div><button id="draw"><kbd>G</kbd>총 꺼내기</button><button id="unarmed"><kbd>X</kbd>맨손 격투</button></div>
 </section>
 <button hidden id="sidearm">총 꺼내기</button>
-<script defer src="office.js?v=12.1.2" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<style>
+#waypoint,#dayEnd{position:fixed;z-index:3;pointer-events:none;white-space:nowrap;transform:translate(-50%,-100%);background:#0b192bec;color:#ffda83;border-top:2px solid #ffcc65;padding:6px 11px;font-size:13px;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums;box-shadow:0 7px 22px #08152a36}
+#waypoint:after{content:"";position:absolute;top:100%;left:calc(50% - 5px);border:5px solid transparent;border-top-color:#0b192bec}
+#dayEnd{left:50%;top:29%;padding:12px 21px;color:white;text-align:center;font-size:17px}
+#dayEnd small{display:block;font-size:12px;color:#ffda83;letter-spacing:.06em;margin-bottom:3px}
+@media(max-width:540px){#waypoint{font-size:11px;padding:5px 7px}#dayEnd{font-size:15px}}
+@media(prefers-reduced-motion:no-preference){#dayEnd:not([hidden]){animation:comeHome .35s ease-out}}
+@keyframes comeHome{from{opacity:0;transform:translate(-50%,-85%)}}
+</style>
+<div id="waypoint" hidden></div>
+<div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
+<script defer src="office.js?v=14.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

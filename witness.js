@@ -73,6 +73,8 @@ const props={
 }
 
 export function witnessLine(event,o,prop,take){
+ if(event==='club'&&prop?.userData?.kind==='mop')return ['대걸레 물 다 튀잖아요!','그거 청소할 때 쓰는 거야!','다들 피해요!','청소 여사님한테 이를 거야!'][(personality(o)+take)%4]
+ if(event==='club'&&prop?.userData?.kind==='umbrella')return ['아니 그거 제 우산인데요!','우산 내려놔!','우산 끝 조심해요!','오늘 비 온다고요!'][(personality(o)+take)%4]
  const named=event==='thrown'&&props[prop?.diary?'다이어리':prop?.label]
  if(named&&take%2===0)return named[(personality(o)+(take>>1))%named.length]
  return lines[event][named?take>>1&1:take%2][personality(o)]

@@ -10,9 +10,9 @@ function block(x,y,z,w,h,d){
  return body
 }
 const doorBodies=[]
-export function prepare(blocks,solids,moving,items=[]){
- block(0,-.12,-17,8,.12,26)
- block(0,-.12,-104,10,.12,46)
+export function prepare(blocks,solids,moving,items=[],windows=[]){
+ block(9,-.12,-33,19,.12,41)
+ block(0,-.12,-110,10,.12,36)
  for(const [x,z,w,d,height=1.08] of solids)block(x,height*.5,z,w,height*.5,d)
  for(const rect of moving){
   const [x,z,w,d,height]=rect
@@ -40,7 +40,17 @@ export function prepare(blocks,solids,moving,items=[]){
   it.mount.prop=it
  }
  for(const j of [-1,1])block(j*6.35,1.8,0,.2,1.8,8)
- block(0,1.8,8,7,1.8,.05)
+ if(!windows.length){block(0,1.8,8,7,1.8,.05);return}
+ // Keep the sill and mullions when a pane shatters. The individual glass
+ // bodies use the same per-floor damage state as the breakable doors.
+ block(0,.35,7.95,7,.35,.058)
+ for(let i=0;i<=10;i++)block(-7+1.4*i,2.14,7.95,.026,1.44,.044)
+ for(const pane of windows){
+  const {x,y,z}=pane.anchor.position
+  const b=block(x,y,z,pane.width/2,pane.height/2,.027)
+  b.pane=pane
+  doorBodies.push({b,rect:Object.assign([x,z],{pane})})
+ }
 }
 export function collapse(o,a,speed=1){
  o.root.updateMatrixWorld(true)

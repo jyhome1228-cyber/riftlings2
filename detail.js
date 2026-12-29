@@ -30,11 +30,14 @@ function surface(parent,material,cols,rows,point,loop=false){
 }
 // Circular sections, measured from the pivot of each bone in metres.
 // Optional drape displaces a ring by several mm for alternating fabric folds.
-export function form(parent,material,rings,cols=18){
+export function form(parent,material,rings,cols=18,seam){
  return surface(parent,material,cols,rings.length,(r,t)=>{
   const [y,w,d,z=0,x=0,drape=0]=rings[r],a=turn*(t-.5)
   const pleat=drape*(Math.sin(3*a+r*.8)+.55*Math.cos(6*a+r*.71))
-  return [x+(w+pleat)*Math.sin(a),y+2*drape*Math.sin(a+.61*r),z+(d+pleat)*Math.cos(a),t*(w+d)*Math.PI,y*1.64]
+  const side=Math.sin(a),front=Math.cos(a)
+  let fold=0,press=0
+  if(seam)[fold,press]=seam(y,side,front)
+  return [x+(w+pleat+fold)*side,y+2*drape*Math.sin(a+.61*r),z+(d+pleat+fold+press)*front,t*(w+d)*Math.PI,y*1.64]
  },true)
 }
 // Cut a notched lapel, collar, lining or pocket to the actual chest surface.

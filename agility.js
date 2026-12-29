@@ -50,7 +50,7 @@ function point(o,node,x,y,z){
 
 // Find contact under the actual pose. As the weight crosses the curved
 // back, it goes from forearm to shoulder blade to hips and then to soles.
-function ground(o){
+export function ground(o){
  const {body,head,torso}=o
  let depth=-Infinity
  function touch(node,x,y,z,r){
@@ -261,7 +261,10 @@ function carry(o,t,w){
  // the socket so that the grip follows the hand through the turn.
  inv.copy(o.body.quaternion).multiply(o.torso.quaternion).multiply(arm.quaternion)
   .multiply(elbow.quaternion).invert()
- const floor=MathUtils.clamp((.162-point(o,hand,0,0,0).y)/(.995+playerGrip),-1,1)
+ // At takeoff the club is still in the two-handed stroke. Blend in
+ // the extra clearance as the fingers release and the shoulder drops.
+ const clearance=.095+.067*ss(t,0,.112)
+ const floor=MathUtils.clamp((clearance-point(o,hand,0,0,0).y)/(.995+playerGrip),-1,1)
  pole.copy(down).applyQuaternion(club.quaternion)
  if(pole.y<floor){
   v.copy(pole).setY(0).setLength(Math.sqrt(1-floor*floor)).setY(floor)
@@ -285,7 +288,8 @@ export function windup(o){
  const joints=[o.body,o.torso,o.head]
  for(const l of o.limbs)joints.push(l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand,l.fingers)
  if(o.club?.visible)joints.push(o.club)
- return {hip:o.body.position.clone(),club:o.club?.visible?o.club.quaternion.clone():null,rotations:joints.map(n=>[n,n.quaternion.clone(),n.quaternion.clone()])}
+ const shoulders=o.limbs.map(l=>[l.arm.position,l.arm.position.clone()])
+ return {hip:o.body.position.clone(),shoulders,club:o.club?.visible?o.club.quaternion.clone():null,rotations:joints.map(n=>[n,n.quaternion.clone(),n.quaternion.clone()])}
 }
 export function agilityPose(o){
  if(o.down||o.flight)return
@@ -300,6 +304,7 @@ export function agilityPose(o){
  if(action.windup){
   const from=1-ss(t,0,.19)
   o.body.position.lerp(action.windup.hip,from)
+  if(action.windup.shoulders)for(const [socket,rest] of action.windup.shoulders)socket.lerp(rest,from)
   for(const [node,rotation,previous] of action.windup.rotations){
    // A rolling shoulder can cross the half-turn while the arm moves
    // from a kick into a brace. Keep interpolating on the same arc.

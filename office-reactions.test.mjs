@@ -71,16 +71,19 @@ test('Linger timer restarts on loss of sight and on a floor change',()=>{
  const tick=(start,end,see=clear)=>{
   for(let i=start;i<=end;i++)assert.equal(r.ambient(staff,p,i/10,see),null)
  }
- tick(0,140)
- tick(141,160,blocked)
- tick(161,191)
- tick(240,267)
+ tick(0,60)
+ tick(61,80,blocked)
+ tick(81,100)
+ tick(110,129)
  staff.splice(0,staff.length,...staffOn(2))
  const b=staff.find(o=>o.name==='공 팀장')
  p.pos.copy(nextTo(b).pos)
- tick(268,418)
- assert.equal(r.ambient(staff,p,42.2,clear),b)
- assert.ok(b.msg&&b.count&&b.riseAt&&b.quietUntil>43.4)
+ tick(130,191)
+ assert.equal(r.ambient(staff,p,19.3,clear),b)
+ assert.ok(!b.count&&b.msg&&!b.riseAt)
+ tick(194,213)
+ assert.equal(r.ambient(staff,p,21.5,clear),b)
+ assert.ok(b.msg&&b.count&&b.riseAt&&b.quietUntil>22.9)
 })
 
 test('No incidental attack while other employees are already brawling nearby',()=>{
@@ -160,4 +163,18 @@ test('A hidden victim, exhausted actor, or active quiet time cannot trigger a wi
  assert.equal(r.noise(team,p,2,clear,'유리'),null)
  for(const k of team)k.hp=0
  assert.equal(r.noise(team,p,4,clear,'구르기'),null)
+})
+test('Any visible employee can call out first, back off and later initiate a fight without being struck',()=>{
+ const r=officeReactions(),staff=staffOn(3)
+ const o=staff.find(k=>k.name==='유 인턴'),p=nextTo(o)
+ const step=(a,b)=>{for(let i=a;i<=b;i++)r.ambient(staff,p,i/10,clear)}
+ step(0,65)
+ assert.ok(o.msg&&o.time>0&&!o.count)
+ p.moving=true;step(66,115)
+ assert.ok(staff.every(k=>!k.count))
+ p.moving=false;step(116,162)
+ assert.equal(o.count,1)
+ assert.ok(o.quietUntil>17.4)
+ assert.equal(p.hp,100)
+ assert.equal(staff.filter(k=>k.count).length,1)
 })

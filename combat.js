@@ -36,12 +36,26 @@ export function bend(first,second,target,pole,a,b,sign,weight=1){
  second.quaternion.slerp(joint,weight)
 }
 
+const guard=new Vector3(),tip=new Vector3()
 const pole=new Vector3(),contact=new Vector3(),ankle=new Vector3(),heel=new Quaternion(),flat=new Quaternion(),start=new Quaternion()
 export function knuckles(torso,arm,elbow,hand,goal,j,t,amount){
- const open=smooth(t,.08,.37)*(1-smooth(t,.55,.88))
- pole.set(j*(.47+.86*open),-.97+.79*open,-.27)
+ const open=smooth(t,.06,.302)*(1-smooth(t,.539,.734))
+ pole.set(j*(.56+.74*open),-.88+.58*open,-.063)
+ // Keep the elbow outside the fist in the fighter frame even when the
+ // ribs rotate past the target. A chest-local pole would swing it forward.
+ const turn=.18*open+.52*smooth(t,.267,.414)*(1-smooth(t,.444,.571))
+ joint.copy(torso.parent.quaternion).multiply(torso.quaternion).invert()
+ pole.applyQuaternion(rot.identity().slerp(joint,turn))
  torso.worldToLocal(contact.copy(goal))
- bend(arm,elbow,contact,pole,.31,.29+fistLength,-1,amount)
+ // Blend in Cartesian space, then solve once. Slerping the shoulder
+ // directly across a half turn can choose opposite arcs on two frames.
+ const end=.29+fistLength
+ guard.set(0,-1,0).applyQuaternion(arm.quaternion)
+ tip.set(0,-end,0).applyQuaternion(elbow.quaternion).applyQuaternion(arm.quaternion)
+ tip.addScaledVector(guard,.31).add(arm.position)
+ contact.lerp(tip,1-amount)
+ pole.lerp(guard.set(j*.264,-1,-.33),1-open)
+ bend(arm,elbow,contact,pole,.31,end,-1)
  hand.rotation.y=-j*amount*.46
 }
 

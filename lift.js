@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {plate,keyCenter} from './lift-view.js'
 
 // Local coordinates of the two thresholds. Floor 1 opens towards the
 // street, floors 2–7 towards the common office corridor. The car does not
@@ -6,7 +7,8 @@ import * as T from 'three'
 export function elevator(){
  let floor=3,shown=3,target=3,origin=3
  let riding=false,choosing=false,inCab=false,armed=true
- let t=0,openingAt=0,gap=1
+ let t=0,openingAt=0,gap=1,settle=0,side=1
+ const pause=.12,readyAt=.34
  const doorTime=.62
  // Security travels in the car, while the player and their floor stay put.
  // The landing remains playable throughout the arrival and the encounter.
@@ -15,7 +17,7 @@ export function elevator(){
    if(dispatch||floor!==3||riding||inCab)return false
    dispatch='waiting'
    closing=ascent=0
-   choosing=armed=false
+   choosing=armed=false;settle=0
    shown=1
    return true
  }
@@ -28,7 +30,7 @@ export function elevator(){
    if(!dispatch)return false
    dispatch=''
    shown=floor;gap=1
-   choosing=inCab;armed=!inCab
+   choosing=false;armed=true;settle=0
    return true
  }
  function service(dt,sound){
@@ -47,13 +49,20 @@ export function elevator(){
    gap=T.MathUtils.smootherstep(ascent,1.97,1.97+doorTime)
    if(ascent>=1.97+doorTime)dispatch='landed'
  }
- function step(dt,x,z,sound){
+ function step(dt,x,z,sound,grounded=true){
    if(!riding){
-     inCab=Math.abs(x)<1.36&&z<=-13.62&&z>=-15.78
+     // The sill is at -13 on office floors and -16.4 in the lobby.
+     // Crossing it with one foot, a quick peek or a jump is not boarding.
+     const depth=floor===1?z+16.4:-13-z
+     inCab=Math.abs(x)<1.36&&depth>=1.15&&depth<3.26
      if(dispatch){service(dt,sound);return}
-     if(z> -12.94||z< -16.46)armed=true
-     if(!inCab)choosing=false
-     else if(armed){choosing=true;armed=false}
+     if(depth<-.06)armed=true
+     if(!inCab||!grounded){choosing=false;settle=0}
+     else if(armed){
+       side=floor===1?-1:1
+       settle=Math.min(readyAt,settle+dt)
+       if(settle>=readyAt){choosing=true;armed=false}
+     }
      return
    }
    if(t===0&&dt>0)sound?.('close')
@@ -63,22 +72,24 @@ export function elevator(){
    const progress=T.MathUtils.clamp((t-doorTime)/(openingAt-doorTime-.18),0,1)
    shown=origin+Math.sign(target-origin)*Math.round(progress*Math.abs(target-origin))
    if(t>=openingAt-.18)floor=target
+   if(before<openingAt-.18&&t>=openingAt-.18)sound?.('arrive')
    if(before<openingAt&&t>=openingAt)sound?.('open')
    if(t>=openingAt+doorTime){riding=false;armed=false;gap=1}
  }
  function choose(n){
-   if(dispatch||!inCab||riding||!Number.isInteger(n)||n<1||n>7||n===floor)return false
+   if(dispatch||!choosing||!inCab||riding||!Number.isInteger(n)||n<1||n>7||n===floor)return false
    origin=floor;target=n;choosing=false;riding=true;armed=false
    openingAt=doorTime+.53+.43*Math.abs(target-origin)
-   t=0
+   t=settle=0
    return true
  }
  function request(){
-   if(dispatch||!inCab||riding)return false
-   armed=false;choosing=true
+   if(dispatch||!inCab||riding||armed)return false
+   side=floor===1?-1:1
+   armed=false;choosing=true;settle=readyAt
    return true
  }
- function dismiss(){choosing=false;armed=false}
+ function dismiss(){choosing=false;armed=false;settle=0}
  return {step,choose,request,dismiss,summon,approach,release,
    get locked(){return !!dispatch},get waiting(){return dispatch==='waiting'},
    get ascending(){return dispatch==='ascending'},
@@ -86,6 +97,11 @@ export function elevator(){
    get level(){return shown+'F'},get direction(){return dispatch==='ascending'?1:riding?Math.sign(target-origin):0},
    get riding(){return riding},get arrived(){return floor===1},
    get choosing(){return choosing},get inCab(){return inCab},
+   get boarding(){return armed&&settle>0},
+   get awaitingEntry(){return armed&&!dispatch&&!riding},
+   get side(){return side},
+   get focus(){return riding?1-T.MathUtils.smootherstep(t,.25,.82):T.MathUtils.smootherstep(settle,pause,readyAt)},
+   get doorState(){return t<doorTime?'closing':t<openingAt-.18?'moving':'arriving'},
    gap(front){return front===(floor!==1)?gap:0}}
 }
 
@@ -198,30 +214,29 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
   mesh(cab,strip,side*1.49,2.958,-14.7,.026,.03,3.1)
  }
  const indicator=image(512,112,()=>{},true)
- const ctrl=image(192,768,(g,w,h)=>{
-   gradient(g,0,0,w,h,['#080e13','#20272b','#0e1518'])
-   text(g,'EV    01',96,52,25,'#d8d6cc')
-   text(g,'정원  20명',96,95,18,'#dbd3bf')
-   text(g,'1,350 kg',96,125,17,'#b6b8b9')
-   for(let i=0;i<4;i++)for(let j=0;j<11;j++){
-     g.fillStyle='#060808';g.fillRect(36+j*12,170+i*12,5,5)
+ const ctrl=image(plate.w*2,plate.h*2,(g,w,h)=>{
+   g.scale(2,2)
+   gradient(g,0,0,plate.w,plate.h,['#1b2730','#0c141a','#121f28'])
+   g.fillStyle='#050b10';g.fillRect(15,13,330,73)
+   text(g,'N I N E    T O W E R',101,34,11,'#d0d7dc','left')
+   text(g,'EV 01',322,34,11,'#d0d7dc','right')
+   for(let i=1;i<=7;i++){
+     const {x,y}=keyCenter(i)
+     text(g,departments[i],x+37,y-8,13,'#ebeff2','left')
+     for(let j=0;j<5;j++){
+       g.fillStyle='#879097';g.fillRect(x+38+j*6,y+8,3,3)
+     }
    }
-   function key(x,y,txt,active=false){
-     g.beginPath();g.arc(x,y,33,0,Math.PI*2)
-     g.fillStyle=active?'#ffb242':'#b5b2a9';g.fill()
-     g.beginPath();g.arc(x,y,27,0,Math.PI*2);g.fillStyle='#161f24';g.fill()
-     text(g,txt,x,y+2,txt.length>1?18:28,active?'#ffc16b':'#f2f1e4')
-   }
-   for(let i=1;i<=7;i++)key(i===7?96:i%2?50:142,500-Math.floor((i-1)/2)*79,String(i))
-   key(50,592,'◀ ▶');key(142,592,'▶ ◀')
-   key(96,703,'비상',true)
+   text(g,'EXECUTIVE',323,120,12,'#d6bc8f','right')
+   g.fillStyle='#83919c';g.fillRect(18,334,324,1)
+   text(g,'◀│▶    문 열기',180,355,16,'#e5e8ec')
  },true)
  let previous=''
- function display(level,direction=0,destination=3){
-   const key=level+'/'+direction+'/'+destination
+ function display(level,direction=0,destination=3,active=false){
+   const key=level+'/'+direction+'/'+destination+'/'+active
    if(key===previous)return
    previous=key
-   strip.color.set(direction&&level!==destination+'F'?0xffa54a:0x72ebcc)
+   strip.color.set(direction&&level!==destination+'F'?0xffa54a:active?0xffdf98:0x72ebcc)
    const g=indicator.map.image.getContext('2d')
    g.fillStyle='#0c151a';g.fillRect(0,0,512,112)
    const busy=direction&&level!==destination+'F'
@@ -232,15 +247,22 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    text(g,busy?'IN TRANSIT':destination===1?'LOBBY':'OFFICE',254,81,21,'#d4d0be','left')
    indicator.map.needsUpdate=true
    const panel=ctrl.map.image.getContext('2d')
+   panel.fillStyle='#050b10'
+   panel.fillRect(16,14,80,71)
+   panel.fillRect(100,44,236,39)
+   text(panel,level,55,52,35,'#ffca75')
+   text(panel,busy?title:active?'목적층 선택':title,101,61,18,'#fbf7ee','left')
    for(let i=1;i<=7;i++){
-     panel.beginPath()
-     panel.arc(i===7?96:i%2?50:142,500-Math.floor((i-1)/2)*79,30,0,Math.PI*2)
-     panel.lineWidth=6
-     panel.strokeStyle=destination===i?'#ffb242':'#b5b2a9'
-     panel.stroke()
+     const {x,y}=keyCenter(i),on=i===destination
+     panel.beginPath();panel.arc(x,y,23,0,Math.PI*2)
+     panel.lineWidth=3
+     panel.fillStyle='#1b2730';panel.fill()
+     panel.strokeStyle=on?'#ffbb4e':'#b6bec3';panel.stroke()
+     text(panel,String(i),x,y+1,22,on?'#ffcd75':'#f0f3f7')
    }
    ctrl.map.needsUpdate=true
  }
+ const discBolt=new T.CylinderGeometry(.5,.5,1,8)
  display('3F')
  // Flush exterior display so a player in the corridor can see the lift
  // coming up through the floors before the doors part.
@@ -258,9 +280,20 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    c(trim,side*1.48,.193,-14.7,.026,.014,3.34)
    c(metal,side*1.463,1.013,-14.7,.061,.056,3.24)
    for(const z of [-16.08,-14.7,-13.32])c(chrome,side*1.487,.964,z,.079,.087,.043)
-   for(const z of [-15.64,-13.72]){
-     c(chrome,side*1.497,1.69,z,.035,1.24,.321)
-     c(ctrl,side*1.47,1.69,z,.025,1.17,.294)
+   // Two mirrored, recessed destination panels. The face is the same
+   // size as the live controls projected onto it during boarding.
+   const {x,y,z:mid,w,h,unit}=plate
+   c(dark,side*(x+.06),y,mid,.04,h*unit+.105,w*unit+.105)
+   c(metal,side*(x+.04),y,mid,.045,h*unit+.083,w*unit+.083)
+   c(dark,side*(x+.02),y,mid,.024,h*unit+.016,w*unit+.016)
+   c(ctrl,side*(x+.006),y,mid,.012,h*unit,w*unit)
+   c(strip,side*(x+.01),y+h*unit/2+.021,mid,.018,.006,w*unit-.035)
+   for(const j of [-1,1])for(const k of [-1,1]){
+     const m=c(steel,side*(x+.009),y+k*(h*unit/2+.026),mid+j*(w*unit/2+.024),.014,.012,.014,discBolt)
+     m.rotation.z=Math.PI/2
+   }
+   for(let k=-6;k<=6;k++){
+     c(dark,side*1.507,2.207,mid+k*.022,.02,.069,.009)
    }
    c(dark,side*1.27,3.077,-14.7,.23,.05,3.36)
    c(lamp,side*1.27,3.046,-14.7,.121,.014,3.27)
@@ -439,26 +472,10 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
  l(welcome,0,.765,-28.57,2.03,.509,.047)
  l(dark,0,1.532,-29.01,.24,.212,.203)
  l(steel,0,1.709,-29.01,.04,.232,.053)
- for(let y of [.14,1.01,2.923,3.6])l(dark,0,y,-31.474,14.75,.063,.08)
- // Ground-floor glazing and a recessed arcade on the other side of the
- // pavement. Leave the upper panes open to the existing city panorama.
- // Independently breakable ground-floor panes are installed in floors.js.
- l(steel,0,-.099,-34.14,38,.193,5.28)
- for(let i=-12;i<=12;i++){
-   l(chrome,1.54*i,.005,-34.11,.018,.011,5.04)
-   l(dark,1.54*i,1.93,-36.06,.12,3.86,.17)
-   if(i%4===0)l(steel,1.54*i,1.69,-36.22,1.49,3.39,.078)
-   l(dark,1.54*i,1.291,-36.09,1.545,.057,.081)
-   l(dark,1.54*i,.919,-36.09,1.545,.057,.081)
-   l(lamp,1.54*i,3.14,-36.101,1.37,.139,.018)
-   l(stone,1.54*i,.43,-36.08,1.48,.87,.12)
- }
- l(dark,0,3.63,-35.75,38,.338,1.15)
- for(let i=-4;i<=4;i++){
-   const x=i*2.51-.8
-   l(dark,x,.32,-33.56,.134,.64,.134,disc)
-   l(trim,x,.625,-33.56,.152,.067,.152,disc)
-   l(chrome,x,.66,-33.56,.146,.019,.146,disc)
+ // Automatic glass exit at X=4. Keep the handrail clear of the opening.
+ for(let y of [.14,1.01,2.923,3.6]){
+   l(dark,-2.18,y,-31.474,10.36,.063,.08)
+   l(dark,6.18,y,-31.474,2.36,.063,.08)
  }
  // Soft contact shading around counter bases and pillars.
  const contact=image(128,128,(g,w,h)=>{

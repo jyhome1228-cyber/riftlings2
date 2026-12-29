@@ -19,15 +19,22 @@ export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, rid
   if(portrait)anchor.x*=.36
  }
  if(gun&&carZ< -16.7)anchor.y=1.42
+ // The pendants hang below the ceiling. Shorten the boom before the
+ // near plane reaches the underside, preserving the player's aiming angle.
+ const elevation=riding?.01:pitch
+ const slope=tan(elevation)
+ const outside=player.z< -42&&player.z> -64.6
+ const ceiling=outside?3.68:player.z<=-64.6?2.53:player.z< -7.4&&player.z> -23?2.32:2.74
+ if(slope>.001)range=Math.min(range,(ceiling-anchor.y)/slope)
+ if(slope<-.001)range=Math.min(range,(anchor.y-.24)/-slope)
  const eye=anchor.clone().addScaledVector(back,range)
  range*=Math.min(clip(anchor,eye),cabinetClip(anchor,eye))
- const elevation=riding?.01:pitch
  camera.position.copy(anchor)
  if(range<.72)camera.position.y=1.59
  else{
   camera.position.addScaledVector(back,range)
   const lift=.28*(1-MathUtils.smoothstep(range,.72,1.29))
-  camera.position.y=MathUtils.clamp(anchor.y+lift+range*tan(elevation),.23,gun?2.03:3.39)
+  camera.position.y=MathUtils.clamp(anchor.y+lift+range*slope,.23,gun?2.03:ceiling)
  }
  camera.rotation.set(-elevation,-yaw,0,'YXZ')
  camera.updateMatrixWorld()

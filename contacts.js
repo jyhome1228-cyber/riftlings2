@@ -12,29 +12,31 @@ export function contacts(){
   ...liftReinforcements().map(o=>({...o,floor:0}))].sort((a,b)=>order(a)-order(b))
 }
 const group=n=>n?n+'F '+departments[n]:'승강기'
-const where=o=>o.role?o.floor+'F '+(o.role==='clean'?'승강기 앞':'화장실'):group(o.floor)
+const where=o=>o.role?o.floor+'F '+(o.role==='clean'?(o.floor===1?'로비 · 청소 담당':'승강기 앞 · 청소 담당'):'화장실'):group(o.floor)
 const simple=t=>t.normalize('NFC').replace(/\s/g,'').toLowerCase()
 export function matches(o,floor,text){
- return (floor===-1||o.floor===floor)&&simple([o.nickname,o.name,group(o.floor),where(o),o.floor+'층',o.line].join(' ')).includes(simple(text))
+ return (floor===-1||o.floor===floor)&&simple([o.nickname,o.displayName||o.name,o.age?'청소부 할머니 나이 '+o.age:'',group(o.floor),where(o),o.floor+'층',o.line].join(' ')).includes(simple(text))
 }
 
 // Small portraits complement the game's speech cards. No remote images.
 function portrait(o,i){
  const bg=['#e9c3a5','#b9d0e0','#fbde8a','#b8d7cb','#ebc8c9','#c9c8de'][i%6]
  const skin=['#efbc99','#eeb18d','#dca682','#ffcfaa'][i%4]
- const tint=o.role==='clean'?'#77797b':['#302524','#49362e','#403b3d','#252633','#554036'][i%5]
+ const elder=o.role==='clean'
+ const tint=elder?'#949697':['#302524','#49362e','#403b3d','#252633','#554036'][i%5]
  const hair=['M11 21Q7 9 15 7Q24 0 34 8Q41 9 36 22L33 16Q25 15 21 10Q20 15 13 16Z','M11 22Q4 9 17 7Q18 3 29 4Q41 6 37 21L33 13Q24 20 13 18Z','M10 21L9 15Q9 4 24 5Q39 4 38 17L36 22L33 14Q26 8 14 13Z','M11 23Q4 8 17 6Q25 2 33 6Q41 8 37 23L33 15L30 16L26 13L24 17L15 16Z']
  const suit='#'+o.coat.toString(16).padStart(6,'0')
  return `<svg viewBox="0 0 48 48" class="face" aria-hidden="true">
  <rect width="48" height="48" fill="${bg}"/>
  <path fill="${suit}" d="M1 51Q5 35 24 35Q43 35 47 51Z"/>
- <path fill="#fff" d="M16 36L24 49 32 36Z"/><path fill="#9b4641" d="M21 37H27L25 41 27 46 24 51 21 46 23 41Z"/>
+ ${elder?'<path fill="#c5e9d9" d="M16 36L24 41L32 36L33 38L24 44L15 38Z"/><path fill="#d8f4eb" d="M6 44H42V46H6Z"/>':'<path fill="#fff" d="M16 36L24 49 32 36Z"/><path fill="#9b4641" d="M21 37H27L25 41 27 46 24 51 21 46 23 41Z"/>'}
  <path fill="#d29270" d="M19 28H29V36Q24 39 19 36Z"/>
+ ${elder?'<circle cx="31" cy="7" r="6" fill="#84847f"/><circle cx="32" cy="6" r="4" fill="#a5a6a3"/>':''}
  <path fill="${skin}" d="M11 18Q7 17 10 24L13 26Q15 34 24 34Q33 34 35 26L38 23Q40 17 36 18L35 11Q21 0 12 13Z"/>
- <path fill="${tint}" d="${hair[i%4]}"/>
+ <path fill="${tint}" d="${elder?'M10 22Q5 12 13 8Q15 1 23 4C33 1 42 12 37 23L33 15Q26 15 21 10Q19 15 14 15Z':hair[i%4]}"/>
  <g fill="#302524"><ellipse cx="18.5" cy="21" rx="1.3" ry="1.65"/><ellipse cx="29.5" cy="21" rx="1.3" ry="1.65"/></g>
  <path fill="none" stroke="#984f46" stroke-width="1.5" stroke-linecap="round" d="M21 28Q24 ${[31,28,26][i%3]} 27 28"/>
- ${o.golf||i%3===0?'<g stroke="#373335" stroke-width="1.4" fill="none"><circle cx="18" cy="21" r="5"/><circle cx="30" cy="21" r="5"/><path d="M23 20h2M11 19h2M35 19h2"/></g>':''}</svg>`
+ ${elder||o.golf||i%3===0?'<g stroke="#373335" stroke-width="1.4" fill="none"><circle cx="18" cy="21" r="5"/><circle cx="30" cy="21" r="5"/><path d="M23 20h2M11 19h2M35 19h2"/></g>':''}</svg>`
 }
 const styles=`
 :host{display:block;color:#172539;background:#fff;height:100%;font:500 14px Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;letter-spacing:-.035em;touch-action:auto}
@@ -118,7 +120,7 @@ export function mountBook(container,getAudio,close){
  const cards=all.map((o,i)=>{
   const button=document.createElement('button')
   button.className='person';button.setAttribute('aria-pressed','false')
-  button.innerHTML= `<span class="identity">${portrait(o,i)}<span class="fields"><span class="detail">${where(o)}${o.self?' · 나':''}</span><span class="note">${o.nickname}</span><strong>${o.name}</strong></span><span class="play">${waves}</span></span><span class="quote">${o.line}</span>`
+  button.innerHTML= `<span class="identity">${portrait(o,i)}<span class="fields"><span class="detail">${where(o)}${o.self?' · 나':''}</span><span class="note">${o.nickname}</span><strong>${o.displayName||o.name}</strong></span><span class="play">${waves}</span></span><span class="quote">${o.line}</span>`
   button.onclick=()=>speak(o,button)
   find('#list').append(button)
   return button

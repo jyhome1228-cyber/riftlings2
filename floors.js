@@ -1,3 +1,5 @@
+import {buildStreet} from './street.js'
+import {commute,entrance,apartment} from './commute.js'
 import {pane,castGlass} from './glass.js'
 import {glazing} from './surfaces.js'
 import * as T from 'three'
@@ -10,6 +12,7 @@ import {departments} from './tenants.js'
 export const liftZ=-10
 export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,texture){
  const group=()=>{let g=new T.Group;scene.add(g);return g}
+ const route=commute(()=>buildStreet({scene,mesh,batch,city,oak,oval,group:groupAt}))
  const hall=group(),lobby=group(),cab=group(),doors=[],solids=[]
  const l=(...a)=>mesh(lobby,...a),c=(...a)=>mesh(cab,...a)
  const light=new T.MeshBasicMaterial({color:0xfff4d6})
@@ -43,7 +46,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  c(light,0,3.08,-14.7,1.7,.025,1.4)
  l(0x9e9990,0,-.05,-24,15,.1,15.2)
  l(0x66737b,0,3.79,-24,15,.1,15.2)
- for(let i=-7;i<=7;i++){l(steel,i,.002,-24,.012,.004,15.2);l(steel,0,.002,-24+i,15,.004,.012);l(0x192634,i,.36,-31.5,.057,6.8,.1)}
+ for(let i=-7;i<=7;i++){l(steel,i,.002,-24,.012,.004,15.2);l(steel,0,.002,-24+i,15,.004,.012);if(i!==4)l(0x192634,i,.36,-31.5,.057,6.8,.1)}
  for(let x=-6;x<=6;x+=2)l(light,x,3.72,-24,.064,.05,14)
  sign(lobby,'SECURITY   DESK',0,2.86,-30,4.6,.78)
  l(steel,0,.68,-29,4.1,1.36,.8);solids.push([0,-29,2.05,.4])
@@ -52,7 +55,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  const updateLift=dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments})
  const {walls,fixtures,portals,panes}=buildCorridor({hall,mesh,oval,group:groupAt,texture,steel,white,oak,batch,city})
  const frontage=glazing()
- for(let i=-7;i<7;i++)panes.push(pane({parent:lobby,material:frontage,x:i+.5,y:1.87,z:-31.515,width:.95,height:3.7,exterior:true}))
+ for(let i=-7;i<7;i++)if(i!==3&&i!==4)panes.push(pane({parent:lobby,material:frontage,x:i+.5,y:1.87,z:-31.515,width:.95,height:3.7,exterior:true}))
  const panels=[...panes.filter(p=>p.rect).map(p=>p.rect),...portals.flatMap(d=>d.stiles)]
  for(const r of solids)r[1]+=liftZ
  lobby.position.z=cab.position.z=liftZ
@@ -66,7 +69,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   ...[-1,1].flatMap(i=>[
    [i*4.2,liftZ-13,2.8,.1,3.55],[i*1.56,liftZ-14.7,.05,1.7,3.16],
    [i*4.4,liftZ-16.4,2.94,.1,3.57],[i*7.4,liftZ-24,.1,7.6,3.68]
-  ]),[0,liftZ-31.5,7.5,.05,3.75]
+  ]),[-2.25,entrance,5.25,.05,3.75],[6.25,entrance,1.25,.05,3.75]
  ]
  const cabinDoors=doors.map(({door})=>[door.position.x,door.position.z,.74,.06,3.11])
  const moving=[...panels,...cabinDoors]
@@ -80,19 +83,20 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  const planned=blockers.filter(b=>!leaves.has(b))
  const inside=(r,x,z,pad)=>!r.pane?.broken&&Math.abs(x-r[0])<r[2]+pad&&Math.abs(z-r[1])<r[3]+pad
  const car=elevator()
- function animate(dt,p,sound,crowd=[],blocked){
+ function animate(dt,p,sound,crowd=[],grounded=true,blocked){
   for(const door of portals){
    // Use the same safety reversal as for someone standing on the track.
    if(door.closing&&blocked?.(door)){door.update(dt,door,sound);continue}
    const actor=crowd.find(o=>o.hp&&door.obstructed(o.pos))
    door.update(dt,door.obstructed(p)?p:actor?.pos||p,sound)
   }
-  car.step(dt,p.x,p.z-liftZ,sound)
+  car.step(dt,p.x,p.z-liftZ,sound,grounded)
   for(const [idx,{door,j,front}] of doors.entries()){
    door.position.x=j*(.74+1.51*car.gap(front))
    cabinDoors[idx][0]=door.position.x
   }
-  updateLift(car.level,car.direction,car.waiting?1:car.destination)
+  updateLift(car.level,car.direction,car.waiting?1:car.destination,car.choosing||car.boarding)
+  route.animate(car.arrived,dt,p,sound)
   lobby.visible=car.arrived
   hall.visible=!car.arrived
  }
@@ -100,11 +104,13 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(!planning&&car.riding)return false
   if(z> -7.62)return (planning||!car.arrived)&&z<7.53&&Math.abs(x)<5.94
   const local=z-liftZ
-  if(local< -31.16||!planning&&(car.arrived?local> -13.28:local< -16.1))return false
+  if(local< -31.16)return !planning&&car.arrived&&route.valid(x,z)
+  if(!planning&&(car.arrived?local> -13.28:local< -16.1))return false
   if(Math.abs(x)>(local< -16.55?7.08:6.66))return false
   return !(planning?planned:blockers).some(r=>inside(r,x,z,.23))
  }
  function clear(a,b){
+  if(a.z<entrance||b.z<entrance)return false
   const lobbyShot=car.arrived&&a.z<liftZ-12&&b.z<liftZ-12
   if(!lobbyShot&&a.z> -7.7&&b.z> -7.7)return true
   const tests=lobbyShot?lobbyBarriers:barriers
@@ -121,6 +127,10 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   const n=Math.ceil(Math.hypot(from.x-to.x,from.z-to.z)/.074)
   for(let i=1;i<=n;i++){
    const u=i/n,x=from.x+(to.x-from.x)*u,z=from.z+(to.z-from.z)*u
+   if(car.arrived&&z<entrance+.34){
+    if((from.z<apartment-.35&&z>apartment-.32)||!route.valid(x,z,.14,true))return Math.max(0,(i-1)/n)
+    continue
+   }
    if(z>7.78||z<liftZ-31.29||Math.abs(x)>(z<liftZ-16.6?7.21:6.78)||
      z< -7.65&&barriers.some(r=>inside(r,x,z,.117))||
      z< -8&&fixtures.some(r=>r[4]>1.3&&inside(r,x,z,.16))||
@@ -143,6 +153,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   return hit
  }
  function zone(p){
+  if(p.z<entrance)return route.region(p)
   if(p.z> -8)return departments[car.floor]
   if(p.z<liftZ-16.4)return departments[1]
   if(p.z<liftZ-13)return '엘리베이터'
@@ -151,5 +162,5 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(p.x< -2.06)return '탕비실'
   return '복도'
  }
- return Object.assign(car,{animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
+ return Object.assign(car,{route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
 }

@@ -6,7 +6,8 @@ import {readFileSync} from 'node:fs'
 
 // Run the real scene graph, physics, inputs, and animation tick. The test
 // renderer only propagates world transforms; no frame is sent to a GPU.
-function session(mobile){
+const bundles=new Map()
+function session(mobile,fullFourth=false){
  const image=(w,h)=>({data:new Uint8ClampedArray(w*h*4)})
  const ctx=new Proxy({
   measureText:t=>({width:t.length*15}),createImageData:image,
@@ -33,10 +34,14 @@ function session(mobile){
   Renderer:class{shadowMap={};domElement=element();setSize(){} setPixelRatio(){} render(scene){scene.updateMatrixWorld()}}
  }
  scope.window=scope
- const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
+ const code=readFileSync('main.js','utf8')
+  .replace('const occupants=crowd(',fullFourth?"const occupants=((...args)=>crowd(...args,occupancy(()=>.999)))(":'const occupants=crowd(')
+  .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
+  .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat})'
- const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
+ bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
  let t=0
@@ -75,6 +80,12 @@ function session(mobile){
  function ride(n){
   assert.ok(state().floors.choosing)
   assert.ok(!byId('liftPanel').hidden)
+  for(const button of byId('landings').children){
+   const level=Number(button.dataset.level)
+   const text=button.lastChild.textContent
+   assert.match(text,/^\d+명/)
+   if(level===state().floors.floor)assert.equal(parseInt(text),state().npcs.filter(o=>o.hp>0).length)
+  }
   if(mobile)byId('landings').children.find(b=>b.dataset.level===n).click()
   else tap('Digit'+n)
   assert.ok(state().floors.riding)
@@ -84,7 +95,7 @@ function session(mobile){
  function headForLift(){
   use();step(37);walk(true)
   until(({story})=>story.phase==='counter');until(({p,floors})=>floors.near(p.pos));use()
-  until(({floors})=>floors.choosing);stop()
+  until(({floors})=>floors.choosing,260);stop()
  }
  step(4)
  return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift}
@@ -447,16 +458,56 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
  until(s=>s.kim.hp<120);stop();up('ShiftRight')
  assert.equal(state().kim.hp,100)
  until(s=>!s.p.swing)
+ const heading=state().camera.quaternion.clone()
  key('ShiftLeft');walk(true);kick()
  assert.equal(state().p.swing.type,'발차기')
- assert.ok(state().p.swing.running)
+ assert.ok(state().p.swing.running&&state().p.swing.dive)
  until(s=>s.kim.hp<100);stop();up('ShiftLeft')
+ assert.equal(state().kim.hp,60)
+ assert.equal(state().kim.tumble,'dive')
+ assert.ok(state().p.down&&state().p.body.position.y>1.06)
+ const launch=state().kim.pos.clone()
+ until(s=>s.p.swing.t>.52)
+ assert.ok(state().kim.pos.distanceTo(launch)>.76)
+ assert.ok(state().kim.body.position.y<.31&&state().p.body.position.y<.31)
+ assert.ok(state().camera.quaternion.angleTo(heading)<1e-6)
  until(s=>!s.p.swing)
+ assert.ok(!state().p.down&&state().p.body.position.y>.72)
  tap('Space');step(3);hit()
  assert.equal(state().p.swing.type,'되돌려차기')
  until(s=>!s.p.swing);step(6)
  walk(true);tap('Space');step(2);kick()
  assert.equal(state().p.swing.type,'날아차기')
+})
+
+test('Full touch sprint still drops to the floor on a miss, recovers without turning and cannot double-hit',()=>{
+ const {state,counter,step,byId,kick,jump,stop,until}=session(true)
+ counter()
+ const {p,kim,camera}=state()
+ const heading=camera.quaternion.clone(),hp=kim.hp
+ // An empty lane behind the player, running towards the rear wall.
+ p.pos.set(0,0,5.46)
+ byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:389})
+ kick();stop()
+ const swing=p.swing
+ assert.ok(swing.dive&&!swing.target)
+ step(6);kick();jump()
+ assert.equal(p.swing,swing)
+ until(()=>swing.t>.52)
+ assert.ok(!swing.landed&&p.down&&p.body.position.y<.31)
+ assert.ok(p.pos.z>6.2&&state().floors.valid(p.pos.x,p.pos.z))
+ until(()=>!p.swing)
+ assert.ok(!p.down&&p.body.position.y>.74&&kim.hp===hp)
+ assert.ok(camera.quaternion.angleTo(heading)<1e-6)
+ // Reverse the stick and land an actual running kick in the same session.
+ byId('stick').onpointerdown({pointerId:3,clientX:77,clientY:277})
+ until(()=>p.pos.distanceTo(kim.pos)<2.58)
+ assert.equal(byId('special').textContent,'드롭킥')
+ kick();stop()
+ until(()=>p.swing?.done)
+ assert.equal(kim.hp,hp-40)
+ assert.ok(p.down&&kim.down&&p.swing.landed)
+ assert.ok(camera.quaternion.angleTo(heading)<1e-6)
 })
 
 test('E selects named coffee, drinks once and drops the empty cup',()=>{
@@ -608,7 +659,7 @@ test('Running through a counter drops the guard, reaches 6.65 m/s and does not m
  assert.ok(state().p.pos.z> -8)
 })
 for(const mobile of [false,true])test('Washrooms and witnesses '+(mobile?'touch':'desktop'),()=>{
- const {headForLift,ride,state,use,step,until}=session(mobile)
+ const {headForLift,ride,state,use,step,until}=session(mobile,true)
  headForLift();ride(4)
  const {p,npcs,staff,floors,items,damage}=state(),actor=r=>npcs.find(o=>o.role===r)
  function door(x){
@@ -620,10 +671,16 @@ for(const mobile of [false,true])test('Washrooms and witnesses '+(mobile?'touch'
  }
  door(-2.28)
  assert.ok(actor('clean').time>0)
+ assert.equal(actor('clean').displayName,'최 여사님 · 60세')
+ assert.equal(actor('clean').gender,'female')
+ assert.ok(actor('clean').root.scale.y<1)
  door(-4.59)
  assert.match(actor('seat').msg,/볼일/)
+ assert.ok(actor('seat').routine.root.visible)
  door(2.24)
  p.pos.set(3.32,0,-20.78);step(2)
+ assert.ok(actor('lip').routine.root.visible&&actor('powder').routine.root.visible)
+ until(()=>actor('lip').holding&&actor('powder').holding)
  assert.equal(actor('lip').holding.label,'립스틱')
  assert.equal(actor('powder').holding.label,'쿠션 팩트')
  until(()=>items.filter(it=>it.cosmetic&&it.thrower&&!it.dropped).length===2)
@@ -801,6 +858,109 @@ test('A real chair dropped in the track prevents closing until it is carried awa
  assert.ok(!door.open&&!door.moving&&state().holding===chair)
 })
 
+for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+' | uninterrupted commute from desk to apartment via the crosswalk',()=>{
+ const {headForLift,ride,byId,state,walk,stop,step,key,up,use,until}=session(mobile)
+ headForLift();ride(1)
+ const {p,floors}=state()
+ function right(x){
+  if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:120,clientY:333})
+  else key('KeyD')
+  until(()=>p.pos.x>=x,350)
+  if(mobile)stop();else up('KeyD')
+ }
+ function forward(z){
+  walk(true);until(()=>p.pos.z<z,500);stop()
+ }
+ forward(-27.12)
+ right(.97);forward(-35.97);right(3.94);forward(-45.1)
+ assert.equal(byId('where').textContent,'회사 앞')
+ assert.equal(state().lobby.active,false)
+ forward(-52);assert.equal(byId('where').textContent,'횡단보도')
+ forward(-61.84);right(19.97);forward(-63.71)
+ assert.equal(state().action,'frontDoor')
+ assert.equal(floors.valid(20,-65),false)
+ use();step(22)
+ assert.equal(floors.valid(20,-65),true)
+ forward(-67.2)
+ assert.equal(floors.route.complete,true)
+ assert.equal(byId('dayEnd').hidden,false)
+ assert.equal(byId('where').textContent,'우리 집')
+ assert.equal(p.hp,94)
+ assert.equal(floors.valid(20,-71.24),false)
+ assert.equal(floors.valid(17,-65),false)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | collar lift holds both lapels, allows release and restores standing AI',()=>{
+ const {state,step,until,counter,use,byId,walk,stop}=session(mobile)
+ counter()
+ const {p,kim,camera,staff}=state()
+ assert.equal(state().action,'club')
+ const actor=staff.find(o=>!o.seat&&!o.golf&&!o.role)
+ p.pos.set(0,0,5.825)
+ actor.pos.set(0,0,5.17)
+ actor.home=5.17
+ actor.root.rotation.y=Math.PI
+ step(2)
+ assert.equal(state().action,'grab')
+ const hp=actor.hp,heading=camera.quaternion.clone()
+ use()
+ step(21)
+ assert.equal(state().action,'letGo')
+ assert.match(byId('tip').textContent,/내려놓기/)
+ assert.ok(actor.body.position.y>1.054&&actor.msg.includes('멱살'))
+ const pos=p.pos.clone()
+ for(const l of p.limbs){
+  const grip=l.hand.localToWorld(p.pos.clone().set(0,-.062,0))
+  const lapel=actor.torso.localToWorld(p.pos.clone().set(-l.j*.077,.476,.126))
+  assert.ok(grip.distanceTo(lapel)<.015,'palm gap '+grip.distanceTo(lapel))
+ }
+ for(const l of actor.limbs)assert.ok(l.shoe.getWorldPosition(p.pos.clone()).y>.2)
+ walk(true);step(4);stop()
+ assert.ok(p.pos.distanceTo(pos)>.08&&actor.pos.z<5.09)
+ assert.ok(Math.abs(actor.pos.distanceTo(p.pos)-.652)<.008)
+ if(!mobile)use()
+ until(s=>s.action!=='letGo',83)
+ assert.ok(actor.count&&!actor.down&&actor.hp===hp&&actor.body.position.y<.95)
+ assert.ok(camera.quaternion.angleTo(heading)<1e-6)
+})
+
+test('Broken exterior bay | carry, throw on click and walk through the same opening',()=>{
+ const {state,counter,step,stop,use,walk,until,hit,byId}=session(false)
+ counter()
+ const {p,staff,windows,camera,lookOut,canWindowThrow,playerFell,smashBay,nearbyOpening}=state()
+ const actor=staff.find(o=>!o.seat&&!o.golf&&!o.role)
+ lookOut()
+ p.pos.set(.7,0,7.35)
+ walk(true);step(6);stop()
+ assert.ok(!playerFell()&&p.pos.z<7.53)
+ assert.equal(nearbyOpening(),null)
+ p.pos.set(.7,0,5.11)
+ actor.pos.set(.7,0,5.765)
+ actor.home=5.765
+ actor.root.rotation.y=Math.PI
+ step(2)
+ assert.equal(state().action,'grab')
+ use();step(20)
+ assert.equal(state().action,'letGo')
+ assert.equal(canWindowThrow(),false)
+ assert.ok(smashBay()&&windows[5].broken)
+ assert.ok(Math.abs(nearbyOpening().x-.7)<.001)
+ walk(true);step(15);stop()
+ assert.ok(canWindowThrow())
+ const facing=camera.quaternion.clone()
+ hit();step(5)
+ assert.ok(actor.windowFlight&&actor.hp===0&&actor.record.windowGone)
+ assert.equal(canWindowThrow(),false)
+ assert.ok(p.hp&&camera.quaternion.angleTo(facing)<.00001)
+ until(()=>!actor.windowFlight)
+ assert.ok(!actor.root.visible&&!actor.floor.visible&&actor.pos.z>8&&actor.pos.y< -6)
+ walk(true)
+ until(()=>playerFell())
+ assert.ok(!state().ended&&!p.hp)
+ until(s=>s.ended)
+ assert.ok(playerFell()&&p.pos.z>8&&p.pos.y< -6&&p.fall===1)
+ assert.equal(byId('hp').textContent,'0 HP')
+})
 for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit, street encounters and homecoming',()=>{
  const {byId,state,step,until,key,up,walk,stop,ride,use,headForLift}=session(mobile)
  headForLift()

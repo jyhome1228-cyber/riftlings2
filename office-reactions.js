@@ -16,7 +16,8 @@ const brokenLines=[
  '지금 내 컴퓨터에 뭔 짓을 한 거야!'
 ]
 const upsetLines=['아, 내 모니터… 이거 누가 물어내요?','아직 저장도 안 했는데!','화면이 안 나오잖아요!']
-const pickLines=['뭘 그렇게 꼬라봐?','박 대리, 아까부터 눈빛이 왜 그래?','야, 나한테 불만 있어?','거, 자꾸 알짱거리네?']
+const pickLines=['뭘 그렇게 꼬라봐?', '박 대리, 아까부터 눈빛이 왜 그래?', '야, 나한테 불만 있어?', '거, 자꾸 알짱거리네?']
+const taunts=['박 대리, 혼자 퇴근하게?', '야, 내 말 안 들려?', '아까부터 사람을 빤히 보네?', '지금 나 무시하는 거야?']
 
 function challenge(o,line,now){
  // Use the normal pursuit and speech gates. A challenge deals no damage
@@ -32,7 +33,7 @@ function challenge(o,line,now){
 }
 
 export function officeReactions(){
- let first,entry,bully,linger=null,lastCheck=0,nextNoise=0,nextFight=0
+ let first,entry,bully,watcher,linger=null,lastCheck=0,nextNoise=0,nextFight=0
  let challengeIndex=0,rumorAt=0,managerHit=false,nextGesture=0
  const takes=new Map()
  const handled=new Set()
@@ -41,7 +42,7 @@ export function officeReactions(){
   if(first===staff[0])return
   first=staff[0];entry=now
   nextNoise=nextFight=nextGesture=rumorAt=0;managerHit=false
-  linger=null;handled.clear()
+  watcher=null;linger=null;handled.clear()
   bully=staff.find(o=>free(o)&&!o.responder&&o.seat?.x===2.17&&o.seat.z<0)
  }
  function broken(it,staff,now){
@@ -137,19 +138,37 @@ export function officeReactions(){
     if(speaker)return speaker
    }
   }
-  const o=bully
-  // Time spent on a different floor, in a cabinet, or out of sight never
-  // accumulates toward an ambush. Walking past an occupied desk is safe.
-  if(now-lastCheck>.45)linger=null
+  // Measure uninterrupted exposure. A passer-by can walk away, break line
+  // of sight or keep moving after the first call without starting a fight.
+  if(now-lastCheck>.45){linger=null;watcher=null}
   lastCheck=now
-  if(!o||!p.hp||now<entry+12||now<nextFight||!free(o)||
-   range(o.pos,p.pos)>2.1||!canSee(o.pos,p.pos)||
-   staff.some(k=>k.hp&&k.count&&!k.lost&&range(k.pos,p.pos)<4.5)){
-   linger=null;return null
+  if(!p.hp||p.moving||p.pace>.18||p.down||p.dodge||p.roll||p.swing||p.flight||
+     now<entry+4||now<nextFight||now<nextNoise||p.pos.z< -21.7||
+     staff.some(k=>k.hp&&k.count&&!k.lost&&range(k.pos,p.pos)<7)){
+   linger=null;watcher=null;return null
   }
-  if(linger===null)linger=now
-  if(now-linger<3.2)return null
-  linger=null;nextFight=now+28
+  const eligible=o=>o&&!o.role&&free(o)&&!o.witness&&!o.hit&&
+    range(o.pos,p.pos)<5.6&&canSee(o.pos,p.pos)
+  if(!eligible(watcher)){
+   let nearest,score=Infinity
+   for(const o of staff){
+    if(!eligible(o))continue
+    const d=range(o.pos,p.pos)
+    const rank=d-(o===bully&&d<2.1?1.45:0)+(o.responder?.42:0)
+    if(rank<score){score=rank;nearest=o}
+   }
+   watcher=nearest;linger=now
+   if(!watcher)return null
+  }
+  if(now-linger<2.2)return null
+  const o=watcher
+  if(now-linger<4.35){
+   if(o.calledAt===linger)return null
+   o.calledAt=linger;o.msg=taunts[(o.i+challengeIndex)%taunts.length];o.time=2
+   o.nextRemark=now+4.7
+   return o
+  }
+  watcher=null;linger=null;nextFight=now+26
   return challenge(o,pickLines[challengeIndex++%pickLines.length],now)
  }
  return {broken,noise,ambient,react,pose}

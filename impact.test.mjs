@@ -80,3 +80,14 @@ test('Strike transients are stereo, bounded, fade out and leave no constant or c
  assert.ok(swish.buffer.duration<.2)
  assert.ok(swish.buffer.getChannelData(0).every(x=>Math.abs(x)<1))
 })
+
+test('A diving impact has an independent low resonance, heavier contact pause and a guard override',()=>{
+ const {ctx,sources}=recorder()
+ const kick=strikeFeedback(ctx,'발차기')
+ ctx.currentTime=.5
+ const dive=strikeFeedback(ctx,'발차기',{running:true,dive:true})
+ assert.notEqual(sources[0].buffer,sources[1].buffer)
+ assert.equal(dive.kind,'dive')
+ assert.ok(dive.weight>kick.weight&&dive.stop>kick.stop&&dive.stop<.11)
+ assert.equal(strikeFeedback(null,'발차기',{blocked:true,dive:true}).kind,'guard')
+})

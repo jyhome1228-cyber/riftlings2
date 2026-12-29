@@ -5,6 +5,7 @@ import {createBatcher} from './gpu.js'
 import {prepare} from './rag.js'
 import {deskAhead} from './workstation.js'
 import {executiveSuite} from './executive.js'
+import {occupancy} from './occupancy.js'
 import {crowd} from './crowd.js'
 import {liftReinforcements,roster} from './tenants.js'
 import {towerUI} from './tower-ui.js'
@@ -16,36 +17,37 @@ function cast(){
   return {root,name,i,pos:root.position,homePos:new T.Vector3(),floor:new T.Group(),suit:{color:new T.Color()},
    tag:{firstChild:{},childNodes:[{},{}]},count:0}
  }
- return crowd(actor,{},()=>({}))
+ return crowd(actor,{},()=>({}),undefined,occupancy(()=>.999))
 }
 
 test('Lift counts include active responders and guards and remember cleared offices on return',()=>{
  const team=cast()
- for(let n=1;n<=7;n++)assert.equal(team.remaining(n),roster(n).length)
+ const plan=occupancy(()=>.999)
+ for(let n=1;n<=7;n++)assert.equal(team.population(n),plan.get(n).length)
  const reinforcements=liftReinforcements().map(team.add)
- assert.equal(team.remaining(3),roster(3).length+5)
+ assert.equal(team.population(3),plan.get(3).length+5)
  for(const o of reinforcements)o.hp=0
- for(const o of team.staff)o.hp=0
- assert.equal(team.remaining(3),0)
+ for(const o of team.npcs)o.hp=0
+ assert.equal(team.population(3),0)
  team.enter(7)
  assert.equal(team.staff.length,11)
  assert.equal(team.npcs.length,11)
  assert.equal(team.staff.filter(o=>o.director&&!o.ceo).length,10)
  team.staff[0].hp=0
- assert.equal(team.remaining(7),10)
+ assert.equal(team.population(7),10)
  team.enter(1)
- assert.equal(team.remaining(7),10)
- assert.equal(team.remaining(3),0)
+ assert.equal(team.population(7),10)
+ assert.equal(team.population(3),0)
  for(const o of team.guards)o.hp=0
- assert.equal(team.remaining(1),team.staff.length)
+ assert.equal(team.population(1),team.staff.length+1)
  team.enter(7)
  assert.equal(team.staff[0].hp,0)
- for(const o of team.staff)o.hp=0
+ for(const o of team.npcs)o.hp=0
  team.enter(3)
- assert.equal(team.remaining(3),0)
- assert.equal(team.remaining(7),0)
+ assert.equal(team.population(3),0)
+ assert.equal(team.population(7),0)
  team.enter(7)
- assert.equal(team.remaining(7),0)
+ assert.equal(team.population(7),0)
  assert.ok(team.staff.every(o=>o.fall))
 })
 
@@ -56,7 +58,7 @@ test('7F shows current count, zero and a direct control for touch and keyboard',
  globalThis.document={getElementById:id=>nodes[id]??={},body:{classList:{toggle(){}}},createElement:()=>({dataset:{},lastChild:{}})}
  const team=cast(),requests=[]
  const car={floor:3,choosing:true}
- const ui=towerUI(car,{reset(){},travel:n=>requests.push(n),hasKit:()=>false,remaining:team.remaining})
+ const ui=towerUI(car,{reset(){},travel:n=>requests.push(n),hasKit:()=>false,population:team.population})
  ui.update()
  assert.equal(buttons.length,7)
  assert.equal(buttons[0].lastChild.textContent,'11명')
@@ -66,10 +68,10 @@ test('7F shows current count, zero and a direct control for touch and keyboard',
  car.choosing=false
  ui.update()
  car.floor=7;team.enter(7);car.choosing=true
- for(const o of team.staff)o.hp=0
+ for(const o of team.npcs)o.hp=0
  ui.update()
  assert.ok(buttons[0].disabled)
- assert.match(buttons[0].lastChild.textContent,/현재.*0명/)
+ assert.match(buttons[0].lastChild.textContent,/0명.*현재/)
 })
 
 test('Executive suite swaps physical desks and glazing, starts a staggered encounter and exposes the front of the desk',t=>{

@@ -13,6 +13,7 @@ export function pace(o,dt){
  w.run=damp(w.run,ss(speed,2.84,4.18),20,dt)
  w.fast=damp(w.fast,ss(speed,4.38,6.63),16,dt)
  w.step=.747+.432*w.run+.49*w.fast
+ if(o.role==='clean')w.step*=.87
  // Let the chest settle after the hips when the player brakes.
  w.lean=damp(w.lean,w.fast,11,dt)
  if(moving&&d>.0001){

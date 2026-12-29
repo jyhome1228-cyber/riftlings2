@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Group,Quaternion,Vector3 as V} from 'three'
 import {createPose,carryFrame} from './motion.js'
 import {contactGap,strikePoint} from './contact.js'
+import {beginDive,diveTravel,divePose,landDive,cancelDive} from './dropkick.js'
 
 // Use the game's joint hierarchy and lengths. Only texture drawing and
 // decorative ovals are stubbed so this can run without a browser or GPU.
@@ -232,6 +233,48 @@ test('chair clears the crown either way round and laptop rises on both palms bef
  }
 })
 
+test('A two-foot dropkick connects at multiple distances, lands and recovers with continuous joints',()=>{
+ for(const [distance,steps] of [[.62,0],[1.66,12],[3.13,25]]){
+  const {p,tick}=fixture(),target=actor(1)
+  target.hp=100;target.pos.z=distance;target.root.rotation.y=Math.PI
+  p.sprinting=p.moving=true;p.stride=1
+  for(let i=0;i<steps;i++){p.pos.z+=6.65/60;target.pos.z+=6.65/60;tick()}
+  tick(target)
+  const s=p.swing={target,type:'발차기',running:true,leg:true,side:-1,t:0}
+  beginDive(p)
+  p.sprinting=p.moving=false
+  const joints=[p.body,p.torso,p.head,...p.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
+  const prev=joints.map(n=>n.quaternion.clone())
+  const y=(node,h,z=0)=>node.localToWorld(new V(0,h,z)).y
+  let low=2
+  for(let i=0;i<186;i++){
+   diveTravel(p,1/120,(o,x,z)=>{o.pos.x+=x;o.pos.z+=z})
+   s.t=Math.min(1,s.t+1/120/s.duration)
+   if(s.t>=s.contact&&!s.done){s.t=s.contact;s.done=true}
+   tick();divePose(p)
+   if(s.t===s.contact){
+    assert.ok(contactGap(p)<.002)
+    assert.ok(p.torso.rotation.x< -1&&p.limbs.every(l=>y(l.shoe,0)>.95))
+    landDive(p,true)
+    target.pos.z+=2
+   }
+   low=Math.min(low,p.body.position.y)
+   for(const l of p.limbs){
+    assert.ok(y(l.knee,0)>.085&&y(l.hand,0)>.04&&y(l.elbow,0)>.05)
+    assert.ok(y(l.shoe,-.056,.18)>-.006&&y(l.shoe,-.056,-.058)>-.006)
+    assert.ok(y(l.fingers,-.073)>-.004)
+   }
+   for(const [j,node] of joints.entries()){
+    if(i)assert.ok(node.quaternion.angleTo(prev[j])<.312,'jump in joint '+j+' at '+s.t)
+    prev[j].copy(node.quaternion)
+   }
+   if(s.t===1)break
+  }
+  assert.ok(s.done&&low<.216&&p.body.position.y>.81)
+  cancelDive(p)
+  assert.ok(!p.swing&&!p.down&&!p.tumble)
+ }
+})
 test('a light pitch steps with the opposite leg, leads with the elbow and finishes across the body',()=>{
  const {p,state}=fixture()
  const item=state.holding={label:'책',start:new V(0,.81,.63),rot:new Quaternion(),node:group()}

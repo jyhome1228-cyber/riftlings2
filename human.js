@@ -46,8 +46,8 @@ export function skinMat(color){
 
 // One swept surface from the nape to the crown, with a separate temple
 // cut for each actor. The strand texture travels with the parting.
-function hairstyle(head,i,w,shade){
- const bob=i===3||i===6,part=i%2?1:-1
+function hairstyle(head,i,w,shade,elder){
+ const bob=!elder&&(i===3||i===6),part=i%2?1:-1
  const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.82),map:hairMap,bumpMap:hairMap,bumpScale:.00027,roughness:.585,side:T.DoubleSide})
  const p=[],uv=[],idx=[],n=92,m=22
  const profile=[[0,.078,.088,-.021],[.069,.086,.096,-.02],[.096,.088,.103,-.018],[.135,.09,.113,-.015],[.18,.092,.116,-.012],[.21,.092,.115,-.01],[.235,.087,.106,-.009],[.255,.078,.092,-.007],[.27,.063,.076,-.006],[.282,.044,.05,-.003],[.289,.026,.029,0],[.293,0,0,0]]
@@ -59,7 +59,7 @@ function hairstyle(head,i,w,shade){
   const sideburn=bell(a-1.235,.102)
   const line=.141+.069*front-.056*back+.012*temple-.013*sideburn
   const asym=.010*sin(angle*4+i*2.8)+.012*bell(angle-.46*part,.16)
-  const rim=line+(asym-(i%3)*.008)*front+.0016*sin(angle*26)+.0012*sin(39*angle+i)
+  const rim=line+(elder?.009*front+.039*back:0)+(asym-(i%3)*.008)*front+.0016*sin(angle*26)+.0012*sin(39*angle+i)
   const edge=bob?rim-.103/(1+exp(-14*(a-1.14))):rim
   for(let k=0;k<=m;k++){
    const t=Math.max(0,(k-1)/(m-1)),v=sin(PI*.5*t)
@@ -69,7 +69,7 @@ function hairstyle(head,i,w,shade){
    const swirl=angle+part*(.39*front+.15)*sin(PI*t)
    const swept=bell(angle-part*.46,.076)*front
    const wave=.00155*sin(28*angle+sin(PI*t))+.00155*cos(angle*11+i+sin(PI*t))+.00094*cos(angle*47+i)-.006*swept
-   const curl=bob?.013*bell(y-.101,.069):0
+   const curl=elder?(.0065+.0024*sin(13*angle+5*t)+.002*cos(18*angle-11*t))*bell(y-.193,.109):bob?.013*bell(y-.101,.069):0
    const rimDepth=k===0?-.023:k===1?-.009:k===2?-.003:0
    const offset=(wave+curl+rimDepth+.012*front*bell(t-.35,.23)-.006*back*bell(t,.35))*(1-t)
    const width=w*lerp(1)+offset,depth=lerp(2)+offset
@@ -121,6 +121,53 @@ function hairstyle(head,i,w,shade){
   norm.setXYZ(k,a.x,a.y,a.z);norm.setXYZ(r,a.x,a.y,a.z)
  }
  for(let u=m;u<(n+1)*(m+1);u+=m+1)norm.setXYZ(u,0,1,0)
+ if(elder){
+  // Lighter silver at the temples, darker roots at the nape. Wind a
+  // ridged chignon into the swept hair, using the strand map on both.
+  mat.vertexColors=true
+  function silver(geometry){
+   const {position:q,uv}=geometry.attributes
+   const tint=new T.BufferAttribute(new Float32Array(q.count*3),3)
+   for(let k=0;k<q.count;k++){
+    const u=uv.getX(k),v=uv.getY(k),a=2*PI*(u-.5)
+    const light=.8+.13*sin(27*a)+.14*sin(16*a+sin(4*v))+.31*bell(abs(a)-1.16,.44)*(1-v)
+    tint.setXYZ(k,light*1.02,light,light*.953)
+   }
+   geometry.setAttribute('color',tint)
+  }
+  silver(geo)
+  const bun=new T.SphereGeometry(1,36,18)
+  const b=bun.attributes.position
+  for(let k=0;k<b.count;k++){
+   const x=b.getX(k),y=b.getY(k),z=b.getZ(k)
+   const groove=1+.078*sin(10*Math.atan2(y,x)+z*3)*Math.hypot(x,y)
+   b.setXYZ(k,.074*x*groove,.061*y*groove,.058*z*groove)
+  }
+  silver(bun);bun.computeVertexNormals()
+  const knot=new T.Mesh(bun,mat)
+  knot.position.set(0,.225,-.124)
+  // Loose waves sweep around the ears and tuck into the bun. Both the
+  // sculpted portrait and its distant baked copy share these highlights.
+  const silverTrim=new T.MeshStandardMaterial({color:0xc3bcb5,map:hairMap,roughness:.57})
+  for(const s of [-1,1]){
+   for(let j=0;j<5;j++){
+    const x=.0025*j
+    path(head,silverTrim,[
+     [s*(.06+x),.254,-.022],[s*(.08+x),.222,.033],
+     [s*(.084+x),.192,.043],[s*(.081+x),.169,.031],
+     [s*(.084+x),.153,.012],[s*.079,.156,-.036]
+    ],.0074-.00042*j)
+   }
+  }
+  const pin=new T.MeshStandardMaterial({color:0x7d4152,roughness:.36})
+  for(const s of [-1,1]){
+   const bar=new T.Mesh(new T.TorusGeometry(.037,.004,6,28),pin)
+   bar.position.set(.047*s,.219,-.109)
+   bar.rotation.y=s*1.24
+   head.add(bar)
+  }
+  head.add(knot)
+ }
  head.add(new T.Mesh(geo,mat))
 }
 function path(parent,mat,points,w){
@@ -171,17 +218,26 @@ function distantPortrait(near){
  return new T.Mesh(mesh,distant)
 }
 
-export function portrait(anchor,i,skin,hair){
+const pearlMat=new T.MeshStandardMaterial({color:0xf9e5c2,roughness:.31})
+export function portrait(anchor,i,skin,hair,elder=false){
  const head=new T.Group()
- const dark=new T.MeshStandardMaterial({color:hair,roughness:.64})
- const w=1+.041*sin(4*i)
- hairstyle(head,i,w,hair)
- if(i%2)for(const s of [-1,1]){
- const m=new T.Mesh(new T.TorusGeometry(.026,.0017,6,32),dark);m.scale.y=.78;m.position.set(s*.034,.145,.11);m.rotation.y=s*.217;head.add(m)
+ const dark=new T.MeshStandardMaterial({color:elder?0x682b42:hair,roughness:elder?.3:.64,metalness:elder?.6:0})
+ const w=elder?1.035:1+.041*sin(4*i)
+ hairstyle(head,i,w,hair,elder)
+ if(elder||i%2)for(const s of [-1,1]){
+ const m=new T.Mesh(new T.TorusGeometry(.026,elder?.00246:.0017,6,32),dark)
+ m.scale.y=elder?.832:.78
+ m.position.set(s*.034,elder?.14:.145,.11);m.rotation.y=s*.217;head.add(m)
+ if(elder){
+  // A warm gilt rivet and a pearl catching the corridor lights.
+  const pearl=new T.Mesh(new T.SphereGeometry(.0061,8,6),pearlMat)
+  pearl.position.set(.086*s,.111,.002);head.add(pearl)
+  path(head,dark,[[s*.056,.149,.105],[s*.064,.15,.103]],.003)
+ }
  path(head,dark,[[0,.147,.117],[s*.009,.147,.116]],.0018)
  path(head,dark,[[s*.06,.15,.105],[s*.08,.15,.066],[s*.088,.15,0]],.0017)
  }
- const expression=features(head,i,w,skin,hair)
+ const expression=features(head,i,w,skin,hair,elder)
  if(i===0)anchor.add(head)
  else{
   // Bake before attaching to the actor so all points are head-local.

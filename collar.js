@@ -1,0 +1,139 @@
+import {MathUtils,Vector3} from 'three'
+import {bend,support} from './combat.js'
+
+const {smoothstep:ss,lerp}=MathUtils
+const {abs,sin,cos,atan2,max,min}=Math
+const goal=new Vector3(),pole=new Vector3()
+
+// A candidate must be standing in a clear strip directly in front of the
+// player's chest. The camera may turn independently during a hold.
+export function collarTarget(p,people,yaw,blocks,clear,priority=false){
+ let best=null,limit=priority?.634:.812
+ const dx=sin(yaw),dz=-cos(yaw)
+ for(const o of people){
+  if(!o.hp||o.role||o.seatBlend||o.riseAt||o.down||o.flight||o.holding||o.throwTime||
+    o.gun||o.club||o.pocket||o.swing?.airborne||o.recoil>0||o.practice)continue
+  const x=o.pos.x-p.pos.x,z=o.pos.z-p.pos.z,d=Math.hypot(x,z)
+  if(d<.436||d>limit||x*dx+z*dz<d*(priority?.95:.86)||!clear(p.pos,o.pos))continue
+  // Chairs and desks are not part of the opaque-wall visibility test.
+  if(blocks.some(([a,b,w,h])=>{
+   const t=MathUtils.clamp(((a-p.pos.x)*x+(b-p.pos.z)*z)/(d*d),0,1)
+   return abs(p.pos.x+t*x-a)<w+.122&&abs(p.pos.z+t*z-b)<h+.122
+  }))continue
+  best=o;limit=d
+ }
+ return best
+}
+
+function turn(o,a,w){
+ const delta=a-o.root.rotation.y
+ o.root.rotation.y+=atan2(sin(delta),cos(delta))*w
+}
+
+// Match the finger crease rather than the wrist to each lapel. Reach in
+// torso space, using the skeleton's 31 cm upper arm and 29 cm forearm.
+function hold(o,l,point,weight,grip){
+ const {arm,elbow,hand,fingers,j}=l
+ goal.copy(point)
+ o.torso.worldToLocal(goal)
+ pole.set(j*(grip?.51:.76),-1,-.21)
+ bend(arm,elbow,goal,pole,.31,.29+.062,-1,weight)
+ hand.rotation.set(hand.rotation.x*(1-weight),lerp(hand.rotation.y,-j*.084,weight),0)
+ fingers.rotation.z=lerp(fingers.rotation.z,-j*(grip?1.976:1.21),weight)
+ l.curl?.()
+}
+
+export function collarHold(p){
+ let target=null,t=0,fall=0,releaseAt=null,latched=false,until=1.73,travel=0,stride=0
+ const release=()=>{if(target&&releaseAt===null)releaseAt=t}
+ function reset(){
+  if(target){
+   target.moving=false
+   target.cd=max(target.cd||0,.47)
+  }
+  target=null;t=fall=0;releaseAt=null;latched=false;until=1.73;travel=stride=0
+ }
+ function start(o){
+  if(!o||target)return
+  target=o
+  o.swing=o.witness=null
+  o.moving=p.moving=false
+  p.sprinting=false
+ }
+ function step(dt,move,clear,latch,drive){
+  const k=target
+  if(!k)return
+  if(!p.hp||!k.hp||k.flight||k.down){reset();return}
+  if(t>=until||!clear(p.pos,k.pos)||p.pos.distanceTo(k.pos)>.86)release()
+  if(releaseAt===null){
+   t+=dt
+   const x=k.pos.x-p.pos.x,z=k.pos.z-p.pos.z,d=Math.hypot(x,z)
+   let a=atan2(x,z)
+   // Turn the two bodies around the same grip. Never slide just one
+   // partner past a corner, bystander or a desk when carrying the other.
+   let walking=false
+   if(latched&&drive?.moving&&t<7){
+    const heading=Math.PI-drive.yaw-a
+    const aim=a+MathUtils.clamp(atan2(sin(heading),cos(heading)),-dt*3.24,dt*3.24)
+    const bearing=drive.yaw+atan2(drive.x,drive.y)
+    const ds=1.43*dt*min(1,Math.hypot(drive.x,drive.y))
+    const x=p.pos.x+sin(bearing)*ds,z=p.pos.z-cos(bearing)*ds
+    const distance=min(.652,d)
+    const handX=x+sin(aim)*distance,handZ=z+cos(aim)*distance
+    if(drive.valid(x,z)&&drive.valid(handX,handZ)&&clear(goal.set(x,0,z),pole.set(handX,0,handZ))){
+     p.pos.set(x,0,z);k.pos.set(handX,0,handZ)
+     a=aim;travel+=ds;walking=true
+     until=min(7,t+2)
+    }
+   }
+   stride=MathUtils.damp(stride,walking?1:0,17,dt)
+   turn(p,a,min(1,dt*22));turn(k,a+Math.PI,min(1,dt*25))
+   const step=min(1.23*dt,max(0,d-.652))
+   if(step&&!walking)move(p,sin(a)*step,cos(a)*step)
+   if(!latched&&t>=.21){
+    if(p.pos.distanceTo(k.pos)>.718){release();return}
+    latched=true;latch(k)
+   }
+  }else{
+   fall+=dt
+   if(fall>=.357)reset()
+  }
+ }
+ function pose(time){
+  if(!target)return
+  const k=target
+  const reach=ss(t,.009,.218)*(1-ss(fall,.174,.357))
+  const bendKnees=ss(t,.024,.205)*(1-ss(t,.205,.552))*(1-ss(fall,0,.312))
+  const up=ss(t,.217,.579)*(1-ss(fall,0,.232))
+  const struggle=sin(t*16)*up
+  const settle=ss(fall,.11,.237)*(1-ss(fall,.237,.357))
+  // Both roots stay on the navigation plane. Only the skeleton leaves
+  // the floor, so a lifted actor never teleports across a door or a desk.
+  p.body.position.lerp(goal.set(.011*struggle,.851-.121*bendKnees+.039*up-.052*settle,.039),reach)
+  p.body.rotation.y*=1-reach
+  p.torso.rotation.set(lerp(p.torso.rotation.x,.191-.157*up+.054*bendKnees,reach),.014*struggle,p.torso.rotation.z*(1-reach))
+  p.head.rotation.x=lerp(p.head.rotation.x,-.2-.091*up,reach)
+  p.head.rotation.y*=1-reach
+  k.body.position.lerp(goal.set(-.009*struggle,.896+.204*up-.081*settle,.015),reach)
+  k.body.rotation.y*=1-reach
+  k.torso.rotation.set(lerp(k.torso.rotation.x,.076-.134*up,reach),.039*struggle,k.torso.rotation.z*(1-reach))
+  k.head.rotation.x=lerp(k.head.rotation.x,-.177+.378*up+.051*struggle,reach)
+  k.head.rotation.y=lerp(k.head.rotation.y,.125*struggle,reach)
+  for(const l of p.limbs){
+   const j=l.j
+   const cycle=travel*8.6,weight=stride*(1-ss(fall,0,.213))
+   const lift=max(0,j*sin(cycle))*weight
+   support(l.thigh,l.knee,l.shoe,p.body,j*.173,.064+.092*lift,j*lerp(.137,.182*cos(cycle),weight),j*.162,.107*lift,reach)
+   hold(p,l,k.torso.localToWorld(goal.set(-j*.077,.476,.126)),reach,true)
+  }
+  for(const l of k.limbs){
+   const j=l.j
+   support(l.thigh,l.knee,l.shoe,k.body,j*.13,.062+up*(.297+j*struggle*.044),j*.094-.112*up+.07*j*struggle,j*.087,.38*up,reach)
+   const arm=p.limbs.find(a=>a.j===-j)
+   hold(k,l,arm.elbow.localToWorld(goal.set(-j*.033,-.218,.017)),ss(t,.182,.437)*(1-ss(fall,.045,.259)),false)
+  }
+  p.expression(time,.68*reach)
+  k.expression(time,0,.44*up,k.msg||false,k.speechLevel)
+ }
+ return {get latched(){return latched},get target(){return target},get releasing(){return releaseAt!==null},start,step,pose,release,reset}
+}

@@ -42,12 +42,27 @@ test('Manual look survives wall clipping, shoulders, other screen aspects and cl
 import {contacts,matches} from './contacts.js'
 test('Contacts include the player, every floor and the lift with searchable voice identities',()=>{
  const directory=contacts()
- assert.equal(directory.length,120)
- assert.equal(new Set(directory.map(o=>o.nickname)).size,120)
- assert.equal(new Set(directory.map(o=>o.voiceKey||o.name)).size,120)
+ assert.equal(directory.length,117)
+ assert.equal(new Set(directory.map(o=>o.nickname)).size,117)
+ assert.equal(new Set(directory.map(o=>o.voiceKey||o.name)).size,117)
  assert.ok(directory.every(o=>o.line&&o.name&&o.nickname))
  assert.deepEqual(directory.filter(o=>matches(o,-1,'김대리')).map(o=>o.floor).sort(),[2,3,4])
  assert.equal(directory.find(o=>matches(o,6,'월세')).name,'임 부장')
  assert.equal(directory.filter(o=>matches(o,0,'')).length,5)
  assert.equal(directory.find(o=>matches(o,4,'카푸어')).name,'김 대리')
+})
+test('Orbit remains below the office pendants and room headers at all headings',()=>{
+ const camera=new PerspectiveCamera(72,.48,.047,90),player=new Vector3()
+ for(const z of [5.55,2.1,-1.35,-4.8,-10,-20.76,-24.4,-36,-64.9,-69]){
+  player.set(3.21,0,z)
+  for(let i=0;i<32;i++)for(const pitch of [.58,.6,-.57]){
+   const yaw=2*Math.PI*i/32
+   frameShoulder(camera,player,yaw,pitch,0,0,z+10,false,false,()=>1,()=>1)
+   assert.ok(camera.position.y<=(z< -7.4&&z> -23?2.32:2.74))
+   assert.ok(camera.position.y>=.23)
+   assert.ok(Math.abs(camera.getWorldDirection(new Vector3()).y+Math.sin(pitch))<1e-6)
+   const aim=player.clone().setY(1.31).project(camera)
+   assert.ok(Math.abs(aim.x)<.6&&Math.abs(aim.y)<.08&&Math.abs(aim.z)<1)
+  }
+ }
 })

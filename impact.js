@@ -8,6 +8,9 @@ const profiles={
  knee:   [.057,.69, 93,19,.46,0],
  kick:   [.064,.76, 97,18,.72,0],
  spin:   [.074,.88, 84,16,.90,0],
+ dive:   [.104,1.0, 72,12,.99,0],
+ umbrella:[.052,.64,142,23,.98,.18],
+ mop:    [.073,.81, 78,14,.43,.04],
  club:   [.078,.91, 86,15,.86,.31],
  palm:   [.050,.58,152,28,1.20,0],
  desk:   [.059,.70, 82,15,.82,.04],
@@ -25,9 +28,9 @@ function kindOf(type,options){
   case '의자': return 'chair'
   case '왼훅': return 'cross'
   case '니킥': return 'knee'
-  case '발차기': return 'kick'
+  case '발차기': return options.dive?'dive':'kick'
   case '되돌려차기': case '뒤돌려차기': case '날아차기': return 'spin'
-  case '골프채': return options.style==='overhead'?'slam':'club'
+  case '골프채': return options.tool==='umbrella'||options.tool==='mop'?options.tool:options.style==='overhead'?'slam':'club'
   case '던지기': return options.bulky?'kick':'throw'
   case '구르기': return 'roll'
   case '사격': return 'shot'
@@ -102,7 +105,7 @@ export function strikeFeedback(audio,type,options={}){
  const [pause,force]=profiles[kind]
  const extra=options.blocked||kind==='shot'?0:(options.running?.08:0)+(options.finisher?.16:0)
  const weight=Math.min(1,force+extra)
- const stop=Math.min(.088,pause+extra*.075)
+ const stop=kind==='dive'?pause:Math.min(.088,pause+extra*.075)
  play(audio,kind,weight,options.received)
  return {kind,weight,stop}
 }

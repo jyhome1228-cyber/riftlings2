@@ -23,7 +23,7 @@ export const leadSocket=new T.Vector3(-playerSocket.x,playerSocket.y,0)
 // occupy just two draw calls. Bake a narrow highlight along the steel.
 export function createGolfClub(){
  const club=new T.Group(),steel=[],rubber=[]
- club.name='골프채'
+ club.name='골프채';club.userData.kind='golf'
  function add(list,geo,col,x,y,z,roll=0){
   if(geo.index)geo=geo.toNonIndexed()
   const color=new T.Color(col),normal=geo.attributes.normal
@@ -203,7 +203,7 @@ function sample(path,t,i,k){
 const qHand=new T.Quaternion(),qGrip=new T.Quaternion(),shoulderSpace=new T.Quaternion()
 const pole=new T.Vector3(),wrist=new T.Vector3(),centre=new T.Vector3()
 const offsetR=new T.Vector3(),offsetL=new T.Vector3()
-let rollR=0,rollL=PI
+let rollR=0,rollL=PI,handGap=playerGrip
 
 // The lead (left) hand holds the butt, trail hand below it, thumbs toward the
 // club head. Fix the whole knuckle line to the shaft, not just a palm point.
@@ -212,7 +212,7 @@ function socketFrame(l,frame){
  qHand.copy(frame).multiply(rot.setFromAxisAngle(up,j<0?rollR:rollL))
   .multiply(rot.setFromAxisAngle(right,PI/2-gripSlope))
  const delta=j<0?offsetR:offsetL
- return delta.copy(up).applyQuaternion(frame).multiplyScalar(-j*playerGrip)
+ return delta.copy(up).applyQuaternion(frame).multiplyScalar(-j*handGap)
   .sub(wrist.copy(j<0?playerSocket:leadSocket).applyQuaternion(qHand))
 }
 
@@ -255,6 +255,10 @@ function newPose(){
 }
 function swingFrame(o,t,walk,leg,seat,stagger){
  const {body,torso,head,club}=o
+ const kind=club.userData?.kind
+ const mop=kind==='mop',umbrella=kind==='umbrella'
+ // Slide the trail hand down the mop handle to oppose its extra torque.
+ handGap=mop?-.097:umbrella?-.047:playerGrip
  const swinging=o.swing?.type==='골프채'
  let flight=flights.get(o)
  if(!flight){
@@ -271,7 +275,9 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   flight.swing=o.swing
  }
  const {current,prior}=flight
- const startY=body.position.y
+ // Keep the full crouch of the outgoing swing, including the knee
+ // compression from clubChain. Only jump height lives in world space.
+ const liftY=o.lastLift||0
  const join=flight.join?1-ss(t,0,swinging?.245:.23):0
  flight.active=swinging
  flight.t=t
@@ -297,9 +303,9 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  head.rotation.y=lerp(head.rotation.y,-.734*shoulder-.162*hip,amount)
  head.rotation.x+=.139*lift-.265*compress
  if(join){
-  body.position.y-=startY
+  body.position.y-=liftY
   body.position.lerp(prior.hip,join)
-  body.position.y+=startY
+  body.position.y+=liftY
   body.quaternion.slerp(prior.body,join)
   torso.quaternion.slerp(prior.torso,join)
   head.quaternion.slerp(prior.head,join)
@@ -312,12 +318,13 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  const carryX=-.049+.049*walk-.033*guard+.119*airborne
  const carryY=.208+.148*guard+.125*run+.165*kick+.053*seat+.032*Math.abs(walk)+.092*airborne
  const carryZ=.333+.047*guard+.028*walk
- const carryYaw=-1.04+.097*walk-.073*kick+.192*airborne
- const carryTilt=2.186+.299*guard+.128*run+.34*kick+.067*walk
+ const carryYaw=(mop?-1.16:umbrella?-.835:-1.04)+.097*walk-.073*kick+.192*airborne
+ const carryTilt=(mop?2.028:umbrella?2.391:2.186)+.299*guard+.128*run+.34*kick+.067*walk
  let i=0
  while(i<path.length-2&&t>path[i+1][0])i++
  const yaw=lerp(lerp(carryYaw,sample(path,t,i,4),amount),prior.yaw??0,join)
- const tilt=lerp(lerp(carryTilt,sample(path,t,i,5),amount),prior.tilt??0,join)
+ const weight=mop?-.076:umbrella?.051:0
+ const tilt=lerp(lerp(carryTilt,sample(path,t,i,5)+weight*drive,amount),prior.tilt??0,join)
  local.copy(body.quaternion).multiply(torso.quaternion)
  club.position.set(carryX,carryY,carryZ)
   .lerp(centre.set(sample(path,t,i,1),sample(path,t,i,2),sample(path,t,i,3)),amount)
@@ -332,7 +339,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  fitGrip(o)
  if(swinging){
   current.hip.copy(body.position)
-  current.hip.y-=startY
+  current.hip.y-=liftY
   current.body.copy(body.quaternion)
   current.torso.copy(torso.quaternion)
   current.head.copy(head.quaternion)

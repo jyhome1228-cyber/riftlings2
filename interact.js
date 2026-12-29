@@ -2,7 +2,7 @@ import * as T from 'three'
 const {hypot,sin,cos,abs,max,min}=Math
 const V=T.Vector3
 export function selectable(it){
- return !it.broken&&!it.owner&&(!it.b||(!it.live&&it.b.velocity.lengthSquared()<.36))
+ return !it.absent&&!it.broken&&!it.owner&&(!it.b||(!it.live&&it.b.velocity.lengthSquared()<.36))
 }
 
 // Test the whole chair, including a tipped backrest. The sliding panels

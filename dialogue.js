@@ -43,15 +43,22 @@ export function conversation(){
   if(active&&active.who!==who){active.who.voiceUntil=0;active.who.speechLevel=undefined}
   active={who,text,end:now+duration,rank,remote}
   played=false
-  name.textContent=who.nickname?who.nickname+' '+who.name:who.name
+  name.textContent=who.displayName||(who.nickname?who.nickname+' '+who.name:who.name)
   line.textContent=text
-  meta.textContent=channel
+  meta.textContent=who.role==='clean'?who.workFloor+'F · 청소 담당':channel
   banner.dataset.self=who.i===0?'yes':'no'
   banner.dataset.remote=remote?'yes':'no'
   $('profile').style.backgroundColor=palettes[who.i%palettes.length]
-  $('coat').style.fill=who.i===0?'#243958':who.golf?'#505760':who.security?'#1b3243':who.i%2?'#586a82':'#775e4e'
-  $('hair').style.fill=who.i===0?'#211d20':who.i%2?'#443c39':'#322521'
-  $('spectacles').style.display=who.golf?'':'none'
+  const elder=who.role==='clean'
+  $('bun').style.display=elder?'':'none'
+  const collar=$('coat').nextElementSibling
+  if(collar){
+   collar.style.fill=elder?'#afdacd':'#faf7f0'
+   collar.nextElementSibling.style.display=elder?'none':''
+  }
+  $('coat').style.fill=elder?'#247e78':who.i===0?'#243958':who.golf?'#505760':who.security?'#1b3243':who.i%2?'#586a82':'#775e4e'
+  $('hair').style.fill=elder?'#969899':who.i===0?'#211d20':who.i%2?'#443c39':'#322521'
+  $('spectacles').style.display=elder||who.golf?'':'none'
   banner.hidden=false
   if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
    banner.animate?.([{opacity:.12,transform:'translate(-50%,-12px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:180,easing:'ease-out'})
@@ -92,7 +99,7 @@ export function conversation(){
    seen.set(o,o.msg)
    const d=dist(o)
    if(!o.hp||d>(o.security?14:7)||!clear(p.pos,o.pos))continue
-   const rank=o.hit>0||o.golf&&story.waiting?4:o.security||o.throwTime?3:o.count?2:1
+   const rank=o.hit>0||o.golf&&story.waiting?4:o.security||o.throwTime?3:o.role==='clean'?2.5:o.count?2:1
    const priority=rank*10-d
    if(!best||priority>best.priority)best={o,priority,rank}
   }

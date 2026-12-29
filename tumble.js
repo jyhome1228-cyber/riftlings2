@@ -77,6 +77,7 @@ export function tumblePose(o){
  if(!(o.down>0)||!o.tumble)return
  const fold=o.tumble==='fold',launch=o.tumble==='launch',sweep=o.tumble==='sweep'
  const t=1.65-o.down,trip=fold||o.tumble==='roll'
+ const heavy=o.tumble==='dive'
  const w=ss(t,0,.126)*(1-ss(t,1.402,1.65))
  if(!w)return
  const {body,torso,head}=o
@@ -91,7 +92,7 @@ export function tumblePose(o){
  const up=ss(t,1.115,1.594)
  const braceSide=pulse(t,.646,1.018,1.381)
  const twist=pulse(t,.021,.192,.426)
- const h=.901-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
+ const h=.901+(heavy?.161*arc+.032*bounce:0)-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
  const pitch=trip
   ?.244+.296*compress+1.281*fall-.123*bounce-.997*sit-.528*up
   :-.3-1.242*fall+.094*bounce+2.13*sit-.588*up
@@ -109,9 +110,9 @@ export function tumblePose(o){
   const extend=trip?ss(t,near?0:.043,near?.302:.338):ss(t,near?.019:.093,near?.39:.458)
   const tuck=trip?ss(t,near?1.169:1.214,near?1.469:1.486):ss(t,near?.86:.955,near?1.23:1.337)
   const slide=extend*(1-tuck)
-  const lift=pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
+  const lift=(heavy?1.18:1)*pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
   const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck
-  const y=.069+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
+  const y=.069+(heavy?.161*arc+.032*bounce:0)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
   const spread=.036+.152*slide+.061*braceSide
   leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
   brace(l,o,t,w,trip,near,fall,up)
