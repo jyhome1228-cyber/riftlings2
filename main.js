@@ -1692,7 +1692,9 @@ function chase(o,dt){
    if(!o.reachTime){
     if(sight&&d<9.1){
      o.throwTime=.54;o.nextThrow=elapsed+5.2
-     o.msg=o.holding.label+' 받아!';o.time=.75
+     const heckles=['찐따가 까부네','맨날 혼자 다니더니 왜 설치는 거야?','너 오늘 회사 그만두냐?','야, 너 지금 선 넘었어','평소엔 눈도 못 마주치더니','뭐야, 갑자기 왜 저래?','일할 때도 그렇게 좀 해봐','아까부터 진짜 거슬리네']
+     o.taunt=((o.taunt??o.i)+3)%heckles.length
+     o.msg=heckles[o.taunt];o.time=1.48
     }else if(d>1.05)navigate(o,p.pos,dt,2.96)
     else release(o,true)
    }

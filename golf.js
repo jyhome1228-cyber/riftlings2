@@ -292,6 +292,8 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  const direction=top?.21:reverse?-1:1
  // Hips start turning before the chest. Load onto the back knee, drive
  // forward through contact, and catch the momentum on the forward leg.
+ // Pelvis leads, rib cage trails, then weight settles past the lead foot.
+ const settle=ss(t,.46,.63)*(1-ss(t,.65,.905))
  const hip=(2*ss(t,.203,.559)-1)*direction
  const shoulder=(2*ss(t,.281,.586)-1)*direction
  const drive=ss(t,.241,.465)*(1-ss(t,.469,.679))
@@ -313,24 +315,36 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  torso.rotation.z-=.065*ready
  torso.rotation.x+=.064*ready
  body.position.y+=.034*lift-.077*compress-.043*amount*(1-drive)
- body.position.z+=amount*(.059*drive-.016*shoulder)
+ body.position.z+=amount*(.059*drive-.016*shoulder)+.035*settle
+ body.position.x+=direction*.023*settle
  body.rotation.y=lerp(body.rotation.y,.456*hip+.121*coil,amount)
  torso.rotation.y=lerp(torso.rotation.y,.681*shoulder+.248*coil,amount)
  torso.rotation.x=lerp(torso.rotation.x,.107+.037*drive+.342*compress-.199*lift,amount)
  torso.rotation.z=lerp(torso.rotation.z,.126*shoulder-.081*lift,amount)
  head.rotation.y=lerp(head.rotation.y,-.734*shoulder-.162*hip-.113*coil,amount)
  head.rotation.x+=.139*lift-.265*compress
+ // Wind against the rear leg. Keep the impact pose fixed at .43.
+ if(swinging&&!reverse){
+  const brace=ss(t,.028,.214)*(1-ss(t,.234,.403))
+  body.position.y-=.025*brace+.012*settle
+  torso.rotation.x+=.067*brace+.071*settle
+  torso.rotation.z+=direction*(.066*brace-.054*settle)
+  torso.rotation.y+=direction*.103*settle
+  head.rotation.x-=.055*brace
+  head.rotation.y-=direction*.085*settle
+ }
  // Match the target at contact. The pelvis starts to unwind first,
  // then the ribs, while the head remains turned towards the target.
- if(wide){
+ if(wide||((mop||umbrella)&&swinging&&!top)){
+  const scale=wide?1:(mop?.64:.8)*direction
   const draw=ss(t,.008,.196)
   const turn=draw*(1-ss(t,.184,.38))
   const lag=draw*(1-ss(t,.227,.405))
-  body.rotation.y-=.16*turn
-  torso.rotation.y-=.17*lag
-  head.rotation.y+=.258*lag
-  body.position.z-=.078*turn
-  body.position.y+=.032*turn
+  body.rotation.y-=.16*turn*scale
+  torso.rotation.y-=.17*lag*scale
+  head.rotation.y+=.258*lag*scale
+  body.position.z-=.078*turn*Math.abs(scale)
+  body.position.y+=.032*turn*Math.abs(scale)
  }
  if(join){
   body.position.y-=liftY
@@ -358,12 +372,13 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  let i=0
  while(i<path.length-2&&t>path[i+1][0])i++
  // Delay the club head, then release it through the unchanged strike point.
- const whip=wide?4.5*(t-.43)*ss(t,.347,.427)*(1-ss(t,.433,.519)):0
+ const release=(t-.43)*ss(t,.347,.427)*(1-ss(t,.433,.519))
+ const whip=top?0:direction*(wide?4.5:mop?1.65:1.24)*release
  const yaw=lerp(lerp(carryYaw,sample(path,t,i,4)+whip,amount),prior.yaw??0,join)
  const weight=mop?-.076:umbrella?.051:0
  // Brake the longer mop after contact, before its cotton head clips the floor.
  const brake=mop&&top?.182*ss(t,.43,.523)*(1-ss(t,.625,.745)):0
- const tilt=lerp(lerp(carryTilt,sample(path,t,i,5)+weight*drive+brake,amount),prior.tilt??0,join)
+ const tilt=lerp(lerp(carryTilt,sample(path,t,i,5)+weight*drive+brake+(top?1.12*release:0),amount),prior.tilt??0,join)
  local.copy(body.quaternion).multiply(torso.quaternion)
  club.position.set(carryX,carryY,carryZ)
   .lerp(centre.set(sample(path,t,i,1),sample(path,t,i,2),sample(path,t,i,3)),amount)

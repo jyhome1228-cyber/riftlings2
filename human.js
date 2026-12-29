@@ -37,18 +37,18 @@ function hairstyle(head,i,w,shade,elder){
   const back=bell(PI-a,1.055)
   const temple=bell(a-1.47,.215)
   const sideburn=bell(a-1.235,.102)
-  const line=.141+.069*front-.056*back+.012*temple-.013*sideburn
+  const line=.141+.083*front-.056*back+.012*temple-.013*sideburn
   const asym=.010*sin(angle*4+i*2.8)+.012*bell(angle-.46*part,.16)
-  const rim=line+(elder?.009*front+.039*back:0)+(asym-(i%3)*.008)*front+.0016*sin(angle*26)+.0012*sin(39*angle+i)
+  const rim=line+(elder?.009*front+.039*back:0)+(asym-(i%3)*.004)*front+.0016*sin(angle*26)+.0012*sin(39*angle+i)
   const edge=bob?rim-.103/(1+exp(-14*(a-1.14))):rim
   for(let k=0;k<=m;k++){
    const t=Math.max(0,(k-1)/(m-1)),v=sin(PI*.5*t)
    const y=Math.min(.293,Math.max(0,edge+(.293-edge)*v))
    const h=Math.max(1,profile.findIndex(r=>r[0]>=y)),b=profile[h],a0=profile[h-1]
    const f=(y-a0[0])/(b[0]-a0[0]),lerp=c=>a0[c]+(b[c]-a0[c])*f
-   const swirl=angle+part*(.39*front+.15)*sin(PI*t)
+   const swirl=angle+part*(.58*front+.18)*sin(PI*t)
    const swept=bell(angle-part*.46,.076)*front
-   const wave=.00155*sin(28*angle+sin(PI*t))+.00155*cos(angle*11+i+sin(PI*t))+.00094*cos(angle*47+i)-.006*swept
+   const wave=.00155*sin(28*angle+sin(PI*t))+.00155*cos(angle*11+i+sin(PI*t))+.00094*cos(angle*47+i)-.0075*swept+.0033*front*sin(7*angle+3*t)
    const curl=elder?(.0065+.0024*sin(13*angle+5*t)+.002*cos(18*angle-11*t))*bell(y-.193,.109):bob?.013*bell(y-.101,.069):0
    const rimDepth=k===0?-.023:k===1?-.009:k===2?-.003:0
    const offset=(wave+curl+rimDepth+.012*front*bell(t-.35,.23)-.006*back*bell(t,.35))*(1-t)
