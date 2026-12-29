@@ -628,8 +628,13 @@ for(const mobile of [false,true])test('Washrooms and witnesses '+(mobile?'touch'
  door(4.56)
  assert.match(actor('partner').msg,/자기야/)
  assert.match(actor('date').msg,/회의/)
- p.pos.set(0,0,-20.78)
- const victim=staff.find(o=>o.pos.z< -19)
+ // The two hallway employees patrol across z = -19. Use their
+ // assigned post to find one, then approach the current position.
+ const victim=staff.find(o=>o.home< -19&&!o.seat)
+ assert.ok(victim?.hp&&victim.pos.z< -17,'missing hallway employee '+JSON.stringify(staff.filter(o=>!o.seat).map(o=>[o.name,o.pos.toArray(),o.home,o.hp])))
+ p.pos.copy(victim.pos)
+ p.pos.x-=Math.sign(victim.pos.x)*.82
+ assert.ok(floors.valid(p.pos.x,p.pos.z))
  damage(p,victim,'오른훅')
  assert.equal(staff.filter(o=>o.join).length,4)
  assert.ok(staff.some(o=>o.msg==='너 뭐 하는 놈이야!'))
