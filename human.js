@@ -15,7 +15,7 @@ function surface(kind){
     210+12*sin((x+y)*PI/2)+10*cos(y*PI)+16*random()+6*fibers[x]:
     kind==='hair'?102+68*fibers[Math.floor(wave)&255]+19*sin(.54*wave)+34*random()+19*cos(12*u+sin(2*v)):
     225+27*random()+3*sin(11*u)
-  data.data.set([n,n,n,255],(y*256+x)*4)
+  const k=(y*256+x)*4,a=data.data;a[k]=a[k+1]=a[k+2]=n;a[k+3]=255
  }
  g.putImageData(data,0,0)
  const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4

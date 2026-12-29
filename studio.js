@@ -13,7 +13,7 @@ function graphics(){
  const sheet=document.createElement('canvas'),screens=document.createElement('canvas')
  sheet.width=sheet.height=1536
  screens.width=1536;screens.height=900
- const paper=sheet.getContext('2d'),ui=screens.getContext('2d')
+ const paper=sheet.getContext('2d',{willReadFrequently:true}),ui=screens.getContext('2d')
  let ctx=paper
  function rect(ink,x,y,w,h){ctx.fillStyle=ink;ctx.fillRect(x,y,w,h)}
  function dot(ink,x,y,r){ctx.fillStyle=ink;ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill()}

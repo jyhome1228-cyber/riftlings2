@@ -1631,7 +1631,15 @@ function update(dt){
  }
  }
  }
- if(!posed)pose(o,dt)
+ // Accumulate time only for distant idle rigs. Simulation, hits and throws
+ // continue at full rate. Refresh immediately when the camera sees them.
+ if(!posed){
+  if(o!==p&&!o.root.visible&&!o.count&&!o.down&&!o.flight&&!o.holding&&!o.riseAt&&dist(o)>5){
+   o.poseLag=(o.poseLag||0)+dt
+   if(o.poseLag<.1)continue
+  }
+  pose(o,o.poseLag||dt);o.poseLag=0
+ }
  }
  chat.update(elapsed,story,p,kim,npcs,dist,canSee,floors.riding||floors.choosing||lockers.active,current)
  simulate(dt);updateItems(dt);for(const o of all)if(!o.hp&&!o.flight){o.body.getWorldPosition(o.floor.position);o.floor.position.y=.009}
@@ -1814,11 +1822,16 @@ function view(){
  let used=[]
  let bubbles=0,labels=0
  for(let o of [...npcs].sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||dist(a)-dist(b))){
+ // The opaque washroom partitions block all views from the office.
+ if(o.pos.z< -18&&o.pos.z> -23&&abs(o.pos.x)>3.55&&camera.position.z> -14&&z> -14){
+  o.root.visible=o.floor.visible=false;o.tag.hidden=true;continue
+ }
  const local=camera.worldToLocal(o.pos.clone())
  if(!officeInView&&o.pos.z> -7.1||floors.riding||o.reinforcement&&floors.ascending&&floors.level!=='3F'){o.tag.hidden=true;o.root.visible=o.floor.visible=false;continue}
  o.floor.visible=true
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
  o.root.visible=(close&&p.swing?.target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));let v=o.pos.clone();v.y=2.02-.43*(o.seatBlend||0);v.project(camera)
+ if(o.root.visible&&o.poseLag&&o.hp){pose(o,o.poseLag);o.poseLag=0}
  let x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2
  const speaking=o.time>0&&o.msg&&bubbles<(innerWidth<670?1:2)
  const brawling=o.count>0||o.security&&lobby.active
@@ -1837,11 +1850,11 @@ function view(){
  if(used.some(([a,b,w])=>abs(a-x)<margin+w&&abs(b-y)<(speaking?94:62))){o.tag.hidden=true;continue}
  used.push([x,y,margin])
  o.tag.style.left=x+'px';o.tag.style.top=y+'px'
- let bubble=o.tag.firstChild;bubble.textContent=speaking?o.msg:''
+ let bubble=o.tag.firstChild;const line=speaking?o.msg:'';if(bubble.textContent!==line)bubble.textContent=line
  if(speaking)bubbles++
  if(caption)labels++
  const note=o.tag.childNodes[3]
- if(note)note.textContent=caption?o.nickname:''
+ if(note&&note.textContent!==(caption?o.nickname:''))note.textContent=caption?o.nickname:''
  o.tag.dataset.named=caption?'yes':'no'
  const meter=o.tag.childNodes[2]
  meter.hidden=!brawling
@@ -2023,3 +2036,4 @@ chat.update(0,story,p,kim,npcs,dist,canSee,false,current)
 for(const o of all)pose(o,0)
 last=performance.now()
 frame(last)
+if(document.querySelector?.('#boot'))requestAnimationFrame(()=>document.querySelector('#boot')?.remove())

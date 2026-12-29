@@ -14,20 +14,28 @@ const group=(root,x=0,y=0,z=0)=>{
 // Every piece uses indexed vertices so the existing renderer can batch the
 // face, ears and nose together, with separate pivots for lids and brows.
 function patch(root,material,cols,rows,sample){
- const pos=[],uv=[],colors=[],idx=[]
+ const count=(cols+1)*(rows+1)
+ const pos=new Float32Array(3*count),uv=new Float32Array(2*count),colors=new Float32Array(3*count)
+ const idx=new (count<65536?Uint16Array:Uint32Array)(6*cols*rows)
+ let slot=0
  for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
   const u=k/cols,v=j/rows
   const [x,y,z,r=1,g=1,b=1]=sample(u,v,k,j)
-  pos.push(x,y,z);uv.push(u,v);colors.push(r,g,b)
-  const n=j*(cols+1)+k
-  if(k&&j)idx.push(n-cols-2,n-cols-1,n,n-cols-2,n,n-1)
+  const n=j*(cols+1)+k,p=n*3
+  pos[p]=x;pos[p+1]=y;pos[p+2]=z
+  uv[n*2]=u;uv[n*2+1]=v
+  colors[p]=r;colors[p+1]=g;colors[p+2]=b
+  if(k&&j){
+   idx[slot++]=n-cols-2;idx[slot++]=n-cols-1;idx[slot++]=n
+   idx[slot++]=n-cols-2;idx[slot++]=n;idx[slot++]=n-1
+  }
  }
  const geo=new T.BufferGeometry()
  geo.userData.grid=[cols,rows]
- geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
- geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
- geo.setIndex(idx);geo.computeVertexNormals()
+ geo.setAttribute('position',new T.BufferAttribute(pos,3))
+ geo.setAttribute('uv',new T.BufferAttribute(uv,2))
+ geo.setAttribute('color',new T.BufferAttribute(colors,3))
+ geo.setIndex(new T.BufferAttribute(idx,1));geo.computeVertexNormals()
  root.add(new T.Mesh(geo,material))
 }
 

@@ -5,7 +5,7 @@ function clothTile(){
  // Two-by-two 500 mm planks: alternating tuft direction, cut pile and dark cut edges.
  const c=document.createElement('canvas'),n=512
  c.width=c.height=n
- const g=c.getContext('2d'),data=g.createImageData(n,n),rgba=data.data
+ const g=c.getContext('2d',{willReadFrequently:true}),data=g.createImageData(n,n),rgba=data.data
  let seed=9833
  function noise(){return (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296}
  const runs=Array.from({length:512},()=>noise()-.5)
@@ -29,7 +29,7 @@ function clothTile(){
 function underlay(){
  const c=document.createElement('canvas'),scale=64
  c.width=14*scale;c.height=16*scale
- const g=c.getContext('2d')
+ const g=c.getContext('2d',{willReadFrequently:true})
  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height)
  function spot(x,z,w,d,blur,density){
   g.filter='blur('+blur*scale+'px)'
