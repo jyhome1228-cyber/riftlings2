@@ -293,6 +293,13 @@ function jump(){
  if(seated)return stand()
  if(!air&&!rise&&p.hp){air=.72;queueHook=false;crouch=false;combo=0}
 }
+// Keep the displayed move through a short recoil so touch and mouse agree.
+let kneeLock=null,kneeUntil=0
+function kneeAvailable(target){
+ if(!target)return false
+ if(dist(target)<.75){kneeLock=target;kneeUntil=elapsed+.24;return true}
+ return target===kneeLock&&dist(target)<.86&&elapsed<kneeUntil
+}
 function attack(kick){
  if(seated||ended)return stand()
  if(!p.hp||rise||throwTime)return
@@ -300,7 +307,7 @@ function attack(kick){
  if(p.swing&&air&&!kick&&!p.swing.leg){p.swing=null;queueHook=false}
  if(p.swing){if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
  crouch=false
- const type=air?'날아차기':kick?(closest()&&dist(closest())<.75?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
+ const type=air?'날아차기':kick?(kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
  const leg=type.endsWith('차기')||type==='니킥'
  const target=npcs.filter(o=>o.hp&&dist(o)<(air?2.18:leg?1.64:1.35)).sort((a,b)=>dist(a)-dist(b))[0]
  if(target)face(p,target)
@@ -417,8 +424,8 @@ function pose(o,dt){
  thigh.rotation.z+=.26*step*swingLeg;shin.rotation.x+=max(0,swingLeg)*step*.71
  thigh.rotation.x-=max(0,swingLeg)*step*.36
  }
- arm.rotation.set(-.39*seat-j*walk*.36-.16-.58*effort,0,j*(.108+.31*effort+.49*lift),'YXZ')
- elbow.rotation.set(-.2-seat*1.24-effort*.9-gait*.22,0,0)
+ arm.rotation.set(-.39*seat-j*walk*.36-.16-(kneeStrike?.26:.58)*effort,0,j*(.108+.31*effort+.49*lift),'YXZ')
+ elbow.rotation.set(-.2-seat*1.24-effort*(kneeStrike?1.6:.9)-gait*.22,0,0)
  if(o===p&&j===-1&&(holding||throwTime)){
  const stretch=S(PI*reachTime/.78)
  const prep=T.MathUtils.smoothstep(.54-throwTime,0,.21),release=T.MathUtils.smoothstep(.54-throwTime,.20,.33),settle=T.MathUtils.smoothstep(throwTime,0,.21)
@@ -512,7 +519,7 @@ function update(dt){
  s.t=min(1,s.t+dt/s.duration)
  if(!s.done&&s.t>=.43){
  s.done=true;s.t=.43
- if(s.target?.hp&&dist(o===p?s.target:o)<(s.type==='니킥'?.76:s.leg?1.19:.92))damage(o,s.target,s.type)
+ if(s.target?.hp&&dist(o===p?s.target:o)<(s.type==='니킥'?.82:s.leg?1.19:.92))damage(o,s.target,s.type)
  }
  if(s.t>=1){
  o.swing=null
@@ -526,7 +533,7 @@ function update(dt){
  $('hp').textContent=p.hp+' HP';$('bar').style.width=p.hp+'%';$('score').textContent='DOWN　'+down+' / 7'
  ended=p.fall===1||npcs.every(o=>o.fall===1)
  if(ended&&document.pointerLockElement)document.exitPointerLock();let target=closest(),touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
- $('special').textContent=target&&dist(target)<.75?'니킥':'발차기'
+ $('special').textContent=kneeAvailable(target)?'니킥':'발차기'
  $('tip').textContent=ended?(p.hp?'전원 다운':'체력 소진')+' · 다시 출근하기':seated?(touch?'터치':'E')+'　의자에서 일어나기':rise?'일어나는 중':holding?holding.label+' · '+(touch?'던지기':'F 던지기'):target?target.name+'　'+(air?'날아차기':combo?'왼훅':'오른훅'):nearestItem()?(touch?'집기':'F')+'　'+nearestItem().label:'직원에게 다가가세요'
 }
 function view(){
