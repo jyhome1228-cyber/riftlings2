@@ -303,3 +303,32 @@ test('Full swing draws both hands past the hip line and releases the iron after 
  assert.ok(Math.min(...grips)<-.18&&Math.min(...heads)<-.9)
  assert.ok(speeds[172]>40&&speeds[172]>1.45*speeds[144])
 })
+
+test('Both horizontal swings coil beyond the shoulder, release through the same contact, and keep natural wrist angles',()=>{
+ for(const style of ['sweep','outward']){
+  const player=actor(0),iron=createGolfClub()
+  const input={rise:0,air:0,elapsed:0,look:0,tilt:0}
+  const tick=createPose({p:player,dist:()=>1.735,state:()=>input})
+  equipClub(iron,player)
+  const s=player.swing={type:'골프채',style,side:-1,club:true,duration:swings[style].duration}
+  const dt=s.duration/400
+  let minHead=Infinity,minGrip=Infinity,contact,loadedElbows
+  for(let i=0;i<=400;i++){
+   s.t=i/400;input.elapsed+=dt;tick(player,dt)
+   const head=iron.localToWorld(new T.Vector3(.065,-.995,0))
+   const grip=iron.position
+   if(s.t<.43){minHead=Math.min(minHead,head.z);minGrip=Math.min(minGrip,grip.z)}
+   for(const l of player.limbs){
+    const palm=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())
+    const shaft=iron.localToWorld(new T.Vector3(0,-l.j*playerGrip,0))
+    assert.ok(palm.distanceTo(shaft)<.0001,style+' grip')
+    assert.ok(new T.Vector3(0,-1,0).applyQuaternion(l.hand.quaternion).y<-Math.cos(1.04))
+   }
+   if(i===100)loadedElbows=player.limbs.map(l=>Math.abs(l.elbow.rotation.x))
+   if(i===172)contact=head
+  }
+  assert.ok(minHead<-.84&&minGrip<-.15,style+' rear reach '+minHead+' '+minGrip)
+  assert.ok(Math.abs(loadedElbows[0]-loadedElbows[1])>.40,style+' differentiated arm flexion')
+  assert.ok(Math.abs(contact.x)<.025&&contact.z>1.48&&contact.z<1.65)
+ }
+})

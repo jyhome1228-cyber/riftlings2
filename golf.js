@@ -108,6 +108,7 @@ export function golfFrame(o,t,elapsed,walk,leg,seat,stagger,player){
   return swingFrame(o,t,walk,leg,seat,stagger)
  const {body,torso,head,club}=o
  handGap=playerGrip
+ wind=elbowFinish=0
  const phase=(elapsed*.267+.078)%1
  const load=ss(phase,.01,.25),unwind=ss(phase,.252,.608)
  const back=1-ss(phase,.645,1)
@@ -180,10 +181,21 @@ const overhead=[
  [.677,-.036,.324,.362,-.045,1.37],
  [.817,-.062,.366,.31,-.805,1.795]
 ]
-const outward=[
+const toolOutward=[
  [.181,.094,.341,.33, .593,1.66],
  [.267,.119,.449,.349,.786,2.01],
  [.352,.072,.401,.403, .558,1.651],
+ [.430,.046,.396,.444, .216,1.78],
+ [.514,-.106,.485,.38,-.743,1.892],
+ [.631,-.113,.683,.296,-1.13,2.125],
+ [.735,-.129,.631,.295,-1.14,2.18],
+ [.891,-.091,.323,.353,-1.134,2.02]
+]
+const outward=[
+ [.169,.168,.562,.327,.53,1.86],
+ [.235,.183,.584,.348,.739,1.79],
+ [.302,.153,.518,.357,.84,1.86],
+ [.362,.081,.427,.405,.60,1.69],
  [.430,.046,.396,.444, .216,1.78],
  [.514,-.106,.485,.38,-.743,1.892],
  [.631,-.113,.683,.296,-1.13,2.125],
@@ -204,7 +216,8 @@ function sample(path,t,i,k){
 const qHand=new T.Quaternion(),qGrip=new T.Quaternion(),shoulderSpace=new T.Quaternion()
 const pole=new T.Vector3(),wrist=new T.Vector3(),centre=new T.Vector3()
 const offsetR=new T.Vector3(),offsetL=new T.Vector3()
-let rollR=0,rollL=PI,handGap=playerGrip
+const wristAxis=new T.Vector3(),forearmAxis=new T.Vector3(),armAxis=new T.Vector3(),comfortPole=new T.Vector3()
+let rollR=0,rollL=PI,handGap=playerGrip,wind=0,elbowFinish=0,strokeSide=1
 
 // The lead (left) hand holds the butt, trail hand below it, thumbs toward the
 // club head. Fix the whole knuckle line to the shaft, not just a palm point.
@@ -239,8 +252,31 @@ export function clubHand(o,l){
  const {arm,elbow,hand,fingers,j}=l
  const shift=socketFrame(l,qGrip)
  wrist.copy(centre).add(shift)
- pole.set(.99*j,-.65-.25*Math.max(0,wrist.y-.43),.16)
+ // The elbow on the loading side folds behind the raised wrist.
+ // The opposite elbow tracks underneath, then opens as the grip crosses
+ // the chest. Keep a smooth pole trajectory and solve the wrist once.
+ const trail=j===-strokeSide
+ const bent=trail?wind:elbowFinish
+ const across=trail?elbowFinish:wind
+ pole.set(j*(.99+.11*bent-.09*across),
+  -.65-.25*Math.max(0,wrist.y-.43)+.16*bent-.08*across,
+  .16-.17*bent+.10*across)
  bend(arm,elbow,wrist,pole,.31,.29,-1)
+ if(wind||elbowFinish){
+  // Use the forearm direction and the true hand axis to keep wrist
+  // flexion comfortable, while retaining the original two grip sockets.
+  wristAxis.set(0,-1,0).applyQuaternion(qHand)
+  forearmAxis.set(0,-1,0).applyQuaternion(elbow.quaternion).applyQuaternion(arm.quaternion)
+  const flex=forearmAxis.angleTo(wristAxis)
+  const correction=ss(flex,.79,1.13)*.32*ss(Math.max(wind,elbowFinish),.15,.71)
+  if(correction){
+   armAxis.copy(wrist).sub(arm.position).normalize()
+   pole.addScaledVector(armAxis,-pole.dot(armAxis)).normalize()
+   comfortPole.copy(wristAxis).negate().addScaledVector(armAxis,wristAxis.dot(armAxis)).normalize()
+   pole.lerp(comfortPole,correction).normalize()
+   bend(arm,elbow,wrist,pole,.31,.29,-1)
+  }
+ }
  hand.rotation.order='YXZ'
  hand.quaternion.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(qHand)
  fingers.position.set(-j*.015,-.095,0)
@@ -281,13 +317,15 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  const liftY=o.lastLift||0
  const top=swinging&&o.swing.style==='overhead',reverse=swinging&&o.swing.style==='outward'
  const wide=swinging&&!top&&!reverse&&!mop&&!umbrella
+ const backhand=swinging&&reverse&&!mop&&!umbrella
+ const horizontal=wide||backhand
  // Spread the longer return across the blend without a mid-turn speed spike.
- const blend=flight.join?1-ss(t,0,wide?.264:swinging?.245:.23):0
- const join=wide?blend+.34*blend*(1-blend)*(1-2*blend):blend
+ const blend=flight.join?1-ss(t,0,horizontal?.264:swinging?.245:.23):0
+ const join=horizontal?blend+.34*blend*(1-blend)*(1-2*blend):blend
  flight.active=swinging
  flight.t=t
- const path=top?overhead:reverse?outward:wide?fullSwing:forehand
- const prepare=swinging?ss(t,0,top?.204:reverse?.246:wide?.211:.209):0
+ const path=top?overhead:reverse?(mop||umbrella?toolOutward:outward):wide?fullSwing:forehand
+ const prepare=swinging?ss(t,0,top?.204:reverse?(backhand?.249:.246):wide?.211:.209):0
  const amount=(flight.join&&swinging?1:prepare)*(1-ss(t,.679,.97))
  const direction=top?.21:reverse?-1:1
  // Hips start turning before the chest. Load onto the back knee, drive
@@ -324,7 +362,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  head.rotation.y=lerp(head.rotation.y,-.734*shoulder-.162*hip-.113*coil,amount)
  head.rotation.x+=.139*lift-.265*compress
  // Wind against the rear leg. Keep the impact pose fixed at .43.
- if(swinging&&!reverse){
+ if(swinging&&(!reverse||backhand)){
   const brace=ss(t,.028,.214)*(1-ss(t,.234,.403))
   body.position.y-=.025*brace+.012*settle
   torso.rotation.x+=.067*brace+.071*settle
@@ -335,8 +373,8 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  }
  // Match the target at contact. The pelvis starts to unwind first,
  // then the ribs, while the head remains turned towards the target.
- if(wide||((mop||umbrella)&&swinging&&!top)){
-  const scale=wide?1:(mop?.64:.8)*direction
+ if(horizontal||((mop||umbrella)&&swinging&&!top)){
+  const scale=horizontal?(backhand?-.93:1.06):(mop?.64:.8)*direction
   const draw=ss(t,.008,.196)
   const turn=draw*(1-ss(t,.184,.38))
   const lag=draw*(1-ss(t,.227,.405))
@@ -373,7 +411,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  while(i<path.length-2&&t>path[i+1][0])i++
  // Delay the club head, then release it through the unchanged strike point.
  const release=(t-.43)*ss(t,.347,.427)*(1-ss(t,.433,.519))
- const whip=top?0:direction*(wide?4.5:mop?1.65:1.24)*release
+ const whip=top?0:direction*(wide?4.5:backhand?3.24:mop?1.65:1.24)*release
  const yaw=lerp(lerp(carryYaw,sample(path,t,i,4)+whip,amount),prior.yaw??0,join)
  const weight=mop?-.076:umbrella?.051:0
  // Brake the longer mop after contact, before its cotton head clips the floor.
@@ -389,8 +427,13 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // stroke the shaft passes vertical, so use the lift rather than yaw.
  const wristLift=top?ss(t,.163,.27)*(1-ss(t,.309,.459)):0
  rollR=lerp(lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,amount),prior.right??0,join)
- const hinge=wide?.34*ss(t,0,.192)*(1-ss(t,.311,.425)):0
+ const hinge=horizontal?direction*.19*ss(t,0,.192)*(1-ss(t,.311,.425)):0
  rollL=lerp(lerp(1.58,PI+.687*yaw-.537*wristLift,amount)+hinge,prior.left??0,join)
+ // Articulate the elbow plane throughout loading and the finish.
+ // Carry and overhead continue to use the more vertical elbow path.
+ strokeSide=direction
+ wind=horizontal?ss(t,.04,.182)*(1-ss(t,.23,.408))*(1-join):0
+ elbowFinish=horizontal?ss(t,.43,.624)*(1-ss(t,.704,.92))*(1-join):0
  fitGrip(o)
  if(swinging){
   current.hip.copy(body.position)

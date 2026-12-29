@@ -53,3 +53,35 @@ test('Contact provokes once. Interruption blends out before pursuit resumes',()=
  assert.equal(reactions,1)
  assert.ok(k.cd>.42)
 })
+
+test('Sprinting ramps the paired hold to 3.09m/s, and releasing Shift slows it again',()=>{
+ const p=dummy(0,0),k=dummy(0,-.652),c=collarHold(p)
+ const drive={x:0,y:1,yaw:0,moving:true,valid:()=>true,fast:false}
+ c.start(k)
+ const step=(dt,drive)=>c.step(dt,()=>{},()=>true,()=>{},drive)
+ for(let i=0;i<30;i++)step(1/60)
+ for(let i=0;i<30;i++)step(1/60,drive)
+ assert.ok(Math.abs(p.pos.z+.715)<1e-6)
+ drive.fast=true
+ const z=p.pos.z
+ for(let i=0;i<60;i++){
+  step(1/60,drive)
+  assert.ok(Math.abs(p.pos.distanceTo(k.pos)-.652)<1e-6)
+ }
+ assert.ok(c.running&&p.pos.z<z-2.8)
+ const fast=p.pos.z
+ drive.fast=false
+ for(let i=0;i<30;i++)step(1/60,drive)
+ assert.ok(!c.running&&Math.abs(p.pos.z-fast)<.90)
+ assert.ok(c.target===k)
+})
+
+test('A narrow obstruction stops both participants even on a slow frame while sprinting',()=>{
+ const p=dummy(0,0),k=dummy(0,-.652),c=collarHold(p)
+ const drive={x:0,y:1,yaw:0,moving:true,fast:true,valid:(x,z)=>z>-.94||z< -1.04}
+ c.start(k)
+ for(let i=0;i<30;i++)c.step(1/60,()=>{},()=>true,()=>{})
+ for(let i=0;i<4;i++)c.step(.21,()=>{},()=>true,()=>{},drive)
+ assert.ok(c.target===k&&k.pos.z>-.94&&p.pos.z>-.288)
+ assert.ok(Math.abs(p.pos.distanceTo(k.pos)-.652)<1e-6)
+})

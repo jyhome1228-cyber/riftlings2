@@ -1156,8 +1156,8 @@ for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobi
  assert.ok(camera.quaternion.angleTo(heading)<1e-6)
 })
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | side view keeps the full iron and both grips in frame through the backswing',()=>{
- const {state,step,counter,use,tap,byId,hit}=session(mobile)
+for(const mobile of [false,true])for(const style of ['sweep','outward'])test((mobile?'Touch':'PC')+' | side view keeps the full iron and both grips in frame through the '+style+' backswing',()=>{
+ const {state,step,counter,use,tap,byId,hit,kick}=session(mobile)
  counter();step(8);use();step(3)
  const {p,kim,camera,club}=state()
  p.pos.set(0,0,5.42);kim.pos.set(0,0,3.68)
@@ -1167,8 +1167,8 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | side view keeps 
   byId('view').onpointerdown({timeStamp:100})
   byId('view').onclick({timeStamp:710})
  }else tap('KeyB')
- hit()
- assert.ok(state().cinema&&p.swing.style==='sweep')
+ if(style==='sweep')hit();else kick()
+ assert.ok(state().cinema&&p.swing.style===style)
  let frames=0
  while(p.swing&&frames<35){
   step()
@@ -1182,5 +1182,44 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | side view keeps 
   }
  }
  assert.ok(frames>=20&&!p.swing)
- assert.equal(kim.hp,82)
+ assert.equal(kim.hp,style==='sweep'?82:84)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | collar fast travel keeps both hands attached and decelerates when released',()=>{
+ const {state,step,counter,use,byId,key,up,walk,stop}=session(mobile)
+ counter()
+ const {p,staff,camera}=state()
+ const actor=staff.find(o=>!o.seat&&!o.golf&&!o.role)
+ p.pos.set(0,0,5.825);actor.pos.set(0,0,5.17);actor.home=5.17;actor.root.rotation.y=Math.PI
+ step(2)
+ assert.equal(state().action,'grab')
+ const view=camera.quaternion.clone()
+ use();step(21)
+ assert.equal(state().action,'letGo')
+ const base=p.pos.z
+ walk(true);step(5);stop()
+ const walkSpeed=(base-p.pos.z)/(.033*5)
+ assert.ok(walkSpeed>1.25&&walkSpeed<1.60)
+ if(mobile)byId('stick').onpointerdown({pointerId:3,clientX:77,clientY:273})
+ else{key('ShiftRight');walk(true)}
+ let previous=p.pos.z,maxSpeed=0,maxGap=0
+ for(let i=0;i<16;i++){
+  step()
+  maxSpeed=Math.max(maxSpeed,(previous-p.pos.z)/.033)
+  previous=p.pos.z
+  assert.equal(state().action,'letGo')
+  assert.ok(Math.abs(actor.pos.distanceTo(p.pos)-.652)<.008)
+  for(const l of p.limbs){
+   const grip=l.hand.localToWorld(p.pos.clone().set(0,-.062,0))
+   const lapel=actor.torso.localToWorld(p.pos.clone().set(-l.j*.077,.476,.126))
+   maxGap=Math.max(maxGap,grip.distanceTo(lapel))
+  }
+ }
+ assert.ok(maxSpeed>2.48&&maxSpeed<3.17,'carry speed '+maxSpeed)
+ assert.ok(maxGap<.024,'lapel gap '+maxGap)
+ stop();if(!mobile)up('ShiftRight')
+ const stopped=p.pos.z
+ step(4);assert.ok(Math.abs(p.pos.z-stopped)<.001)
+ assert.ok(camera.quaternion.angleTo(view)<1e-6)
+ assert.equal(state().action,'letGo')
 })

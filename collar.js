@@ -44,14 +44,14 @@ function hold(o,l,point,weight,grip){
 }
 
 export function collarHold(p){
- let target=null,t=0,fall=0,releaseAt=null,latched=false,until=1.73,travel=0,stride=0
+ let target=null,t=0,fall=0,releaseAt=null,latched=false,until=1.73,travel=0,stride=0,pace=0,run=0
  const release=()=>{if(target&&releaseAt===null)releaseAt=t}
  function reset(){
   if(target){
    target.moving=false
    target.cd=max(target.cd||0,.47)
   }
-  target=null;t=fall=0;releaseAt=null;latched=false;until=1.73;travel=stride=0
+  target=null;t=fall=0;releaseAt=null;latched=false;until=1.73;travel=stride=pace=run=0
  }
  function start(o){
   if(!o||target)return
@@ -72,20 +72,29 @@ export function collarHold(p){
    // Turn the two bodies around the same grip. Never slide just one
    // partner past a corner, bystander or a desk when carrying the other.
    let walking=false
+   const accelerating=!!(latched&&drive?.moving&&drive.fast)
+   pace=MathUtils.damp(pace,accelerating?1:0,accelerating?7.4:11,dt)
    if(latched&&drive?.moving&&t<7){
     const heading=Math.PI-drive.yaw-a
-    const aim=a+MathUtils.clamp(atan2(sin(heading),cos(heading)),-dt*3.24,dt*3.24)
     const bearing=drive.yaw+atan2(drive.x,drive.y)
-    const ds=1.43*dt*min(1,Math.hypot(drive.x,drive.y))
-    const x=p.pos.x+sin(bearing)*ds,z=p.pos.z-cos(bearing)*ds
+    const direction=atan2(sin(heading),cos(heading))
+    // Accelerate through the weight of the held actor. Sweep both
+    // collision footprints in short increments, including while turning.
+    const ds=(1.43+1.66*pace)*dt*min(1,Math.hypot(drive.x,drive.y))
+    const steps=max(1,Math.ceil(ds/.065))
     const distance=min(.652,d)
-    const handX=x+sin(aim)*distance,handZ=z+cos(aim)*distance
-    if(drive.valid(x,z)&&drive.valid(handX,handZ)&&clear(goal.set(x,0,z),pole.set(handX,0,handZ))){
+    const turnRate=MathUtils.clamp(direction,-dt*(3.24-.51*pace),dt*(3.24-.51*pace))/steps
+    for(let i=0;i<steps;i++){
+     const aim=a+turnRate
+     const x=p.pos.x+sin(bearing)*ds/steps,z=p.pos.z-cos(bearing)*ds/steps
+     const handX=x+sin(aim)*distance,handZ=z+cos(aim)*distance
+     if(!drive.valid(x,z)||!drive.valid(handX,handZ)||!clear(goal.set(x,0,z),pole.set(handX,0,handZ)))break
      p.pos.set(x,0,z);k.pos.set(handX,0,handZ)
-     a=aim;travel+=ds;walking=true
-     until=min(7,t+2)
+     a=aim;travel+=ds/steps*(6.8-2.75*pace);walking=true
     }
+    if(walking)until=min(7,t+2)
    }
+   run=MathUtils.damp(run,walking?pace:0,14,dt)
    stride=MathUtils.damp(stride,walking?1:0,17,dt)
    turn(p,a,min(1,dt*22));turn(k,a+Math.PI,min(1,dt*25))
    const step=min(1.23*dt,max(0,d-.652))
@@ -106,34 +115,39 @@ export function collarHold(p){
   const bendKnees=ss(t,.024,.205)*(1-ss(t,.205,.552))*(1-ss(fall,0,.312))
   const up=ss(t,.217,.579)*(1-ss(fall,0,.232))
   const struggle=sin(t*16)*up
+  const running=run*(1-ss(fall,0,.25))
+  const gait=stride*(1-ss(fall,0,.213)),cycle=travel
+  const bob=(1-cos(cycle*2))*.012*gait
   const settle=ss(fall,.11,.237)*(1-ss(fall,.237,.357))
   // Both roots stay on the navigation plane. Only the skeleton leaves
   // the floor, so a lifted actor never teleports across a door or a desk.
-  p.body.position.lerp(goal.set(.011*struggle,.851-.121*bendKnees+.039*up-.052*settle,.039),reach)
+  p.body.position.lerp(goal.set(.011*struggle,.851-.121*bendKnees+.039*up-.052*settle+bob-.058*running,.039+.023*running),reach)
   p.body.rotation.y*=1-reach
-  p.torso.rotation.set(lerp(p.torso.rotation.x,.191-.157*up+.054*bendKnees,reach),.014*struggle,p.torso.rotation.z*(1-reach))
+  p.torso.rotation.set(lerp(p.torso.rotation.x,.191-.157*up+.054*bendKnees+.156*running,reach),.014*struggle+.033*sin(cycle)*running,p.torso.rotation.z*(1-reach)+.022*sin(cycle)*running)
   p.head.rotation.x=lerp(p.head.rotation.x,-.2-.091*up,reach)
   p.head.rotation.y*=1-reach
-  k.body.position.lerp(goal.set(-.009*struggle,.896+.204*up-.081*settle,.015),reach)
+  k.body.position.lerp(goal.set(-.009*struggle,.896+.204*up-.081*settle+bob*.8-.024*running,.015-.014*running),reach)
   k.body.rotation.y*=1-reach
-  k.torso.rotation.set(lerp(k.torso.rotation.x,.076-.134*up,reach),.039*struggle,k.torso.rotation.z*(1-reach))
+  k.torso.rotation.set(lerp(k.torso.rotation.x,.076-.134*up-.057*running,reach),.039*struggle+.032*sin(cycle)*running,k.torso.rotation.z*(1-reach))
   k.head.rotation.x=lerp(k.head.rotation.x,-.177+.378*up+.051*struggle,reach)
   k.head.rotation.y=lerp(k.head.rotation.y,.125*struggle,reach)
   for(const l of p.limbs){
    const j=l.j
-   const cycle=travel*8.6,weight=stride*(1-ss(fall,0,.213))
-   const lift=max(0,j*sin(cycle))*weight
-   support(l.thigh,l.knee,l.shoe,p.body,j*.173,.064+.092*lift,j*lerp(.137,.182*cos(cycle),weight),j*.162,.107*lift,reach)
+   const lift=max(0,j*sin(cycle))*gait
+   const reachZ=.182+.086*running
+   support(l.thigh,l.knee,l.shoe,p.body,j*(.173-.026*running),
+    .064+(.092+.058*running)*lift,j*lerp(.137,reachZ*cos(cycle),gait),
+    j*(.162-.055*running),(.107+.138*running)*lift,reach)
    hold(p,l,k.torso.localToWorld(goal.set(-j*.077,.476,.126)),reach,true)
   }
   for(const l of k.limbs){
    const j=l.j
-   support(l.thigh,l.knee,l.shoe,k.body,j*.13,.062+up*(.297+j*struggle*.044),j*.094-.112*up+.07*j*struggle,j*.087,.38*up,reach)
+   support(l.thigh,l.knee,l.shoe,k.body,j*.13,.062+up*(.297+j*struggle*.044+.028*running*sin(cycle+j*.7)),j*.094-.112*up+.07*j*struggle-.052*running,j*.087,.38*up,reach)
    const arm=p.limbs.find(a=>a.j===-j)
    hold(k,l,arm.elbow.localToWorld(goal.set(-j*.033,-.218,.017)),ss(t,.182,.437)*(1-ss(fall,.045,.259)),false)
   }
   p.expression(time,.68*reach)
   k.expression(time,0,.44*up,k.msg||false,k.speechLevel)
  }
- return {get latched(){return latched},get target(){return target},get releasing(){return releaseAt!==null},start,step,pose,release,reset}
+ return {get running(){return run>.45},get latched(){return latched},get target(){return target},get releasing(){return releaseAt!==null},start,step,pose,release,reset}
 }

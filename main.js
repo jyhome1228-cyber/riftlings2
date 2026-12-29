@@ -1930,7 +1930,7 @@ function update(dt){
   if(drinking.released&&abs(x)+abs(y)>.28)finishDrink(true)
  }
  advanceDrink(dt)
- collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,yaw,valid:carryClear}:null)
+ collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,fast:sprintKey(),yaw,valid:carryClear}:null)
  if(collar.target)guarded=false
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
  const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime&&!p.pocket)
@@ -2133,7 +2133,7 @@ function actionHints(touch,action,attacking){
  const airKick=p.club||gunMode?'날아차기':'드롭킥'
  if(mode!==bar.dataset.mode){
   bar.dataset.mode=mode
-  const moves=mode==='grip'?['E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
+  const moves=mode==='grip'?['Shift','빠르게 이동','E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
     mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?['우클릭',airKick,'좌클릭',p.stationaryJump?'되돌려차기':airKick,'T','점프 회전킥']:
     mode==='run'?['좌클릭','러닝 훅','우클릭','드롭킥','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
     mode==='coffee'?['좌클릭','마시기 취소']:['Shift','달리기','Space','점프','좌클릭','훅','우클릭','발차기','T','뒤돌려차기']
@@ -2170,7 +2170,7 @@ function controls(touch,area,glazing){
   if(rise)return '일어나는 중'
   if(floors.riding)return floors.destination+'층 '+departments[floors.destination]+' 이동 중'
   if(action==='grab')return prefix+(grabCandidate()?.name||'')+' 멱살 잡기'
-  if(action==='letGo')return collar.releasing?'내려놓는 중':prefix+collar.target.name+' 내려놓기'
+  if(action==='letGo')return collar.releasing?'내려놓는 중':collar.running?(touch?'빠르게 이동 중 · 내려놓기':'빠르게 이동 중 · E 내려놓기'):prefix+collar.target.name+' 내려놓기'
   if(action==='exit'||action==='hide')return prefix+lockers.prompt
   if(action==='lift')return '직진해서 내리기  ·  '+prefix+'층 선택'
   if(floors.boarding)return '탑승 중'
@@ -2231,7 +2231,7 @@ function actionCamera(){
  if(!r&&!club&&!fly&&!s?.target&&!s?.dive&&!throwTime)return false
  // Keep the longer backswing in shot without zooming the main view
  // or following the club head frame by frame.
- const wide=club&&s.style==='sweep'&&s.weapon?.userData.kind==='golf'
+ const wide=club&&s.style!=='overhead'&&s.weapon?.userData.kind==='golf'
  const a=p.root.rotation.y,dx=S(a),dz=C(a)
  const tuck=r?T.MathUtils.smoothstep(r.t,.05,.39)*(1-T.MathUtils.smoothstep(r.t,.62,.96)):0
  const arc=high?1-T.MathUtils.smoothstep(s.t,.32,.68):0
