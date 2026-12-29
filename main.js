@@ -32,11 +32,16 @@ function texture(draw){
  let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t
 }
 const carpet=texture(g=>{
- g.fillStyle='#727c87';g.fillRect(0,0,512,512)
+ g.fillStyle='#697480';g.fillRect(0,0,512,512)
+ for(let k=0;k<4;k++){
+ g.save();g.translate(128+256*(k%2),128+256*Math.floor(k/2));if(k===0||k===3)g.rotate(PI/2)
+ for(let u=-128;u<128;u+=3){g.fillStyle=['#2c374847','#ebf4ff30','#142c431a','#cedae524'][Math.floor(Math.random()*4)];g.fillRect(u,-128,2,256)}
+ g.strokeStyle='#20334870';g.lineWidth=2;g.strokeRect(-128,-128,256,256);g.restore()
+ }
  for(let i=0;i<60000;i++){g.fillStyle=Math.random()<.5?'#16233222':'#ffffff20';g.fillRect(Math.random()*512,Math.random()*512,1,5)}
  g.strokeStyle='#23344355';g.strokeRect(0,0,512,512)
 })
-carpet.wrapS=carpet.wrapT=T.RepeatWrapping;carpet.repeat.set(14,16)
+carpet.wrapS=carpet.wrapT=T.RepeatWrapping;carpet.repeat.set(10,12);carpet.anisotropy=4
 const screen=new T.MeshBasicMaterial({map:texture(g=>{
  g.fillStyle='#eff4f5';g.fillRect(0,0,512,512);g.fillStyle='#1c6554';g.fillRect(0,0,512,60)
  g.font='bold 24px Arial';g.fillStyle='white';g.fillText('Q4   /   DESIGN REPORT',22,39)
@@ -48,11 +53,18 @@ skyline.colorSpace=T.SRGBColorSpace
 const city=new T.MeshBasicMaterial({map:skyline,side:T.DoubleSide,fog:false})
 const glass=new T.MeshPhysicalMaterial({color:0xb9dcec,transparent:true,opacity:.074,depthWrite:false,roughness:.14})
 const items=[]
-let holding=null,throwTime=0
+let holding=null,throwTime=0,reachTime=0,pendingThrow=false,look=0,tilt=0
 const room=group(scene),steel=0x354352,white=0xe6e5df,wood=0xc09971
 const box=(...a)=>mesh(room,...a)
-box(new T.MeshLambertMaterial({map:carpet}),0,-.06,0,14,.12,16)
-box(white,0,3.63,0,14,.12,16)
+box(new T.MeshStandardMaterial({map:carpet,bumpMap:carpet,bumpScale:.003,roughness:.94}),0,-.06,0,14,.12,16)
+const plaster=texture(g=>{
+ g.fillStyle='#deded9';g.fillRect(0,0,512,512)
+ for(let j=0;j<9600;j++){g.fillStyle=j%2?'#34353645':'#ffffff69';g.fillRect(512*Math.random(),512*Math.random(),1+Math.random()*3,1.8)}
+ for(let j=0;j<2;j++){g.strokeStyle='#918e88';g.lineWidth=2;g.strokeRect(0,256*j,512,256)}
+})
+plaster.wrapS=plaster.wrapT=T.RepeatWrapping;plaster.repeat.set(7,8)
+const ceiling=new T.MeshStandardMaterial({map:plaster,bumpMap:plaster,bumpScale:.0015})
+box(ceiling,0,3.63,0,14,.12,16)
 for(let side of [-1,1]){
  box(0xb4baba,side*7,1.8,0,.1,3.6,16)
  box(steel,side*6.93,.08,0,.06,.16,16)
@@ -76,7 +88,15 @@ const veneer=texture(g=>{
 const oak=new T.MeshStandardMaterial({map:veneer,roughness:.59})
 for(let x=-6;x<=6;x+=2){
  box(0x949995,x,3.555,0,.025,.025,16)
- for(let z=-6;z<=6;z+=3)box(new T.MeshBasicMaterial({color:0xfffdf4}),x,3.54,z,1.25,.045,.48)
+ for(let z=-6;z<=6;z+=3){
+ box(steel,x,3.546,z,1.32,.048,.53)
+ box(white,x,3.522,z,1.29,.025,.51)
+ for(let u of [-1,1])box(new T.MeshBasicMaterial({color:0xfffdf4}),x,3.503,z+.116*u,1.2,.018,.193)
+ }
+ if(x%4===0)for(let z of [-4,2]){
+ box(0x858b91,x+.8,3.53,z,.9,.05,.59)
+ for(let j=0;j<15;j++)box(white,x+.8,3.494,z-.25+j*.036,.82,.028,.017)
+ }
 }
 for(let z=-7;z<=7;z++)box(0x949995,0,3.555,z,14,.025,.02)
 const blocks=[]
@@ -86,9 +106,41 @@ function chair(x,z){
  box(steel,x,.25,z,.07,.43,.07)
  for(let i of [-1,1]){box(steel,x+i*.27,.67,z,.045,.04,.34);box(steel,x+i*.26,.56,z,.03,.2,.05);box(steel,x,.07,z,.64,.045,.075).rotation.y=i*.8}
 }
+const titles=['TYPE','SEOUL','FORM','OBJECT']
+const inks=['#213345','#ab553a','#366663','#454552']
+const covers=titles.map((name,i)=>new T.MeshStandardMaterial({map:texture(g=>{
+ g.fillStyle=inks[i];g.fillRect(0,0,512,512)
+ g.fillStyle='#ece7dc';g.font='bold 99px Arial';g.fillText(name,27,112)
+ g.font='24px Arial';g.fillText('STUDIO  /  VOL. 0'+(i+1),30,153);g.fillRect(30,178,448,3)
+ for(let j=0;j<12;j++)g.fillRect(30+j*36,225,16,100+87*S(j*.4))
+ g.font='bold 22px Arial';g.fillText('NINE   DESIGN   PRESS',30,480)
+})}))
+function book(x,y,z,i,flat){
+ const b=group(scene,x,y,z)
+ mesh(b,0xe7decb,0,0,0,.19,.047,.26)
+ mesh(b,covers[i],0,.026,0,.2,.006,.271)
+ mesh(b,covers[i],0,-.026,0,.2,.006,.271)
+ mesh(b,covers[i],-.098,0,0,.009,.056,.27)
+ for(let k=-2;k<=2;k++)mesh(b,0xc2b8a5,0,k*.008,.13,.188,.001,.002)
+ mesh(b,0xe2cba8,-.103,0,.088,.003,.042,.011)
+ mesh(b,0xe2cba8,-.103,0,-.067,.003,.026,.069)
+ if(!flat){b.rotation.set(-PI/2,PI/2,0,'YXZ');b.rotation.z=PI/2}
+ else b.rotation.y=.22
+ batch(b);b.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
+ items.push({node:b,label:'책',title:titles[i]})
+}
 function desk(x,z){
  blocks.push([x,z,1.03,.49])
  box(oak,x,.755,z,2.06,.055,.98)
+ box(0x845e42,x,.734,z+.49,2.06,.009,.008)
+ box(steel,x,.677,z-.26,1.87,.071,.26)
+ for(let k=0;k<3;k++){
+ box(0xd4d4cd,x+.65,.156+.204*k,z+.109,.46,.195,.69)
+ box(steel,x+.65,.197+.204*k,z+.46,.16,.024,.014)
+ }
+ box(0x202b37,x,.812,z+.21,.546,.018,.198)
+ for(let j=0;j<5;j++)for(let k=0;k<15;k++)box(0x465361,x-.245+k*.035,.826,z+.139+j*.035,.031,.012,.03)
+
  for(let i of [-1,1])box(white,x+i*.94,.37,z,.06,.74,.88)
  box(0x537080,x,.97,z-.47,2.04,.51,.05)
  box(steel,x,.8,z-.18,.32,.03,.22);box(steel,x,.95,z-.2,.055,.31,.06)
@@ -102,9 +154,10 @@ function desk(x,z){
  mesh(file,0xf0ece7,0,.042,0,.16,.005,.067)
  items.push({node:file,label:'서류철'})
  for(let j=0;j<3;j++)box([0xffdb70,0xb9ddd0,0xf3ab8d][j],x-.7+j*.137,1.06,z-.435,.116,.117,.009).rotation.z=.095*S(j+x)
- for(let j=0;j<4;j++)box(0x222f39,x+.655+j*.074,1.013,z-.16,.041,.02,.009)
 
- for(let i=0;i<4;i++)box([0xd79d55,steel,0x638c81,white][i],x+.62+.075*i,.96,z-.29,.068,.35,.24)
+
+ for(let i=0;i<4;i++)book(x+.62+.061*i,.916,z-.281,i,false)
+ book(x+Math.sign(-x)*.866,.814,z+.307,Math.abs(Math.round(z*2))%4,true)
  const cup=group(scene,x+.68,.86,z+.21)
  mesh(cup,x>0?0xcedbe0:0x9f4531,0,0,0,.14,.155,.14,new T.CylinderGeometry(.5,.44,1,20))
  oval(cup,0x392619,0,.078,0,.124,.005,.124)
@@ -145,7 +198,7 @@ sun.position.set(-4,7,-5)
 sun.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches?1024:1536)
 Object.assign(sun.shadow.camera,{left:-11,right:11,bottom:-11,top:11,near:.2,far:28})
 sun.shadow.normalBias=.012;sun.shadow.bias=-.00025
-room.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=m.material.color.getHex()!==white&&m.material.color.getHex()!==0xb4baba&&!m.material.isMeshBasicMaterial}})
+room.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=m.material!==ceiling&&m.material.color.getHex()!==white&&m.material.color.getHex()!==0xb4baba&&!m.material.isMeshBasicMaterial}})
 for(let z of [-4,3])scene.add(put(scene,new T.PointLight(0xffeed3,6,7),0,3.29,z))
 scene.children.find(l=>l.isHemisphereLight).intensity=1.26
 const shadow=new T.MeshBasicMaterial({map:texture(g=>{
@@ -259,22 +312,29 @@ function nearestItem(){
 }
 function grab(){
  if(seated||rise||p.swing||throwTime||!p.hp)return
- if(holding){p.root.rotation.y=PI-yaw;throwTime=.38;return}
+ if(holding){if(reachTime>0){pendingThrow=true;return}throwTime=.38;return}
  const it=nearestItem()
  if(!it){$('hit').textContent='물건에 더 가까이 가세요';notice=.85;return}
  if(it.b)retrieve(it.b)
- it.b=null;holding=it
+ it.b=null;holding=it;reachTime=.58
+ it.start=it.node.position.clone();it.rot=it.node.quaternion.clone()
 }
 function updateItems(dt){
  if(holding){
  const hand=p.limbs[0].hand
- holding.node.position.copy(hand.localToWorld(new V(.015,-.073,0)))
- holding.node.rotation.y=p.root.rotation.y
+ reachTime=max(0,reachTime-dt)
+ const lift=T.MathUtils.smoothstep(.58-reachTime,.19,.51)
+ const dest=hand.localToWorld(new V(.03,-.065,holding.title?.054:0))
+ holding.node.position.lerpVectors(holding.start,dest,lift)
+ holding.node.position.y+=.103*S(lift*PI)
+ const rot=new T.Quaternion().setFromEuler(new T.Euler(holding.title?-.29:0,p.root.rotation.y,holding.title?-.1:0,'YXZ'))
+ holding.node.quaternion.slerpQuaternions(holding.rot,rot,lift)
+ if(!reachTime&&pendingThrow){pendingThrow=false;throwTime=.38}
  throwTime=max(0,throwTime-dt)
  if(!p.hp||throwTime>0&&throwTime<.19){
  const dir=new V(S(yaw),.19-pitch*.6,-C(yaw)).normalize()
  holding.b=toss(holding.node,dir.multiplyScalar(p.hp?10:0))
- holding.live=true;holding=null
+ holding.live=true;holding=null;pendingThrow=false;reachTime=0
  }
  }else throwTime=max(0,throwTime-dt)
  for(let it of items){
@@ -329,11 +389,18 @@ function pose(o,dt){
  const gait=o.stride||0
  const effort=power*power*(3-2*power)
  const recoil=o.react==='왼훅'?-1:1
- body.position.y=.91-.29*squat-.36*seat+.026*abs(walk)+.004*S(elapsed*3+o.i)+lift
+ body.position.y=.91-.29*squat-.36*seat+.019*abs(walk)+.004*S(elapsed*3+o.i)+lift
  body.position.x=.024*gait*C(o.phase)
  body.rotation.set(0,-walk*.096,.035*gait*C(o.phase))
  torso.rotation.set(.31*squat+.06*seat+(o.react==='발차기'?.49:-.19)*r+(leg?-.34:.11)*effort+.08*gait,-side*(.47*effort-.45*wind)+walk*.19-.31*o.warn,-.12*side*effort)
  head.rotation.set(-.23*r+.08*effort,.85*r*recoil-torso.rotation.y*.58,.28*r*recoil)
+ if(o===p){
+ const weight=1-effort,stretch=S(PI*reachTime/.58)
+ torso.rotation.y+=look*.29*weight
+ torso.rotation.x+=stretch*.49
+ head.rotation.y+=look*.65*weight
+ head.rotation.x+=tilt*.8*weight+stretch*.27
+ }
  o.expression(elapsed,power,r,o.time>0)
  for(let {j,arm,elbow,hand,fingers,thigh,knee:shin} of limbs){
  const strike=j===side?effort:0
@@ -344,11 +411,14 @@ function pose(o,dt){
  arm.rotation.set(-.39*seat-j*walk*.36-.16-o.warn*.77-.58*effort,0,j*(.108+.31*effort+.49*lift),'YXZ')
  elbow.rotation.set(-.2-seat*1.24-o.warn*1.3-effort*.9-gait*.22,0,0)
  if(o===p&&j===-1&&(holding||throwTime)){
- arm.rotation.x=throwTime?-1.8-.92*S(PI*(throwTime-.19)/.38):-.44
- elbow.rotation.x=throwTime?-.39:-1.11
+ const stretch=S(PI*reachTime/.58)
+ arm.rotation.x=throwTime?-1.8-.92*S(PI*(throwTime-.19)/.38):-.53-stretch*.89
+ arm.rotation.z=-.12-stretch*.19
+ elbow.rotation.x=throwTime?-.39:-1.15+.99*stretch
  }
  hand.rotation.set(0,0,0)
  fingers.rotation.z=-j*(.16+1.92*min(1,effort*2+wind+o.warn*3))
+ if(o===p&&holding&&j===-1)fingers.rotation.z=.95
  if(strike&&!leg){
  const target=swing.target
  const aim=target?target.head.localToWorld(new V(-j*.056,.122,.065)):new V()
@@ -372,10 +442,16 @@ function update(dt){
  yaw+=axis('ArrowRight','ArrowLeft')*dt*2
  if((x||y)&&seated)stand()
  if(rise){rise=max(0,rise-dt*2);p.pos.x=exitX+(seatX-exitX)*rise;p.pos.z=seatZ+.54*S(rise*PI)}
+ const direction=PI-yaw
+ const goal=reachTime&&holding?Math.atan2(holding.start.x-p.pos.x,holding.start.z-p.pos.z):direction
+ const delta=Math.atan2(S(goal-p.root.rotation.y),C(goal-p.root.rotation.y))
+ look=T.MathUtils.damp(look,T.MathUtils.clamp(delta,-1.18,1.18),18,dt)
+ tilt=T.MathUtils.damp(tilt,pitch-.15,15,dt)
+ if(!seated&&!p.swing&&p.hp)p.root.rotation.y+=delta*(1-Math.exp(-dt*(reachTime?12:7)))
  p.moving=false
  if(p.hp&&!rise&&!seated&&(x||y)){
  let a=yaw+Math.atan2(x,y),speed=(keys.has('ShiftLeft')?4.4:2.52)*dt*min(1,hypot(x,y))
- if(!p.swing)p.root.rotation.y=PI-a;speed*=p.swing?.6:1;move(p,S(a)*speed,-C(a)*speed);p.moving=true
+ speed*=reachTime?.26:p.swing?.6:1;move(p,S(a)*speed,-C(a)*speed);p.moving=true
  }
  for(const o of all){
  if(o.recoil>0&&o.hp){let len=min(dt*.96,o.recoil);move(o,S(o.pushAngle)*len,C(o.pushAngle)*len);o.recoil-=len}o.hit=max(0,o.hit-dt);o.cd-=dt;o.time-=dt
@@ -433,7 +509,7 @@ function view(){
  for(let [key,bound] of [['x',6.82],['z',7.82]])if(abs(back[key])>.001)range=min(range,(bound-Math.sign(back[key])*focus[key])/abs(back[key]))
  range=max(.36,range)
  camera.position.copy(focus).addScaledVector(back,range)
- camera.position.y+=range*Math.tan(pitch)+shake*(Math.random()-.5)
+ camera.position.y=T.MathUtils.clamp(camera.position.y+range*Math.tan(pitch)+shake*(Math.random()-.5),.23,3.39)
  const target=p.swing?.target
  if(cinema&&target){
  const mid=p.pos.clone().lerp(target.pos,.5);mid.y=p.swing.type==='날아차기'?1.45:p.swing.leg?1.16:1.51
@@ -462,15 +538,18 @@ addEventListener('pointerdown',()=>{audio??=new AudioContext();audio.resume()})
 onkeydown=e=>{keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)grab();if(e.code==='KeyE'&&!e.repeat)sitKey();if(e.code==='KeyV'&&!e.repeat)cinema=!cinema;if(e.code==='Space'&&!e.repeat){e.preventDefault();jump()}}
 onkeyup=e=>keys.delete(e.code)
 onblur=()=>{keys.clear();joyX=joyY=0}
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement===canvas){yaw+=e.movementX*.003;pitch=T.MathUtils.clamp(pitch+e.movementY*.002,-.57,.6)}
+})
 canvas.oncontextmenu=e=>e.preventDefault()
 let drag
 canvas.onpointerdown=e=>{if(e.pointerType==='mouse'&&!document.pointerLockElement){canvas.requestPointerLock?.()?.catch(()=>{})}
  if(e.pointerType==='mouse'&&canvas.requestPointerLock){attack(e.button===2);return}else canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0}}
 canvas.onpointermove=e=>{
- if(document.pointerLockElement){yaw+=e.movementX*.003;pitch=max(-.14,min(.49,pitch+e.movementY*.002));return}
+ if(document.pointerLockElement)return
  if(drag?.id!==e.pointerId)return
  let x=e.clientX-drag.x,y=e.clientY-drag.y;drag.m+=abs(x)+abs(y)
- drag.x=e.clientX;drag.y=e.clientY;yaw+=x*.007;pitch=max(-.14,min(.49,pitch+y*.004))
+ drag.x=e.clientX;drag.y=e.clientY;yaw+=x*.007;pitch=max(-.57,min(.6,pitch+y*.004))
 }
 canvas.onpointerup=e=>{if(drag?.id===e.pointerId&&(document.pointerLockElement||drag.m<7))attack(drag.b===2);drag=null}
 canvas.onpointercancel=()=>drag=null
