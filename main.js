@@ -271,7 +271,7 @@ function actor(i,name,x,z,maxHP,coat,line){
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
 const npcs=['김 부장','이 사원','최 과장','한 대리','정 차장','윤 사원','오 팀장'].map((n,i)=>actor(i+1,n,[0,.4,-3.3,3.4,-5.1,5.2,.1][i],[1.23,-3.3,.22,.23,-3,-3,5.1][i],[120,60,100,80,110,70,100][i],[0x505760,0x93aabb,0x735b50,0x60817b,0x4b5064,0xac8b72,0x495a6a][i],['박 대리, 오늘 야근 가능하지?','저 먼저 갈게요!','최종본 다시 주세요.','점심값 보내셨죠?','보고서 어디까지 됐어요?','단톡 봤어요?','회의 딱 5분만!'][i]))
 const staff=npcs.slice(),guards=[]
-let guarded=false,gunMode=false,fireWait=0,chainKick=false,rounds=12,reload=0
+let guarded=false,engaged=false,gunMode=false,fireWait=0,chainKick=false,rounds=12,reload=0
 const all=[p,...npcs],keys=new Set
 function pistol(o){
  const hand=o.limbs[0].hand
@@ -329,7 +329,7 @@ function security(o,dt){
  face(o,p)
  const d=dist(o),clear=floors.clear(o.pos,p.pos)
  o.moving=false
- if(clear&&o.cd<0&&p.hp&&p.pos.z< -18.25){
+ if(clear&&o.cd<0&&p.hp&&engaged){
  fire(o,p);o.cd=2.3+.17*o.i;o.msg=['','멈춰!','여기다!','지원 요청!'][o.i];o.time=.91
  }
  if(d>5&&p.pos.z< -16.5){
@@ -460,7 +460,7 @@ function damage(o,k,type){
  k.msg=choices[(k.count-1)%choices.length]
  if(type==='날아차기')k.msg='뭐야, 이 미친놈이 날아오네!'
  const a=o.root.rotation.y
- k.pushAngle=a;k.recoil=blocked?.036:type.endsWith('차기')?.33:type==='니킥'?.23:.11
+ k.pushAngle=a;k.recoil=type==='사격'?.012:blocked?.036:type.endsWith('차기')?.33:type==='니킥'?.23:.11
  shake=blocked?.014:.044;freeze=blocked?.026:type.endsWith('차기')?.072:.048;impact(type.endsWith('차기')||type==='니킥')
  $('hit').textContent=(k===p?'피격':type)+'  −'+amount;notice=.53
  if(blocked)$('hit').textContent='가드  −1'
@@ -566,6 +566,7 @@ function pose(o,dt){
 function update(dt){
  floors.animate(dt,p.pos.z)
  if(floors.arrived&&!gunMode)armLobby()
+ if(gunMode&&p.pos.z< -18.25)engaged=true
  fireWait-=dt
  if(reload>0){reload=max(0,reload-dt);if(!reload)rounds=12}
  for(let i=traces.length-1;i>=0;i--){
@@ -669,7 +670,7 @@ function view(){
  $('aim').hidden=!gunMode||ended
  if(!ended){
  if(floors.riding)$('tip').textContent='1층으로 이동 중'
- else if(gunMode)$('tip').textContent=z> -18.25?'앞으로 이동해 로비 진입':reload?'재장전 중':'보안팀 · '+rounds+'발'
+ else if(gunMode)$('tip').textContent=!engaged?'앞으로 이동해 로비 진입':reload?'재장전 중':'보안팀 · '+rounds+'발'
  else if(z< -7.65)$('tip').textContent='정면 엘리베이터에 탑승하세요'
  else if(!seated&&!rise&&!closest()&&!nearestItem()&&!holding)$('tip').textContent='정면 복도 · 엘리베이터로 이동'
  }else if(p.hp)$('tip').textContent='보안팀 제압 · 다시 시작'
