@@ -83,7 +83,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  function animate(dt,p,sound,crowd=[]){
   for(const door of portals){
    const actor=crowd.find(o=>o.hp&&door.obstructed(o.pos))
-   door.update(dt,actor?.pos||p,sound)
+   door.update(dt,door.obstructed(p)?p:actor?.pos||p,sound)
   }
   car.step(dt,p.x,p.z-liftZ,sound)
   for(const [idx,{door,j,front}] of doors.entries()){
@@ -103,7 +103,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   return !(planning?planned:blockers).some(r=>inside(r,x,z,.23))
  }
  function clear(a,b){
-  const lobbyShot=a.z<liftZ-12&&b.z<liftZ-12
+  const lobbyShot=car.arrived&&a.z<liftZ-12&&b.z<liftZ-12
   if(!lobbyShot&&a.z> -7.7&&b.z> -7.7)return true
   const tests=lobbyShot?lobbyBarriers:barriers
   const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.082)
@@ -144,7 +144,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(p.z> -8)return departments[car.floor]
   if(p.z<liftZ-16.4)return departments[1]
   if(p.z<liftZ-13)return '엘리베이터'
-  if(p.z<= -18)return '승강기 홀'
+  if(p.z<= -18)return p.x>3?'여자화장실':p.x< -3?'남자화장실':'승강기 홀'
   if(p.x>2.06)return '회의실'
   if(p.x< -2.06)return '탕비실'
   return '복도'

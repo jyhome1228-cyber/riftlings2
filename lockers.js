@@ -5,7 +5,7 @@ import {knuckles} from './combat.js'
 const {sin,cos,abs,PI}=Math
 const {clamp,smoothstep:smooth,lerp}=T.MathUtils
 const V=T.Vector3
-const slots=[[-3.89,-7.32,'01'],[3.89,-7.32,'02'],[2.94,-22.39,'03']]
+const slots=[[-3.89,-7.32,'01'],[3.89,-7.32,'02'],[2.42,-22.39,'03']]
 
 // Fine powder-coat stipple. Long, faint scratches catch the light across
 // the enamel, while the louvers retain their own dark, unpainted undersides.

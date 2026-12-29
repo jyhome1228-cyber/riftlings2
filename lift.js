@@ -192,6 +192,11 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
  for(const {door} of doors)door.material=metal
  // The car opens on opposite ends. Light boxes and gaskets sit above
  // the two clear openings, leaving the full navigable width intact.
+ const strip=new T.MeshBasicMaterial({color:0x72ebcc})
+ for(const side of [-1,1]){
+  mesh(hall,strip,side*1.421,1.585,-22.746,.018,3.05,.021)
+  mesh(cab,strip,side*1.49,2.958,-14.7,.026,.03,3.1)
+ }
  const indicator=image(512,112,()=>{},true)
  const ctrl=image(192,768,(g,w,h)=>{
    gradient(g,0,0,w,h,['#080e13','#20272b','#0e1518'])
@@ -216,6 +221,7 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    const key=level+'/'+direction+'/'+destination
    if(key===previous)return
    previous=key
+   strip.color.set(direction&&level!==destination+'F'?0xffa54a:0x72ebcc)
    const g=indicator.map.image.getContext('2d')
    g.fillStyle='#0c151a';g.fillRect(0,0,512,112)
    const busy=direction&&level!==destination+'F'

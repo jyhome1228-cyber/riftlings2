@@ -34,7 +34,7 @@ function session(mobile){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
- const probe='\nwindow.testState=()=>({p,canvas,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,nearKit:nearKit(),gunMode,ended})'
+ const probe='\nwindow.testState=()=>({p,canvas,guards,staff,npcs,items,damage,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,nearKit:nearKit(),gunMode,ended})'
  const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
@@ -252,4 +252,36 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
  until(s=>!s.p.swing);step(6)
  walk(true);tap('Space');step(2);kick()
  assert.equal(state().p.swing.type,'날아차기')
+})
+for(const mobile of [false,true])test('Washrooms and witnesses '+(mobile?'touch':'desktop'),()=>{
+ const {headForLift,ride,state,use,step,until}=session(mobile)
+ headForLift();ride(4)
+ const {p,npcs,staff,floors,items,damage}=state(),actor=r=>npcs.find(o=>o.role===r)
+ function door(x){
+  p.pos.set(x,0,-20.78);step(2)
+  const leaf=floors.near(p.pos)
+  assert.ok(leaf&&!leaf.open)
+  use();until(()=>leaf.open)
+  assert.ok(floors.valid(leaf.x,leaf.z))
+ }
+ door(-2.28)
+ assert.ok(actor('clean').time>0)
+ door(-4.59)
+ assert.match(actor('seat').msg,/볼일/)
+ door(2.24)
+ p.pos.set(3.32,0,-20.78);step(2)
+ assert.equal(actor('lip').holding.label,'립스틱')
+ assert.equal(actor('powder').holding.label,'쿠션 팩트')
+ until(()=>items.filter(it=>it.cosmetic&&it.thrower&&!it.dropped).length===2)
+ door(4.56)
+ assert.match(actor('partner').msg,/자기야/)
+ assert.match(actor('date').msg,/회의/)
+ p.pos.set(0,0,-20.78)
+ const victim=staff.find(o=>o.pos.z< -19)
+ damage(p,victim,'오른훅')
+ assert.equal(staff.filter(o=>o.join).length,4)
+ assert.ok(staff.some(o=>o.msg==='너 뭐 하는 놈이야!'))
+ const runner=staff.find(o=>o.join&&!o.seatBlend),start=runner.pos.clone()
+ step(30)
+ assert.ok(runner.pos.distanceTo(start)>.3)
 })

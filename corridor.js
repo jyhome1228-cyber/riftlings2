@@ -1,3 +1,4 @@
+import {rooms} from './washroom.js'
 import {pane} from './glass.js'
 import * as T from 'three'
 import {slidingPair} from './door.js'
@@ -201,6 +202,7 @@ export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batc
  b(chrome,1.95,1.305,-22.872,.255,.701,.07)
  label('↕','',1.95,1.306,-22.826,.191,.203,0,'#192830','#ecaf50')
  for(let q=0;q<4;q++)b(metal,0,.005,-23+q*.038,2.93,.011,.013)
+ rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,batch})
  furnishSuites({hall,mesh,oval,group,steel,white,oak,texture,solid})
  return {walls,fixtures,portals,panes}
 }
