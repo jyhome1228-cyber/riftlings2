@@ -93,18 +93,27 @@ function contours(i,w,elder){
 function base(head,i,skin,contour,jaw){
  const mat=skin.clone()
  mat.vertexColors=true;mat.side=T.DoubleSide
- mat.roughness=contour.elder?.75:.62
+ mat.roughness=contour.elder?.814:.729
  mat.onBeforeCompile=s=>{
   s.uniforms.speechOpening=jaw
-  s.vertexShader='uniform float speechOpening;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+  s.vertexShader='uniform float speechOpening; varying float skinOil;\n'+s.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
+   // Evaluate the glossier T-zone in head space so it remains fixed
+   // under jaw motion and does not smear over the separate ear patches.
+   float frontal=smoothstep(.077,.10,position.z);
+   float nose=(1.-smoothstep(.008,.022,abs(position.x)))*(1.-smoothstep(.022,.047,abs(position.y-.129)));
+   float brow=(1.-smoothstep(.014,.048,abs(position.x)))*(1.-smoothstep(.013,.034,abs(position.y-.185)));
+   skinOil=frontal*max(nose,.6*brow);
    float jawLine=(1.-smoothstep(.064,.088,position.y))*smoothstep(-.01,.086,position.z);
    transformed.y-=speechOpening*jawLine*.009;
    transformed.z-=speechOpening*jawLine*.0026;
   `)
-  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-   float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-   outgoingLight+=diffuseColor.rgb*vec3(.117,.057,.039)*rim*rim;
+  s.fragmentShader='varying float skinOil;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+   #include <roughnessmap_fragment>
+   roughnessFactor*=1.-.284*skinOil;
+  `).replace('#include <opaque_fragment>',`
+   float rim=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+   outgoingLight+=diffuseColor.rgb*vec3(.133,.047,.032)*rim*rim;
    #include <opaque_fragment>`)
  }
  const {width,at,elder}=contour
@@ -132,8 +141,12 @@ function base(head,i,skin,contour,jaw){
    +.085*soft(d,y-.188-.0014*sin(129*d),.049,.0016)
    +.078*soft(d-.051,y-.106,.0026,.0026):0
   const hue=max(0,c)*blush*(elder?1.66:1),shade=max(0,c)*(.29*lid+.087*under+.38*groove+.11*down+stubble*beard+line)
-  const ao=1-shade-.17*bell(y-.021,.016)-.126*bell(y-.219,.024)
-  return [x,y,z,ao+.052*hue,ao-.168*hue,ao-.117*hue]
+  // Keep the cheeks warm, with cooler temples, a hint of beard shadow,
+  // and an occluded upper forehead just under the hairline.
+  const temple=soft(d-.064,y-.148,.016,.04)*max(0,c)
+  const jawShade=max(0,c)*stubble*beard
+  const ao=1-shade-.11*temple-.22*bell(y-.021,.016)-.213*bell(y-.219,.024)
+  return [x,y,z,ao+.066*hue-.21*jawShade,ao-.184*hue,ao-.135*hue+.109*jawShade+.028*temple]
  },true)
  for(const sign of [-1,1]){
   // Helix, antihelix and concha share one continuous surface.
@@ -157,7 +170,7 @@ function base(head,i,skin,contour,jaw){
 }
 function eyesAndBrows(head,i,skin,hair,{at,elder}){
  const eyes=[],brows=[]
- const detail=new T.MeshStandardMaterial({vertexColors:true,roughness:.55,side:T.DoubleSide})
+ const detail=new T.MeshStandardMaterial({vertexColors:true,roughness:.483,side:T.DoubleSide})
  const {r,g,b}=skin.color
  for(const side of [-1,1]){
   const x=side*(.0321+.0012*sin(2.13*i)),y=.146
@@ -174,8 +187,8 @@ function eyesAndBrows(head,i,skin,hair,{at,elder}){
    const r=Math.hypot(dx-side*.00013,dy-.001)
    const iris=saturate((.00615-r)*2300),pupil=saturate((.00326-r)*2300)
    const light=(.93-.44*v*v-.23*q*q)
-   const brown=.035+.071*bell(r-.004,.001)*(.97-v)
-   const glint=soft(dx+.0019,dy-.0022,.00091,.001)
+   const brown=.027+.088*bell(r-.004,.001)*(.97-v)
+   const glint=soft(dx+.0019,dy-.0022,.00086,.00094)+.32*soft(dx-.0023,dy-.00068,.00073,.00078)
    const a=lerp(.78*light,lerp(brown,.009,pupil),iris)+1.85*glint
    return [dx,dy,z,a,a*(1-.412*iris)+glint*.54,a*(.94-.55*iris)+glint*.85]
   })
@@ -205,7 +218,7 @@ function eyesAndBrows(head,i,skin,hair,{at,elder}){
 }
 
 function lips(head,i,skin,{at,elder}){
- const lip=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.58})
+ const lip=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.468})
  const lower=group(head),inside=group(head,0,.081,0),{r,g,b}=skin.color
  const h=elder?.022:.0235+.0012*cos(i*2)
  const line=q=>.081+.00031*cos(PI*q*2)-(elder?-.00048:.00083)*q*q

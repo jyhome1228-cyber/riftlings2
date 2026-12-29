@@ -154,7 +154,7 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    g.fillStyle="#121d22";g.fillRect(0,0,3,h);g.fillRect(w-3,0,3,h)
    g.fillStyle="#b7bfbe";g.fillRect(3,0,1.4,h);g.fillRect(w-4.4,0,1.4,h)
  },true)
- const floor=image(768,768,(g,w,h)=>{
+ const slate=image(768,768,(g,w,h)=>{
    g.fillStyle='#8f8e89';g.fillRect(0,0,w,h)
    for(let j=0;j<15;j++)for(let i=0;i<15;i++){
      let a=152+Math.floor(rand()*14),x=i*w/15,y=j*h/15
@@ -176,6 +176,10 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    gradient(g,0,0,w,h,['#16233080','#16233000','#16233000','#16233000','#16233080'])
    grain(g,w,h,20)
  })
+ // The painted bands still read as satin stone on devices without a
+ // reflection buffer. Direct highlights and the reflected lobby share a finish.
+ const floor=new T.MeshStandardMaterial({map:slate.map,roughness:.39,metalness:.032,envMapIntensity:.46})
+ floor.userData.planar='lobby'
  const stone=image(512,512,(g,w,h)=>{
    gradient(g,0,0,w,h,['#908777','#cfc2ae','#cabda9','#b8ae9e','#5c584f'],true)
    for(let i=0;i<15000;i++){

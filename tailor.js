@@ -1,9 +1,9 @@
 import * as T from 'three'
 import {portrait,skinMat,fabric} from './human.js'
 import {form,panel} from './detail.js'
+import {dermis} from './portrait-surfaces.js'
 const {sqrt,max,abs,exp}=Math
 const {lerp,clamp}=T.MathUtils
-const leather=new T.MeshPhongMaterial({color:0x201e20,specular:0x514a4a,shininess:21})
 const soles=new T.MeshLambertMaterial({color:0x101317})
 const thread=new T.MeshPhongMaterial({color:0x242326,shininess:16,specular:0x3e3b33})
 const horn=new T.MeshPhongMaterial({color:0x26232a,shininess:23,specular:0x827567})
@@ -11,6 +11,10 @@ const shade=new T.MeshLambertMaterial({color:0x171a20,side:T.DoubleSide})
 const shades=[0xe2aa88,0xcc9576,0xeabc9f,0xe3a68c,0xd79c75,0xc48768,0xe1ac92,0xc39278]
 const hair=[0x211d20,0x443c39,0x322521,0x2a2220,0x413634,0x29201f,0x332424,0x302c2c]
 const ties=[0x324873,0x662f39,0x30394c,0x684546,0x2b4355,0x713b34,0x3e4940,0x2d384d]
+
+// Reuse the fine non-directional grain on the polished leather.
+const leather=new T.MeshStandardMaterial({color:0x211e20,roughness:.418,
+ normalMap:dermis.normalMap,roughnessMap:dermis.roughnessMap,normalScale:new T.Vector2(.42,.42)})
 
 // Bake soft occlusion into the wool. A shared vertex colour layer keeps
 // the lapels and seam shadows tintable when the player changes floors.
@@ -26,6 +30,12 @@ function clothShade(mesh,shade){
 }
 const crease=(x,width)=>exp(-((x/width)**2))
 
+// Keep yarns parallel along a sleeve or jacket, even as the cross
+// sections narrow. Whole wraps place the join at the back of the garment.
+function alignWarp(mesh,cols,wraps){
+ const uv=mesh.geometry.attributes.uv
+ for(let k=0;k<uv.count;k++)uv.setX(k,(k%(cols+1))/cols*wraps/mesh.material.map.repeat.x)
+}
 function piping(group,material,r,points){
  const line=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
  const mesh=new T.Mesh(new T.TubeGeometry(line,points.length*2,r,4),material)
@@ -40,6 +50,7 @@ function tails(torso,suit,profile){
  const pivot=new T.Object3D()
  torso.add(pivot)
  const hem=form(pivot,suit,profile,32),geo=hem.geometry,vertices=geo.attributes.position
+ alignWarp(hem,32,3)
  clothShade(hem,(x,y,z)=>.97-.19*crease(y+.06,.006)-.22*crease(z,.049))
  geo.morphTargetsRelative=true
  geo.morphAttributes.position=[[-1,1],[1,1],[-1,-1],[1,-1]].map(([j,side])=>{
@@ -83,10 +94,13 @@ function jacket(torso,suit,skin,shirt,tie,waist,chest,oval,elder){
  }
  const drape=tails(torso,suit,profile.slice(0,5))
  const base=form(torso,suit,profile.slice(4),32)
+ alignWarp(base,32,3)
  clothShade(base,(x,y,z)=>{
   const side=crease(z,.055)
   const lapel=z>0?(elder?crease(x,.014):crease(abs(x)-.571*(y-.219),.04)):0
-  return .97-.32*side-.22*lapel-.23*crease(y-.562,.075)*crease(x,.108)
+  const seam=z<0?crease(x,.012)+.62*crease(abs(x)-.161,.018):0
+  const gather=crease(y-.217+.32*abs(x),.017)*crease(x,.127)
+  return .982-.32*side-.31*lapel-.12*seam-.107*gather-.25*crease(y-.562,.075)*crease(x,.108)
  })
  function front(x,y){
   let k=1
@@ -101,7 +115,7 @@ function jacket(torso,suit,skin,shirt,tie,waist,chest,oval,elder){
  form(torso,shirt,[[.536,.089,.089,-.007],[.579,.076,.077,-.008],[.60,.071,.071,-.008],[.602,.064,.065,-.008]])
  const cut=(mat,rows,tint)=>{
   const strip=panel(torso,mat,rows,front)
-  if(mat===suit)clothShade(strip,(_,y,z,k)=>tint??(1.12+.092*crease(k%9-2,1.32)-.25*crease(k%9-8,.87)))
+  if(mat===suit)clothShade(strip,(_,y,z,k)=>tint??(1.107+.166*crease(k%9-2,1.32)-.287*crease(k%9-8,.87)))
  }
  const bib=(mat,rows)=>cut(mat,rows.map(([y,w,z,f])=>[y,-w,w,z,f]))
  if(elder){
@@ -235,6 +249,7 @@ export function dressActor({body,torso,head,oval,group,coat,i,role}){
     return [.0021*bend*Math.sin(d*82+1.9*side*j),leg?.0048*(1-bend)*front**22:0]
    }:null
    const mesh=form(node,mat,rows.map(([y,w,d,z,x,fold])=>[y,w*s,d*s,z,x*j||0,fold]),16,seam)
+   if(mat===suit||mat===pants)alignWarp(mesh,16,leg?2:1)
    if(mat===suit)clothShade(mesh,(x,y,z)=>.985-.25*crease(x*j+.058,.031)-.124*crease(y+.27,.014))
   }
   fit(arm,suit,[

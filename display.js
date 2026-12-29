@@ -1,6 +1,6 @@
 // Avoid replacing the multisampled drawing buffer on every resize event.
 // Keep the HUD at CSS resolution. Shed supersampling on sustained GPU stalls.
-export function display(renderer,camera,{reset,notice,retry,compact=false}){
+export function display(renderer,camera,{reset,notice,retry,compact=false,mobile=false}){
  const canvas=renderer.domElement,gl=renderer.getContext?.()
  let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
  let busy=0,limited=compact
@@ -9,7 +9,10 @@ export function display(renderer,camera,{reset,notice,retry,compact=false}){
  const refresh=()=>{
   dirty=false
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
-  const next=Math.min(limited?1:1.45,devicePixelRatio,(limited?880:1420)/Math.sqrt(x*y))
+  // Bound the pixel workload in both orientations. Keep text at CSS
+  // resolution. A lower pixel budget leaves room for the HDR target.
+  const cap=limited?(compact?784:872):mobile?984:1320
+  const next=Math.min(limited?1:mobile?1.28:1.45,devicePixelRatio,cap/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
   w=x;h=y;ratio=next
   camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
@@ -55,7 +58,7 @@ export function display(renderer,camera,{reset,notice,retry,compact=false}){
    gl.deleteSync(pending.shift())
   }
   if(pending.length>=(compact?1:2)){
-   if(!limited&&++busy>=18){limited=true;dirty=true}
+   if(!limited&&(busy+=2)>=18){limited=true;dirty=true}
    return false
   }
   busy=Math.max(0,busy-1)
@@ -69,5 +72,22 @@ export function display(renderer,camera,{reset,notice,retry,compact=false}){
    if(sync)pending.push(sync)
   }
  }
- return {begin,end,resize,resetTime(){const value=first;first=false;return value}}
+ return {begin,end,resize,get limited(){return limited},resetTime(){const value=first;first=false;return value}}
+}
+
+// Reuse the sun depth texture between updates. Geometry, contact shadows,
+// UI and inputs always run at display rate. Never reuse a different floor
+// or a depth map left behind by the moving outdoor light.
+export function shadowClock(renderer,mobile,compact){
+ let floor,last=-Infinity,x=0,z=0
+ return (time,level,target,limited)=>{
+  const map=renderer.shadowMap
+  map.autoUpdate=false
+  const rate=compact||limited?18:mobile?24:30
+  if(level!==floor||time<last||time-last>=.98/rate||
+     Math.abs(x-target.x)+Math.abs(z-target.z)>.12||map.needsUpdate){
+   map.needsUpdate=true
+   floor=level;last=time;x=target.x;z=target.z
+  }
+ }
 }

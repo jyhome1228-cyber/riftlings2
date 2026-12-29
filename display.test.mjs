@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {display} from './display.js'
+import {display,shadowClock} from './display.js'
 
 test('GPU backlog is bounded, resizes merge and the same canvas survives context loss',t=>{
  const events={},sizes=[],cleared=[]
@@ -28,4 +28,47 @@ test('GPU backlog is bounded, resizes merge and the same canvas survives context
  globalThis.document.hidden=true;events.visibilitychange();assert.equal(view.begin(),false)
  globalThis.document.hidden=false;events.visibilitychange()
  assert.ok(view.begin());assert.ok(view.resetTime());assert.equal(resets,2)
+})
+
+test('Sustained GPU backlog lowers resolution only after the queue drains',()=>{
+ const sizes=[]
+ let ready=false
+ const gl={TIMEOUT_EXPIRED:3,clientWaitSync:()=>ready?4:3,fenceSync:()=>({}),deleteSync(){}}
+ const canvas={style:{},addEventListener(){}}
+ const renderer={domElement:canvas,getContext:()=>gl,setDrawingBufferSize:(...a)=>sizes.push(a)}
+ Object.assign(globalThis,{innerWidth:1536,innerHeight:864,devicePixelRatio:2,document:{hidden:false,addEventListener(){}}})
+ const view=display(renderer,{updateProjectionMatrix(){}},{reset(){},notice:{},retry:{},mobile:true})
+ for(let i=0;i<2;i++){assert.ok(view.begin());view.end()}
+ for(let i=0;i<8;i++)assert.equal(view.begin(),false)
+ assert.equal(view.limited,false)
+ assert.equal(view.begin(),false)
+ assert.ok(view.limited)
+ assert.equal(sizes.length,1)
+ ready=true
+ assert.ok(view.begin())
+ assert.ok(sizes[1][2]<sizes[0][2])
+ assert.ok(view.begin())
+ assert.equal(sizes.length,2)
+ view.resize()
+ assert.ok(view.begin())
+ assert.equal(view.limited,false)
+ assert.deepEqual(sizes[2],sizes[0])
+})
+
+test('Reusing a sun map never crosses a storey, light translation or time reset',()=>{
+ const r={shadowMap:{}},p={x:0,z:0}
+ const clock=shadowClock(r,true,false)
+ const frames=[]
+ for(let i=0;i<6;i++){
+  clock(i/60,3,p,false)
+  frames.push(r.shadowMap.needsUpdate)
+  r.shadowMap.needsUpdate=false
+ }
+ assert.deepEqual(frames,[true,false,false,true,false,false])
+ assert.equal(r.shadowMap.autoUpdate,false)
+ clock(.085,2,p,true);assert.equal(r.shadowMap.needsUpdate,true)
+ r.shadowMap.needsUpdate=false;p.z=-.35
+ clock(.086,2,p,true);assert.equal(r.shadowMap.needsUpdate,true)
+ r.shadowMap.needsUpdate=false
+ clock(0,2,p,true);assert.equal(r.shadowMap.needsUpdate,true)
 })

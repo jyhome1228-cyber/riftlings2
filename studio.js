@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {microfacet,texturedFinish} from './surface-relief.js'
 import {upholsteredFoam} from './studio-seat.js'
 import {offices} from './directory.js'
 import {screenGlass} from './props.js'
@@ -338,7 +339,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
   items.push({node,kind,label,bulky:true,halfWidth,halfHeight,halfDepth,variant:kind+variant,...details})
   owner=room
  }
- const enamel=new T.MeshPhongMaterial({vertexColors:true,specular:0x1b2026,shininess:28})
+ const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.59,metalness:.045})
  // Neutral enamel gets cooler light on upper-facing edges and subtle
  // occlusion below the worksurface. This uses merged vertices and instances.
  enamel.customProgramCacheKey=()=>'powdercoat'
@@ -359,21 +360,18 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  const panels=new Map(),paints=new Map()
  const inset=new T.PlaneGeometry()
  // Low-amplitude orange peel on the moulded ABS catches a grazing light.
- const grain=document.createElement('canvas')
- grain.width=grain.height=128
- const ink=grain.getContext('2d'),dots=ink.createImageData(128,128)
+ const dots=new Uint8ClampedArray(128*128*4)
  let seed=921
- for(let i=0;i<dots.data.length;i+=4){
+ for(let i=0;i<dots.length;i+=4){
   seed=Math.imul(seed,1664525)+1013904223>>>0
-  dots.data[i]=dots.data[i+1]=dots.data[i+2]=178+(seed>>>26)
-  dots.data[i+3]=255
+  dots[i]=dots[i+1]=dots[i+2]=178+(seed>>>26)
+  dots[i+3]=255
  }
- ink.putImageData(dots,0,0)
- const tooth=new T.CanvasTexture(grain)
- tooth.wrapS=tooth.wrapT=T.RepeatWrapping
- tooth.repeat.set(3,2)
- const shell=new T.MeshPhongMaterial({vertexColors:true,bumpMap:tooth,bumpScale:.00027,shininess:33,specular:0x373e46})
- const glaze=new T.MeshPhongMaterial({vertexColors:true,bumpMap:tooth,bumpScale:.00059,shininess:68,specular:0x596062})
+ const tooth=microfacet(dots,128,128,3,2,.38,.67,.25)
+ const shell=texturedFinish({vertexColors:true},tooth)
+ const glaze=texturedFinish({vertexColors:true,roughness:.49},tooth)
+ // Fired glaze has only a fraction of the orange peel of moulded ABS.
+ glaze.normalScale.setScalar(.44)
  // The same satin finish appears on drawer pulls, exposed shafts and leg extrusions.
  // Brushing follows the metal in object UV space even when a desk folds
  // or a chair is thrown. Use a tiny mipmapped strip, shared by all metals.
@@ -387,13 +385,13 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
    lines[i]=lines[i+1]=lines[i+2]=streak+(seed>>>28);lines[i+3]=255
   }
  }
- const polish=new T.DataTexture(lines,64,128)
- polish.generateMipmaps=true;polish.minFilter=T.LinearMipmapLinearFilter;polish.magFilter=T.LinearFilter
- polish.wrapS=polish.wrapT=T.RepeatWrapping;polish.needsUpdate=true
- const satin=new T.MeshPhongMaterial({vertexColors:true,specular:0xb4bdc2,specularMap:polish,shininess:59})
- for(const [mat,gloss] of [[shell,.068],[glaze,.22]]){
+ const polish=microfacet(lines,64,128,2,2,.35,.375,.35)
+ const satin=texturedFinish({vertexColors:true,metalness:.63},polish)
+ for(const [mat,gloss] of [[shell,.04],[glaze,.13]]){
+  const finish=mat.onBeforeCompile
   mat.customProgramCacheKey=()=>'sealed-finish-'+gloss
   mat.onBeforeCompile=s=>{
+   finish(s)
    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
     float edge=1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.);
@@ -404,12 +402,14 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
   }
  }
 
+ const brushed=satin.onBeforeCompile
  satin.onBeforeCompile=shader=>{
+  brushed(shader)
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
    float strip = 1.-smoothstep(.015,.22,abs(r.y-.48));
    float rolloff = pow(clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.);
-   float brush=specularStrength-.7;
+   float brush=.38-roughnessFactor;
    outgoingLight*=(.74+.21*smoothstep(-.36,.34,r.y))*(1.+.29*brush);
    outgoingLight+=vec3(.93,.98,1.)*((.21+.28*brush)*strip+.12*rolloff);
    #include <opaque_fragment>`)
@@ -430,7 +430,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  }
  const thread=new T.CanvasTexture(swatch)
  thread.wrapS=thread.wrapT=T.RepeatWrapping;thread.repeat.set(2,2);thread.anisotropy=4
- const cloth=new T.MeshPhongMaterial({map:thread,bumpMap:thread,bumpScale:.00033,vertexColors:true,specular:0x20242b,shininess:9})
+ const pile=microfacet(weave.getImageData(0,0,256,256).data,256,256,2,2,.4,.845,.19)
+ const cloth=texturedFinish({map:thread,vertexColors:true},pile)
  paintOffice=office=>{
   art.repaint(office)
   cloth.color.setHex(office.fabric)
@@ -438,7 +439,9 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  // Upholstery has a fibre sheen at grazing angles and a softer,
  // darker fade towards the welt. Partitions use the same tightly woven cloth.
  cloth.customProgramCacheKey=()=>'upholstery-twill'
+ const twill=cloth.onBeforeCompile
  cloth.onBeforeCompile=s=>{
+  twill(s)
   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
    float edge=1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.);
    vec2 st=vMapUv*.5;

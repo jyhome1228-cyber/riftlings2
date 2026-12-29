@@ -113,14 +113,16 @@ export function instanceAccessories(scene,actors){
  const tracked=new WeakSet(),buckets=new Map(),previous=scene.onBeforeRender
  const capacity=48 // two of each part on 24 rigs; extras keep regular draws
  function add(m){
-  if(!m.isMesh||!m.visible||m.isInstancedMesh||m.children.length||m.matrixAutoUpdate)return
+  if(!m.isMesh||!m.visible||m.isSkinnedMesh||m.morphTargetInfluences||m.isInstancedMesh||m.children.length||m.matrixAutoUpdate)return
   const mat=m.material
   if(mat.transparent||!mat.color||mat.isShaderMaterial)return
   // The batching stage already matched every geometry attribute. Check
   // the finish independently because shirt cuffs and hands vary in tint.
   const key=[m.geometry.id,m.castShadow,m.receiveShadow,mat.type,mat.side,
    mat.vertexColors,mat.map?.id,mat.bumpMap?.id,mat.bumpScale,mat.shininess,
-   mat.specular?.getHex(),mat.customProgramCacheKey()].join('/')
+   mat.normalMap?.id,mat.normalMapType,mat.normalScale?.x,mat.normalScale?.y,mat.roughness,
+   mat.roughnessMap?.id,mat.metalness,mat.metalnessMap?.id,mat.envMapIntensity,
+   mat.envMap?.id,mat.aoMap?.id,mat.lightMap?.id,mat.emissive?.getHex(),mat.emissiveMap?.id,mat.emissiveIntensity,mat.specular?.getHex(),mat.customProgramCacheKey()].join('/')
   let b=buckets.get(key)
   if(!b)buckets.set(key,b={parts:[]})
   if(b.parts.length>=capacity)return
@@ -128,6 +130,7 @@ export function instanceAccessories(scene,actors){
   if(b.parts.length===4){
    const finish=mat.clone()
    finish.onBeforeCompile=mat.onBeforeCompile
+   finish.customProgramCacheKey=mat.customProgramCacheKey
    finish.color.set(0xffffff)
    const pool=b.pool=new InstancedMesh(m.geometry,finish,capacity)
    pool.count=0
@@ -144,10 +147,16 @@ export function instanceAccessories(scene,actors){
  function register(o){
   if(tracked.has(o.root))return
   tracked.add(o.root)
+  // Only the fixed, batched shell directly on each joint can be shared.
+  // Keep the facial LOD, deformable pieces and held items on their own rig.
+  for(const m of o.torso?.children??[])if(m.isMesh)add(m)
   for(const l of o.limbs){
+   for(const node of [l.arm,l.thigh,l.knee])if(node){
+    for(const m of node.children)if(m.isMesh)add(m)
+   }
    l.hand.traverse(add)
    l.shoe.traverse(add)
-   for(const m of l.elbow.children)if(m.isMesh&&!m.material.vertexColors)add(m)
+   for(const m of l.elbow.children)if(m.isMesh)add(m)
   }
  }
  for(const o of actors)register(o)

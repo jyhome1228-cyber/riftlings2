@@ -22,6 +22,16 @@ const common=`
  }
 `
 const occlusion=common+`
+ uniform sampler2D image;
+ uniform float economy;
+ uniform float hdr;
+ // Gather bright emitters at the same resolution as contact shadows. Use a
+ // soft knee above white so faces, paper and metal do not acquire a halo.
+ vec3 bright(vec2 uv){
+  vec3 c=texture2D(image,uv).rgb;
+  float y=dot(c,vec3(.2126,.7152,.0722));
+  return c*smoothstep(mix(.74,.93,hdr),mix(.99,1.59,hdr),y)/max(y,1.);
+ }
  void main(){
   vec2 uv=(floor(vUv*size)+.5)/size;
   vec3 p=point(uv);
@@ -34,8 +44,10 @@ const occlusion=common+`
   float angle=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))));
   vec2 dir=vec2(cos(angle),sin(angle));
   float sum=0.;
-  for(int i=0;i<16;i++){
-   float t=(float(i)+.55)/16.;
+  int count=economy>.5?7:13;
+  for(int i=0;i<13;i++){
+   if(i>=count)break;
+   float t=(float(i)+.55)/float(count);
    vec2 f=uv+dir*px*(1.+radius*t*t);
    vec3 delta=point((floor(f*size)+.5)/size)-p;
    float len=dot(delta,delta);
@@ -43,56 +55,83 @@ const occlusion=common+`
    sum+=occ*(1.-smoothstep(.003,.045,len));
    dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
   }
-  float a=clamp(1.-sum*.191,.27,1.);
-  gl_FragColor=vec4(a,0.,0.,1.);
+  float a=clamp(1.-sum*(3.39/float(count)),.24,1.);
+  vec2 tap=px*1.12;
+  vec3 bloom=.25*(bright(uv+tap)+bright(uv-tap)+bright(uv+vec2(tap.x,-tap.y))+bright(uv+vec2(-tap.x,tap.y)));
+  gl_FragColor=vec4(a,bloom);
  }
 `
 const finish=common+`
  uniform sampler2D image;
  uniform sampler2D mask;
+ uniform float economy;
+ uniform float hdr;
  void main(){
   vec2 px=1./size;
   float z=distanceAt(vUv);
   vec3 col=texture2D(image,vUv).rgb;
+  #ifdef EDGE_FILTER
+   // Four axial taps on single-sampled targets. Preserve low-contrast
+   // cloth/skin detail and bound highlights next to fine silhouettes.
+   vec2 dx=vec2(px.x,0.),dy=vec2(0.,px.y);
+   vec3 l=texture2D(image,vUv-dx).rgb,r=texture2D(image,vUv+dx).rgb;
+   vec3 u=texture2D(image,vUv-dy).rgb,d=texture2D(image,vUv+dy).rgb;
+   vec3 lum=vec3(.2126,.7152,.0722);
+   float center=dot(col,lum);
+   vec4 light=vec4(dot(l,lum),dot(r,lum),dot(u,lum),dot(d,lum));
+   float edge=max(abs(light.x-light.y),abs(light.z-light.w));
+   vec3 mean=.25*(l+r+u+d);
+   float amount=.43*smoothstep(.072,.4,edge/(center+.19));
+   col=mix(col,min(mean,1.4*col+.32),amount);
+  #endif
   float sum=0.,weight=0.;
-  // Discard neighbours on the other side of a silhouette.
-  for (int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  // Reuse the bright pass in the depth-aware upsample. Do not
+  // propagate darkening across objects at different depths.
+  vec3 glow=vec3(0.);
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+   if(economy>.5&&abs(x)+abs(y)>1)continue;
    vec2 offset=vec2(float(x),float(y));
-   vec2 coord=vUv+offset*px*1.89;
-   float diff=abs(distanceAt(coord)-z);
+   vec2 uv=vUv+offset*px*1.82;
+   float diff=abs(distanceAt(uv)-z);
    float w=1./(1.+dot(offset,offset)+diff*diff*36000./max(1.,z*z));
-   sum+=texture2D(mask,coord).r*w;
+   vec4 sampleLight=texture2D(mask,uv);
+   sum+=sampleLight.r*w;
+   glow+=sampleLight.gba;
    weight+=w;
   }
-  float ao=sum/weight;
-  float peak=max(col.x,max(col.y,col.z));
-  col*=mix(ao,1.,.56*smoothstep(.58,1.,peak));
-  vec3 glow=vec3(0.);
-  vec2 span=px*clamp(size.y/165.,2.4,6.);
-  for(int i=0;i<8;i++){
-   float angle=float(i)*2.39996;
-   vec2 tap=span*(.55+float(i)*.265)*vec2(cos(angle),sin(angle));
-   vec3 c=texture2D(image,vUv+tap).rgb;
-   glow+=c*smoothstep(.61,.95,dot(c,vec3(.27,.60,.13)));
+  glow/=economy>.5?5.:9.;
+  if(economy<.5){
+   vec2 span=px*clamp(size.y/122.,3.5,10.);
+   vec3 outer=texture2D(mask,vUv+span).gba+texture2D(mask,vUv-span).gba
+    +texture2D(mask,vUv+vec2(span.x,-span.y)).gba+texture2D(mask,vUv+vec2(-span.x,span.y)).gba;
+   glow=mix(glow,outer*.25,.56);
   }
-  col+=.020*glow;
-  // Warm highlights, gentle toe and cool ambient shadows.
-  col=col*(1.14*col+.85)/(1.04*col+.915);
-  col+=vec3(.0012,.0021,.0033)*(1.-smoothstep(.0,.19,peak));
-  vec2 v=(vUv-.5)*1.6;
-  col*=1.-.16*dot(v,v);
-  gl_FragColor=vec4(col,1.);
+  float peak=max(col.x,max(col.y,col.z));
+  col*=mix(sum/weight,1.,.68*smoothstep(.62,1.4,peak));
+  col+=glow*mix(.070,.111,hdr);
+  vec2 v=(vUv-.5)*1.56;
+  col*=1.-.122*dot(v,v);
+  gl_FragColor=vec4(max(col,vec3(0.)),1.);
+  #include <tonemapping_fragment>
+  // Keep cool, dark suits readable in the toe of the display curve.
+  gl_FragColor.rgb+=vec3(.0026,.0037,.0052)*(1.-smoothstep(.0,.16,peak));
   #include <colorspace_fragment>
  }
 `
 
 export function makeLens(renderer,camera,compact=false){
+ // Resolve in linear light. Only the last full-screen pass writes sRGB
+ // and applies ACES. Do not apply the display curve in a mirror or mask.
+ const mobile=matchMedia('(pointer:coarse)').matches
+ const hdr=!!renderer.extensions?.has('EXT_color_buffer_float')&&!compact
+ renderer.toneMapping=T.ACESFilmicToneMapping
+ renderer.toneMappingExposure=hdr?.935:1.06
  const size=new T.Vector2(),tanHalf=new T.Vector2(),planes=new T.Vector2(camera.near,camera.far)
  const depth=new T.DepthTexture(1,1,T.UnsignedIntType)
- const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,depthBuffer:true,colorSpace:T.SRGBColorSpace,samples:compact?0:2})
- const mask=new T.WebGLRenderTarget(1,1,{format:T.RedFormat,depthBuffer:false})
+ const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,depthBuffer:true,colorSpace:hdr?T.LinearSRGBColorSpace:T.SRGBColorSpace,type:hdr?T.HalfFloatType:T.UnsignedByteType,samples:compact||mobile?0:2})
+ const mask=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
  const plane=new T.PlaneGeometry(2,2),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
- const uniforms={size:{value:size},tanHalf:{value:tanHalf},planes:{value:planes},
+ const uniforms={hdr:{value:hdr?1:0},economy:{value:compact||mobile?1:0},size:{value:size},tanHalf:{value:tanHalf},planes:{value:planes},
   depthImage:{value:depth},image:{value:target.texture},mask:{value:mask.texture}}
  function quad(fragmentShader){
   const m=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false})
@@ -101,13 +140,17 @@ export function makeLens(renderer,camera,compact=false){
   return mesh
  }
  const occlude=quad(occlusion),resolve=quad(finish)
+ if(!target.samples)resolve.material.defines.EDGE_FILTER=1
+ occlude.material.toneMapped=false
  const desired=new T.Vector2()
- return function draw(scene,camera){
+ const prepare=limited=>{uniforms.economy.value=limited||mobile||compact?1:0}
+ function draw(scene,camera){
   renderer.getDrawingBufferSize(desired)
   if(!desired.equals(size)){
    size.copy(desired)
    target.setSize(size.x,size.y)
-   mask.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
+   const divisor=compact?3:2
+   mask.setSize(Math.ceil(size.x/divisor),Math.ceil(size.y/divisor))
   }
   tanHalf.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
   renderer.setRenderTarget(target)
@@ -117,4 +160,6 @@ export function makeLens(renderer,camera,compact=false){
   renderer.setRenderTarget(null)
   renderer.render(resolve,ortho)
  }
+ draw.prepare=prepare
+ return draw
 }

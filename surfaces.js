@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {microfacet,repeatData,texturedFinish} from './surface-relief.js'
 import photos from './finishes.js'
 
 // Keep tiny scratches, aggregate and glass wipes in the same place on reload.
@@ -15,9 +16,10 @@ function mask(size,draw){
  return map
 }
 
-// R holds measured albedo. The other two channels store wrapped height
-// differences, so grazing highlights and fine pores need no extra sampler.
-function packSurface(ctx,type){
+// The monochrome photos fit the colour, roughness and both components
+// of the normal slope in a single linear RGBA fetch. Keep the channels in
+// a DataTexture so canvas premultiplication cannot destroy the fine grain.
+function packSurface(ctx,type,bytes){
  const n=512
  if(type===0){
   // Fine pores in the open grain and a few breaks in the satin seal.
@@ -45,31 +47,44 @@ function packSurface(ctx,type){
  const heights=new Uint8Array(n*n)
  for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]
  // Retain the distinctive oak grain, soften the mottling of painted plaster.
- const contrast=[1.15,.49,.88][type]
+ const contrast=[1.23,.47,.92][type]
+ const seal=[119,206,103][type],absorb=[.48,.18,.35][type]
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const pos=512*y+x,i=4*pos
-  pixels[i]=128+(heights[pos]-128)*contrast
-  pixels[i+1]=128+heights[512*y+((x-1)&511)]-heights[512*y+((x+1)&511)]
-  pixels[i+2]=128+heights[512*((y+1)&511)+x]-heights[512*((y-1)&511)+x]
+  const pos=512*y+x,i=4*(512*(511-y)+x)
+  const dx=heights[512*y+((x-1)&511)]-heights[512*y+((x+1)&511)]
+  const dy=heights[512*((y+1)&511)+x]-heights[512*((y-1)&511)+x]
+  const grain=heights[pos]-128
+  // Scratches scatter the highlight while the light, sealed grain stays
+  // smoother. Slightly broader gradients survive mip filtering at a distance.
+  const coarse=heights[512*y+((x-4)&511)]-heights[512*y+((x+4)&511)]
+  bytes[i]=128+grain*contrast
+  bytes[i+1]=seal-grain*absorb+Math.min(27,(Math.abs(dx)+Math.abs(dy))*.24)
+  bytes[i+2]=128+.89*dx+.21*coarse
+  bytes[i+3]=128+dy
  }
- ctx.putImageData(data,0,0)
 }
 const tiles=photos.map((src,type)=>{
- const map=mask(512,(ctx,n)=>{ctx.fillStyle='#838080';ctx.fillRect(0,0,n,n)})
+ const data=new Uint8ClampedArray(512*512*4)
+ data.fill(128)
+ const map=repeatData(new Uint8Array(data.buffer),512,512)
+ map.anisotropy=4
  const image=new Image()
  image.onload=()=>{
-  const ctx=map.image.getContext('2d')
+  const c=document.createElement('canvas')
+  c.width=c.height=512
+  const ctx=c.getContext('2d',{willReadFrequently:true})
   ctx.drawImage(image,0,0,512,512)
-  packSurface(ctx,type)
+  packSurface(ctx,type,data)
   map.needsUpdate=true
  }
  image.src=src
  return map
 })
 export function finish(type,color,u=1,v=1,shine=8){
- const mat=new T.MeshPhongMaterial({
-  color,map:tiles[type],shininess:Math.max(type===0?22:8,shine),
-  specular:[0x464135,0x232325,0x494b4e][type]
+ const map=tiles[type]
+ const mat=new T.MeshStandardMaterial({
+  color,map,roughnessMap:map,normalMap:map,
+  roughness:type===0?1-.0025*Math.max(0,shine-8):type===2?.95:1
  })
  mat.userData.surface=type
  mat.userData.repeats=new T.Vector2(u,v)
@@ -104,19 +119,31 @@ function relief(shader,mat){
   grainU=mat3(viewMatrix)*U;
   grainV=mat3(viewMatrix)*V;
   #include <project_vertex>`)
- const strength=[.294,.225,.164][type]
+ const strength=[.69,.38,.26][type]
  shader.fragmentShader=axis+shader.fragmentShader
   .replace('#include <map_fragment>',`
-   vec3 detail=texture2D(map,vMapUv).rgb;
+   vec4 detail=texture2D(map,vMapUv);
    diffuseColor.rgb*=detail.r;
    ${type===0?`
     float warmth=detail.r-.5;
     diffuseColor.rgb*=vec3(1.-.12*warmth,1.+.14*warmth,1.+.40*warmth);
    `:''}`)
+  .replace('#include <roughnessmap_fragment>',`
+   float roughnessFactor=roughness*detail.g;
+   ${type===0?`
+    // Worktops are burnished where wrists rest near the rounded front edge.
+    float front=abs(mod(buildingPos.z+6.525,3.45)-2.102);
+    float contact=(1.-smoothstep(.012,.105,front))*
+      smoothstep(.714,.762,buildingPos.y)*step(buildingPos.y,.81);
+    roughnessFactor-=contact*.087;
+   `:type===2?`
+    vec2 gap=abs(fract(buildingPos.xz+.5)-.5);
+    roughnessFactor=mix(.86,roughnessFactor,smoothstep(.003,.012,min(gap.x,gap.y)));
+   `:''}`)
   .replace('#include <normal_fragment_maps>',`
-   vec2 slope=detail.gb-vec2(.50196);
-   normal=normalize(normal+${strength}*(slope.x*grainU+slope.y*grainV));
-   specularStrength=clamp(.72+detail.r*.56-.67*length(slope),.5,1.14);`)
+   vec2 slope=detail.ba-vec2(.50196);
+   normal=normalize(normal+${strength}*(slope.x*grainU+slope.y*grainV));`)
+
 }
 
 // Real light sources shade the props. Soft bounce at architectural edges
@@ -160,13 +187,15 @@ export function interior(mat,kind='solid'){
       if(wp.z< -22.70&&wp.z> -23.&&ax>4.35)reliefDepth=1.-smoothstep(-22.83,-22.745,wp.z);
       outgoingLight*=1.-.39*reliefDepth;
       float lacquer=1.-abs(dot(normal,normalize(vViewPosition)));
-      outgoingLight+=vec3(.088,.084,.079)*lacquer*lacquer*(1.-reliefDepth);
+      outgoingLight+=vec3(.042,.04,.038)*lacquer*lacquer*(1.-reliefDepth);
       if(wp.z> -7.8&&wp.y>.719&&wp.y<.79&&ax<5.45){
        // The seal on a desktop produces a broad anisotropic reflection
        // underneath each bank of fluorescent lamps.
-       vec2 reflectedXZ=wp.xz+delta.xz*(2.71/max(.22,-delta.y));
-       vec2 lamp=abs(mod(reflectedXZ+vec2(1.,1.5),vec2(2.,3.))-vec2(1.,1.5));
-       float spec=(1.-smoothstep(.32,.98,lamp.x))*(1.-smoothstep(.04,.64,lamp.y));
+       vec2 reflectedXZ=wp.xz+delta.xz*(2.29/max(.22,-delta.y));
+       float stripX=abs(abs(reflectedXZ.x)-3.21);
+       float stripZ=abs(mod(reflectedXZ.y+6.525,3.45)-1.725);
+       float blur=.092+.69*roughnessFactor;
+       float spec=(1.-smoothstep(1.6-blur,1.72+blur,stripX))*(1.-smoothstep(.025,.13+blur,stripZ));
        // Contact under the desk divider and a warm bounce beyond its edge.
        float dz=mod(wp.z+4.8+1.725,3.45)-1.725;
        float base=1.-smoothstep(0.,.148,abs(dz+.453));
@@ -322,7 +351,7 @@ export function glazing(frost=false,sky=null){
 
 // Subtle directional scratches break up the broad bands of reflected
 // ceiling, glazing and floor across the curved pulls and brushed trim.
-let striations
+let striations,brushing
 export function brushedMetal(tint=0xced0c9){
  const rand=randomSequence(1771)
  striations??=mask(256,(g,n)=>{
@@ -332,9 +361,8 @@ export function brushedMetal(tint=0xced0c9){
    g.fillRect(rand()*n-53,rand()*n,10+rand()*134,.23+rand()*.79)
   }
  })
- const mat=new T.MeshPhongMaterial({color:tint,map:striations,specular:0xbabfc0,shininess:56})
- mat.customProgramCacheKey=()=>'satin-steel'
- mat.onBeforeCompile=s=>{
+ brushing??=microfacet(striations.image.getContext('2d').getImageData(0,0,256,256).data,256,256,1,1,.21,.398,.34)
+ const mat=texturedFinish({color:tint,map:striations,metalness:.64},brushing,s=>{
   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 view=normalize(vViewPosition);
    vec3 ray=inverseTransformDirection(reflect(-view,normal),viewMatrix);
@@ -345,9 +373,10 @@ export function brushedMetal(tint=0xced0c9){
    float dark=1.-smoothstep(.028,.193,abs(band-.27));
    float rim=1.-abs(dot(view,normal));
    room=room*(1.-.64*dark)+vec3(.94,.96,.99)*bright;
-   outgoingLight=outgoingLight*.43+diffuseColor.rgb*room*.88+vec3(.20)*rim*rim;
+   outgoingLight=outgoingLight*.74+diffuseColor.rgb*room*.62+vec3(.115)*rim*rim;
    #include <opaque_fragment>`)
- }
+ })
+ mat.customProgramCacheKey=()=>'satin-steel'
  return mat
 }
 

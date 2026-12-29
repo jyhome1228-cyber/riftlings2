@@ -96,6 +96,7 @@ export function restroomFinishes(){
  // view rays with the opposite slats, side panels and luminaires. No render
  // target and no extra scene pass. Polish marks stay on the glass.
  const mirror=new T.MeshBasicMaterial({map})
+ mirror.userData.planar='vanity'
  mirror.customProgramCacheKey=()=>'restroom-silver'
  mirror.onBeforeCompile=shader=>{
   worldSpace(shader)

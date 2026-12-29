@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {microfacet,texturedFinish} from './surface-relief.js'
 import {brushedMetal} from './surfaces.js'
 
 function clothTile(){
@@ -28,7 +29,8 @@ function clothTile(){
  const tex=new T.CanvasTexture(c)
  tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(14,16)
- return tex
+ const detail=microfacet(rgba,n,n,14,16,1.52,.819,.175)
+ return {map:tex,detail}
 }
 
 // A planar occlusion map for permanent furniture. Movable seats & props
@@ -86,14 +88,16 @@ function underlay(){
  return tex
 }
 export function carpetFloor(){
- const map=clothTile(),ao=underlay()
- const mat=new T.MeshPhongMaterial({map,bumpMap:map,bumpScale:.00074,shininess:6,specular:0x0c0c0c})
- mat.onBeforeCompile=s=>{
+ const {map,detail}=clothTile(),ao=underlay()
+ return texturedFinish({map},detail,s=>{
   s.uniforms.underDesk={value:ao}
-  s.fragmentShader='uniform sampler2D underDesk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+  s.fragmentShader='uniform sampler2D underDesk;\n'+s.fragmentShader.replace('#include <metalnessmap_fragment>',`
+    #include <metalnessmap_fragment>
     vec3 p=cameraPosition-vViewPosition * mat3(viewMatrix);
     vec2 floorMask=texture2D(underDesk,vec2(p.x/14.+.5,.5-p.z/16.)).rg;
     float wear=max(0.,floorMask.r-floorMask.g);
+    roughnessFactor-=.123*wear;
+   `).replace('#include <opaque_fragment>',`
     // Tuft direction follows the alternating half-metre carpet tiles.
     float direction=mod(dot(floor(2.*p.xz),vec2(1.)),2.);
     vec3 eye=normalize(cameraPosition-p);
@@ -101,15 +105,14 @@ export function carpetFloor(){
     float lane=1.-smoothstep(.885,.902,abs(p.x));
     float piping=1.-smoothstep(.007,.014,abs(abs(p.x)-.922));
     float nap=pow(clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.);
-    outgoingLight*=.98+.052*sheen;
-    outgoingLight+=wear*vec3(.011,.010,.008);
+    outgoingLight*=.975+.064*sheen;
+    outgoingLight+=wear*vec3(.009,.009,.007);
     outgoingLight*=mix(vec3(1.),vec3(.67,.77,.84),lane);
     outgoingLight+=vec3(.10,.103,.106)*piping;
     nap*=(.71+.73*sheen)*(1.-.31*wear);
     outgoingLight=(outgoingLight+nap*vec3(.029,.035,.04))*(.22+.78*floorMask.r);
     #include <opaque_fragment>`)
- }
- return mat
+ })
 }
 
 function ceilingMaterial(){
@@ -137,8 +140,8 @@ function ceilingMaterial(){
  const map=new T.CanvasTexture(cv)
  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(14,16)
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- const mat=new T.MeshPhongMaterial({map,bumpMap:map,bumpScale:.00083,specular:0x18191a})
- mat.onBeforeCompile=s=>{
+ const detail=microfacet(ctx.getImageData(0,0,512,512).data,512,512,14,16,.47,.866,.29)
+ return texturedFinish({map},detail,s=>{
   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
    float ax=abs(p.x);
@@ -158,8 +161,7 @@ function ceilingMaterial(){
    outgoingLight+=vec3(.23,.26,.29)*wash*(.09+.91*down*down)+vec3(.41,.26,.13)*soffit;
    outgoingLight+=vec3(.32,.235,.166)*smoothstep(4.4,8.,p.z);
    #include <opaque_fragment>`)
- }
- return mat
+ })
 }
 
 // Single unlit batch for the lamp covers. The recessed ridges cast a
@@ -180,12 +182,13 @@ function diffuser(){
  g.putImageData(pixels,0,0)
  const map=new T.CanvasTexture(c)
  map.colorSpace=T.SRGBColorSpace
- return new T.MeshBasicMaterial({map})
+ // Values above diffuse white keep the luminaire cores separate from paper.
+ return new T.MeshBasicMaterial({map,color:new T.Color(1.74,1.79,1.82)})
 }
 export function architecture(box){
  const dark=0x202931,rail=0x46505a,trim=0xbebfbc
  const frosted=diffuser()
- const amber=new T.MeshBasicMaterial({color:0xffe4b7})
+ const amber=new T.MeshBasicMaterial({color:new T.Color(0xffe4b7).multiplyScalar(1.49)})
  const steel=brushedMetal(0x8d9395)
  const cylinder=new T.CylinderGeometry(.5,.5,1,12)
  const ceiling=ceilingMaterial()

@@ -77,3 +77,115 @@ test('Glove and shoe instance transforms, colour and shadows track movement, hid
  for(const o of actors)o.root.visible=false
  render()
 })
+
+function coatRig(scene,batch,shape,mat,i){
+ const root=new T.Group(),torso=new T.Group()
+ const arm=new T.Group(),elbow=new T.Group(),hand=new T.Group()
+ const thigh=new T.Group(),knee=new T.Group(),shoe=new T.Group()
+ root.add(torso,thigh);torso.add(arm);arm.add(elbow);elbow.add(hand)
+ thigh.add(knee);knee.add(shoe);scene.add(root)
+ root.position.set(i*.7,.944,-i)
+ arm.position.set(-.23,.48,0);elbow.position.y=-.31
+ thigh.position.x=-.097;knee.position.y=-.43
+ const parts=[torso,arm,elbow,thigh,knee].map((joint,j)=>{
+  const m=new T.Mesh(shape,mat)
+  m.scale.set(1+j/7,.87,1)
+  joint.add(m);batch(joint)
+  const shell=joint.children.find(n=>n.isMesh)
+  shell.castShadow=shell.receiveShadow=true
+  return shell
+ })
+ return {root,torso,parts,limbs:[{arm,elbow,hand,thigh,knee,shoe}]}
+}
+
+test('Fixed jacket, sleeves and trousers keep their joint poses, shadows and new floor colours. Moving pieces stay local.',()=>{
+ const scene=new T.Scene(),batch=createBatcher(new T.MeshLambertMaterial())
+ const shape=new T.BoxGeometry(.12,.21,.13)
+ shape.setAttribute('color',new T.BufferAttribute(new Float32Array(shape.attributes.position.count*3).fill(.79),3))
+ const coat=new T.MeshStandardMaterial({vertexColors:true,normalMap:new T.Texture(),roughnessMap:new T.Texture()})
+ const rigs=Array.from({length:4},(_,i)=>{
+  const mat=coat.clone();mat.color.set(0x15233a+i*42)
+  const rig=coatRig(scene,batch,shape,mat,i)
+  const pivot=new T.Object3D(),hinge=new T.Mesh(shape,mat)
+  pivot.add(new T.Mesh(shape,mat));batch(pivot)
+  // Both of these use the same finish and geometry as a fixed shell.
+  // One is nested inside a moving pivot, the other updates its own pose.
+  const moving=rig.parts[0].geometry
+  pivot.children[0].geometry=moving;hinge.geometry=moving
+  rig.torso.add(pivot,hinge)
+  rig.local=[pivot.children[0],hinge]
+  return rig
+ })
+ const sync=instanceAccessories(scene,rigs)
+ const pools=scene.children.filter(n=>n.isInstancedMesh)
+ assert.equal(pools.length,5)
+ function check(){
+  scene.updateMatrixWorld();sync()
+  for(const rig of rigs)assert.ok(rig.local.every(m=>m.visible))
+  for(const [j,source] of rigs[0].parts.entries()){
+   const pool=pools.find(p=>p.geometry===source.geometry)
+   assert.ok(pool.castShadow&&pool.receiveShadow&&pool.material.vertexColors)
+   assert.equal(pool.material.normalMap,coat.normalMap)
+   assert.equal(pool.material.roughnessMap,coat.roughnessMap)
+   assert.equal(pool.material.color.getHex(),0xffffff)
+   const expected=rigs.map(r=>r.parts[j]).filter(m=>{
+    for(let p=m.parent;p;p=p.parent)if(!p.visible)return false
+    return true
+   })
+   assert.equal(pool.count,expected.length)
+   assert.equal(pool.visible,expected.length>0)
+   for(const [i,part] of expected.entries()){
+    const matrix=new T.Matrix4(),tint=new T.Color()
+    pool.getMatrixAt(i,matrix);pool.getColorAt(i,tint)
+    assert.deepEqual(matrix.elements,part.matrixWorld.elements.map(Math.fround))
+    assert.deepEqual(tint.toArray(),part.material.color.toArray().map(Math.fround))
+    assert.ok(!part.visible)
+   }
+  }
+ }
+ check()
+ rigs[0].limbs[0].arm.visible=false
+ rigs[1].root.visible=false
+ rigs[2].torso.rotation.y=-1.72
+ rigs[2].limbs[0].elbow.rotation.x=-1.42
+ rigs[3].limbs[0].thigh.rotation.z=.812
+ rigs[3].parts[0].material.color.setHex(0xd8d9dd)
+ check()
+ for(const rig of rigs)rig.torso.visible=false
+ check()
+})
+
+test('The same geometry only instances together when PBR data, shader variant and shadow flags match',()=>{
+ const scene=new T.Scene(),actors=[],batch=createBatcher(new T.MeshLambertMaterial())
+ const shape=new T.BoxGeometry(.2,.4,.13)
+ const base=new T.MeshStandardMaterial({
+  normalMap:new T.Texture(),roughnessMap:new T.Texture(),metalnessMap:new T.Texture(),roughness:.75
+ })
+ const hook=shader=>{shader.uniforms.facing={value:1}}
+ const key=()=>'shared-finish'
+ function add(change){
+  const mat=base.clone();mat.customProgramCacheKey=key;mat.onBeforeCompile=hook
+  const rig=coatRig(scene,batch,shape,mat,actors.length)
+  change?.(mat,rig)
+  actors.push(rig)
+ }
+ for(let i=0;i<4;i++)add()
+ for(const change of [
+  m=>m.normalMap=new T.Texture(),m=>m.normalScale.x=.33,m=>m.normalScale.y=-1,
+  m=>m.roughnessMap=new T.Texture(),m=>m.roughness=.38,m=>m.metalness=.72,
+  m=>m.metalnessMap=new T.Texture(),m=>m.envMapIntensity=.7,
+  m=>m.customProgramCacheKey=()=>'different-finish',
+  (m,r)=>r.parts.forEach(p=>p.castShadow=false),
+  (m,r)=>r.parts.forEach(p=>p.receiveShadow=false),
+  m=>m.transparent=true
+ ])add(change)
+ instanceAccessories(scene,actors)()
+ const pools=scene.children.filter(n=>n.isInstancedMesh)
+ assert.equal(pools.length,5)
+ for(const pool of pools){
+  assert.equal(pool.count,4)
+  assert.equal(pool.material.onBeforeCompile,hook)
+  assert.equal(pool.material.customProgramCacheKey(),key())
+ }
+ for(const actor of actors.slice(4))assert.ok(actor.parts.every(p=>p.visible))
+})

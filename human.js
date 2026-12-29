@@ -1,38 +1,18 @@
+import {weave,dermis,strands} from './portrait-surfaces.js'
 import {features} from './expression.js'
 import * as T from 'three'
 const {sin,cos,PI,exp,abs}=Math
 const bell=(v,w)=>exp(-((v/w)**2))
-function surface(kind){
- const c=document.createElement('canvas');c.width=c.height=256
- const g=c.getContext('2d'),data=g.createImageData(256,256)
- let state=4129
- const random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
- const fibers=Array.from({length:256},()=>random())
- for(let y=0;y<256;y++)for(let x=0;x<256;x++){
-  const u=x*PI/128,v=y*PI/128
-  const wave=x+3.5*sin(v+.35*sin(4*u))+.66*cos(2*v+3*u)
-  const n=kind==='wool'?
-    210+12*sin((x+y)*PI/2)+10*cos(y*PI)+16*random()+6*fibers[x]:
-    kind==='hair'?102+68*fibers[Math.floor(wave)&255]+19*sin(.54*wave)+34*random()+19*cos(12*u+sin(2*v)):
-    225+27*random()+3*sin(11*u)
-  const k=(y*256+x)*4,a=data.data;a[k]=a[k+1]=a[k+2]=n;a[k+3]=255
- }
- g.putImageData(data,0,0)
- const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4
- return t
-}
-const grain=surface('skin'),wool=surface('wool'),hairMap=surface('hair')
-wool.repeat.set(3,2)
-hairMap.repeat.set(3,1)
+const hairMap=strands.map
 const fabrics=new Map(),skins=new Map()
 export function fabric(color){
  if(!fabrics.has(color)){
-  const cloth=new T.MeshStandardMaterial({color,map:wool,bumpMap:wool,bumpScale:.00038,roughness:.84,side:T.DoubleSide})
+  const cloth=new T.MeshStandardMaterial({color,...weave,normalScale:new T.Vector2(.69,.69),roughness:.899,side:T.DoubleSide})
   // A soft fibre sheen at grazing angles while keeping the base colour matte.
   cloth.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float nap=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-    outgoingLight+=(.024+.092*diffuseColor.rgb)*nap*nap;
+    outgoingLight+=(.012+.076*diffuseColor.rgb)*nap*nap;
     #include <opaque_fragment>`)
   }
   fabrics.set(color,cloth)
@@ -40,7 +20,7 @@ export function fabric(color){
  return fabrics.get(color)
 }
 export function skinMat(color){
- if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,map:grain,bumpMap:grain,bumpScale:.00011,roughness:.68}))
+ if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.49,.49),roughness:.75}))
  return skins.get(color)
 }
 
@@ -48,7 +28,7 @@ export function skinMat(color){
 // cut for each actor. The strand texture travels with the parting.
 function hairstyle(head,i,w,shade,elder){
  const bob=!elder&&(i===3||i===6),part=i%2?1:-1
- const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.82),map:hairMap,bumpMap:hairMap,bumpScale:.00027,roughness:.585,side:T.DoubleSide})
+ const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.82),...strands,normalScale:new T.Vector2(.79,.5),roughness:.636,side:T.DoubleSide})
  const p=[],uv=[],idx=[],n=92,m=22
  const profile=[[0,.078,.088,-.021],[.069,.086,.096,-.02],[.096,.088,.103,-.018],[.135,.09,.113,-.015],[.18,.092,.116,-.012],[.21,.092,.115,-.01],[.235,.087,.106,-.009],[.255,.078,.092,-.007],[.27,.063,.076,-.006],[.282,.044,.05,-.003],[.289,.026,.029,0],[.293,0,0,0]]
  for(let j=0;j<=n;j++){
@@ -148,7 +128,7 @@ function hairstyle(head,i,w,shade,elder){
   knot.position.set(0,.225,-.124)
   // Loose waves sweep around the ears and tuck into the bun. Both the
   // sculpted portrait and its distant baked copy share these highlights.
-  const silverTrim=new T.MeshStandardMaterial({color:0xc3bcb5,map:hairMap,roughness:.57})
+  const silverTrim=new T.MeshStandardMaterial({color:0xc3bcb5,...strands,roughness:.68})
   for(const s of [-1,1]){
    for(let j=0;j<5;j++){
     const x=.0025*j

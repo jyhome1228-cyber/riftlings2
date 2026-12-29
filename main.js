@@ -1,3 +1,4 @@
+import {planarReflections} from './reflections.js'
 import {contextHUD} from './context-hud.js'
 import {homeWalk} from './home-walk.js'
 import {executiveSuite} from './executive.js'
@@ -60,7 +61,7 @@ import {registerDesk,itemName,refill} from './desk-items.js'
 import {clearRagdolls,prepare,collapse,simulate,toss,retrieve} from './rag.js'
 import * as T from 'three'
 import {createBatcher,instanceAccessories} from './gpu.js'
-import {display} from './display.js'
+import {display,shadowClock} from './display.js'
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const motionCue=movementFeel(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const scene=new T.Scene, camera=new T.PerspectiveCamera(56,1,.047,90), renderer=startRenderer()
@@ -78,14 +79,15 @@ const glInfo=renderer.getContext?.()
 const debugGPU=glInfo?.getExtension?.('WEBGL_debug_renderer_info')
 const software=debugGPU&&/swiftshader|llvmpipe|software rasterizer/i.test(glInfo.getParameter(debugGPU.UNMASKED_RENDERER_WEBGL))
 const compact=!!software||matchMedia('(pointer:coarse)').matches&&globalThis.navigator?.deviceMemory<=4
+const touchGPU=matchMedia('(pointer:coarse)').matches
 const draw=makeLens(renderer,camera,compact)
 document.body.prepend(canvas)
-const screenLoop=display(renderer,camera,{compact,reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
+const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
 onresize=screenLoop.resize
 scene.background=new T.Color(0xffedd3)
 scene.fog=new T.FogExp2(0xd5e3ee,.012)
-scene.add(new T.HemisphereLight(0xfff6f1,0xbacbdf,1.75))
-const sun=new T.DirectionalLight(0xffc697,4.14)
+scene.add(new T.HemisphereLight(0xfff6f1,0xbacbdf,1.07))
+const sun=new T.DirectionalLight(0xffd0a0,4.38)
 scene.add(sun)
 const mats=new Map, cube=new T.BoxGeometry, ball=new T.SphereGeometry(.5,10,8)
 function put(parent,obj,x,y,z){parent.add(obj);obj.position.set(x,y,z);return obj}
@@ -160,9 +162,9 @@ function book(x,y,z,i,flat){
  batch(b);b.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true})
  items.push({node:b,label:flat?'다이어리':'책',diary:flat,title:titles[i],variant:flat?'diary'+i:null})
 }
-const ceramics=[0x9f4531,0xcedbe0].map(color=>new T.MeshPhongMaterial({color,specular:0x807461,shininess:66}))
-const coffee=new T.MeshPhongMaterial({color:0x352421,specular:0xb48d69,shininess:89})
-const fileCover=new T.MeshPhongMaterial({color:0x314965,specular:0x283644,shininess:17})
+const ceramics=[0x9f4531,0xcedbe0].map(color=>new T.MeshStandardMaterial({color,roughness:.235}))
+const coffee=new T.MeshStandardMaterial({color:0x24130f,roughness:.105})
+const fileCover=new T.MeshStandardMaterial({color:0x314965,roughness:.52})
 // Turned ceramic wall, rounded lip and a recessed meniscus.
 const porcelain=new T.LatheGeometry([[.0001,-.0775],[.052,-.0775],[.06,-.074],[.062,-.065],[.069,.073],[.068,.078],[.065,.079],[.063,.077],[.063,.073],[.061,.043],[.0001,.043]].map(v=>new T.Vector2(...v)),36)
 const handle=new T.TorusGeometry(1,.183,8,24)
@@ -282,12 +284,15 @@ const board=executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel,whi
 const tables=workstations({stations,scene,items,hideSlot,invalidate:()=>pursue.invalidate()})
 const propFX=createPropFX(scene,hideSlot)
 renderer.shadowMap.enabled=true
+const refreshSun=shadowClock(renderer,touchGPU,compact)
 renderer.shadowMap.type=T.PCFShadowMap
 sun.castShadow=true
 sun.position.set(4.848,2.94,12)
 sun.shadow.mapSize.setScalar(compact?768:matchMedia('(pointer:coarse)').matches?1024:1536)
 Object.assign(sun.shadow.camera,{left:-10.5,right:10.5,bottom:-5.15,top:6.78,near:.15,far:33})
-sun.shadow.normalBias=.008;sun.shadow.bias=-.00017;sun.shadow.radius=2.2
+sun.shadow.normalBias=.006;sun.shadow.bias=-.00015
+sun.shadow.radius=compact?1.85:touchGPU?2.42:3.38
+sun.shadow.intensity=.90
 room.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=!m.material.transparent&&m.material!==ceiling&&m.material.color.getHex()!==white&&m.material!==wallFinish&&!m.material.isMeshBasicMaterial}})
 function downlight(col,intensity,z){
  const light=put(scene,new T.SpotLight(col,intensity,8,1.34,.72,1.9),0,3.37,z)
@@ -295,7 +300,6 @@ function downlight(col,intensity,z){
  return light
 }
 const spill=downlight(0xfff7e6,12,-4),keyLight=downlight(0xfff9f4,13,3)
-scene.children.find(l=>l.isHemisphereLight).intensity=1.38
 const shadow=new T.MeshBasicMaterial({map:texture(g=>{
  let d=g.createRadialGradient(256,256,0,256,256,256);d.addColorStop(0,'#111a29aa');d.addColorStop(1,'#111a2900');g.fillStyle=d;g.fillRect(0,0,512,512)
 }),transparent:true,depthWrite:false})
@@ -307,10 +311,12 @@ for(const rect of blocks){
  }else mesh(patches,shadow,x,.003,z,w*3.6,1,d*4,new T.PlaneGeometry().rotateX(-PI/2))
 }
 batch(patches)
+let lightRig
 function actor(i,name,x,z,maxHP,coat,line,role){
  const root=group(scene,x,0,z),body=group(root,0,.91),torso=group(body),head=group(torso,0,.58)
  const {limbs,expression,suit}=dressActor({body,torso,head,mesh,oval,group,coat,i,role})
  root.traverse(n=>{if(n.isGroup)batch(n)})
+ lightRig?.(root)
  root.traverse(n=>{if(n.isMesh){n.receiveShadow=true;n.castShadow=n.geometry.attributes.position.count>60}});const tag=document.createElement('div');tag.className='tag';document.body.append(tag)
  tag.innerHTML='<span></span>'+name+'<i><em></em></i><small></small>'
  if(!i)tag.hidden=true;const floor=mesh(scene,shadow,x,.009,z,1.13,.75,1,new T.PlaneGeometry());floor.rotation.x=-PI/2
@@ -476,7 +482,7 @@ function notifyStory(touch){
   }
  }
 }
-windowLight(scene)
+lightRig=windowLight(scene)
 function pistol(o){
  const hand=o.limbs[0].hand
  o.gun=group(hand,0,-.083,0)
@@ -1842,7 +1848,7 @@ function update(dt){
  sun.target.position.x=p.pos.x*evening
  sun.position.x=sun.target.position.x+4.848
  sun.position.y=2.94+evening*3.42
- sun.intensity=4.14-evening*1.8-apartment*1.93
+ sun.intensity=4.38-evening*2.26-apartment*1.93
  spill.intensity=12-9*evening+apartment*8
  keyLight.intensity=13-10*evening+apartment*11
  keyLight.color.setRGB(1,.947-.3*apartment,.91-.56*apartment)
@@ -2230,6 +2236,7 @@ function routeHUD(){
  marker.hidden=false
 }
 const updateContext=contextHUD($,document.body,()=>{if(ended)location.reload()})
+const planar=planarReflections({scene,camera,renderer,glass,windows,compact,mobile:touchGPU,p,npcs})
 function view(){
  const z=p.pos.z,carZ=z-liftZ,touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
@@ -2330,6 +2337,9 @@ function view(){
  updateContext({player:p,level:current,camera,touch,held:collar.target,releasing:collar.releasing,
   opening:busy||current===1||z<3.95?null:nearbyOpening(),
   ready:!!(collar.target&&!collar.releasing&&canWindowThrow()),falling,ended:ended&&!won,fell:playerFell(),busy})
+ refreshSun(elapsed,current,sun.target.position,screenLoop.limited)
+ draw.prepare?.(screenLoop.limited)
+ planar.update(elapsed,current,!busy&&!screenLoop.limited&&!walkHome.active)
  draw(scene,camera)
 }
 $('voice').onclick=()=>chat.mute(elapsed)

@@ -1,3 +1,4 @@
+import {officeProbe} from './studio-light.js'
 import * as T from 'three'
 
 // The window bank faces +Z. Project the sunlight backwards to the opening
@@ -9,7 +10,7 @@ const aperture=`
  float inside=smoothstep(-8.13,-7.84,worldEye.z);
  float run=max(0.,7.96-worldEye.z);
  vec2 hit=worldEye.xy+run*vec2(.404,.245);
- float solarWidth=.012+.012*run;
+ float solarWidth=.014+.016*run;
  float blindIndex=clamp(floor((hit.x+7.)/2.8),0.,4.);
  float stack=blindIndex<1.?13.:blindIndex<2.?7.:blindIndex<3.?5.:blindIndex<4.?9.:15.;
  float post=abs(mod(hit.x+.7,1.4)-.7);
@@ -21,7 +22,7 @@ const aperture=`
  float stripes=mix(.29,smoothstep(.010,.023,vane),1.-smoothstep(.2,3.6,run));
  float screened=smoothstep(3.387-.058*stack-solarWidth,3.387-.058*stack+solarWidth,hit.y);
  float throughGlass=openPane*frame*mix(1.,stripes,screened);
- vec3 sunFilter=mix(vec3(.47,.655,.91),vec3(.048,.074,.12)+vec3(1.,.945,.855)*throughGlass,inside);
+ vec3 sunFilter=mix(vec3(.47,.655,.91),vec3(.049,.067,.104)+vec3(1.,.975,.916)*throughGlass,inside);
 `
 
 const bounce=`
@@ -31,25 +32,31 @@ const bounce=`
  float gridX=abs(abs(worldEye.x)-3.21);
  float gridZ=abs(mod(worldEye.z+4.8+1.725,3.45)-1.725);
  float ceilingLamp=(1.-smoothstep(.74,2.69,gridX))*(1.-smoothstep(.0,1.925,gridZ));
- vec3 ambient=vec3(.94,1.01,1.10)*(.67+.26*high+.20*ceilingLamp-.14*edgeOcclusion);
- ambient+=vec3(.69,.55,.41)*towardWindow;
- ambient+=vec3(.36,.22,.098)*edgeOcclusion*high;
+ vec3 ambient=vec3(.85,1.,1.19)*(.56+.26*high+.29*ceilingLamp-.15*edgeOcclusion);
+ ambient+=vec3(.53,.54,.61)*towardWindow;
+ ambient+=vec3(.32,.197,.094)*edgeOcclusion*high;
  ambient+=vec3(.57,.35,.175)*(1.-smoothstep(-7.84,-6.44,worldEye.z))*smoothstep(1.01,3.51,worldEye.y);
  ambient+=vec3(.14,.104,.071)*max(-worldN.y,0.);
  reflectedLight.indirectDiffuse*=mix(vec3(1.),ambient,inside);
 `
 
 export function windowLight(scene){
- const handled=new Set()
+ const handled=new WeakSet(),probe=officeProbe()
  const lights=T.ShaderChunk.lights_fragment_begin
  const directional=lights.lastIndexOf('RE_Direct( directLight')
  if(directional<0)return
  const illuminated=lights.slice(0,directional)+'directLight.color*=sunFilter;\n'+lights.slice(directional)
- scene.traverse(obj=>{
+ const apply=root=>root.traverse(obj=>{
   const m=obj.material
   if(!m||handled.has(m)||m.transparent||!(m.isMeshLambertMaterial||m.isMeshPhongMaterial||m.isMeshStandardMaterial))return
   handled.add(m)
+  if(m.isMeshStandardMaterial&&!m.envMap){
+   m.envMap=probe
+   m.envMapIntensity*=.52
+  }
   const existing=m.onBeforeCompile,key=m.customProgramCacheKey()
+  // Instancing copies both shader hooks from an already-lit finish.
+  if(key.endsWith("-window-01"))return
   m.customProgramCacheKey=()=>key+'-window-01'
   m.onBeforeCompile=function(shader,renderer){
    existing.call(this,shader,renderer)
@@ -58,4 +65,7 @@ export function windowLight(scene){
     .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+bounce)
   }
  })
+ apply(scene)
+ // Reuse the same probe for staff built during idle time or lift travel.
+ return apply
 }
