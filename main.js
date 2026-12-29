@@ -312,7 +312,9 @@ function update(dt){
  }
  for(const o of all){
  if(o.recoil>0&&o.hp){let len=min(dt*.96,o.recoil);move(o,S(o.pushAngle)*len,C(o.pushAngle)*len);o.recoil-=len}o.hit=max(0,o.hit-dt);o.cd-=dt;o.time-=dt
- if(!o.hp){o.fall=min(1,o.fall+dt*.38);continue}
+}
+ for(const o of all){
+  if(!o.hp){o.fall=min(1,o.fall+dt*.38);continue}
  if(o!==p&&o.hp){
  let d=dist(o);o.moving=false
  if(!o.count&&d<2.85){o.msg=o.line;o.time=1}
