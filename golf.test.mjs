@@ -4,7 +4,7 @@ import * as T from 'three'
 import {createGolfClub,restClub,equipClub,unequipClub,playerGrip,playerSocket,leadSocket} from './golf.js'
 import {createPose} from './motion.js'
 import {contactGap} from './contact.js'
-import {swings} from './club-combat.js'
+import {swings,clubPhase,followThroughEnd} from './club-combat.js'
 
 // Exercise the actual shoulder, wrist and finger hierarchy without a renderer.
 const ctx=new Proxy({createImageData:()=>({data:{set(){}}}),createRadialGradient:()=>ctx},
@@ -121,7 +121,7 @@ test('Kim releases his grip before the opening right hook and hits with his knuc
  boss.swing=null
 })
 
-for(const [style,duration,height] of [['sweep',.70,1.21],['outward',.73,1.30],['overhead',.84,1.54]]){
+for(const [style,duration,height] of [['sweep',.88,1.21],['outward',.90,1.30],['overhead',.84,1.54]]){
  test(style+' keeps both hands on the grip and the front foot planted through a rear heel pivot',()=>{
   equipClub(club,p)
   p.stance=0
@@ -176,7 +176,7 @@ for(const [style,duration,height] of [['sweep',.70,1.21],['outward',.73,1.30],['
      assert.ok(Math.min(grip(-.055).y,grip(.055).y)>crown.y+.085)
     }
     if(style==='overhead')assert.ok(head.y>2.44&&head.z<0)
-    else assert.ok(style==='outward'?head.x>1:head.x<-.9)
+    else assert.ok((style==='outward'?head.x> .30:head.x<-.30)&&head.z<-.95&&head.y>1.75)
    }
    if(phase===.43){
     assert.ok(Math.abs(head.x)<.02)
@@ -188,7 +188,7 @@ for(const [style,duration,height] of [['sweep',.70,1.21],['outward',.73,1.30],['
    }
    if(phase===.57){
     if(style==='overhead')assert.ok(head.y<.4&&head.z>1)
-    else assert.ok(style==='outward'?head.x<-.9:head.x>.9)
+    else assert.ok((style==='outward'?head.x<-.55:head.x>.55)&&head.z<.25)
    }
    previous={head,arms,elbows}
   }
@@ -258,7 +258,7 @@ test('queued return, overhead and airborne kick inherit the live grip without a 
   equipClub(club,p)
   state.air=0
   p.moving=false;p.stride=0;p.stance=1;p.prevAir=0;p.land=0
-  p.swing={type:'골프채',style:first,t:.705,side:-1,club:true}
+  p.swing={type:'골프채',style:first,t:followThroughEnd(club,first),side:-1,club:true}
   pose(p,dt)
   let last=tip()
   p.swing={type:fly?next:'골프채',style:next,t:0,side:-1,leg:fly,club:!fly,contact:fly?.46:.43}
@@ -312,12 +312,18 @@ test('Both horizontal swings coil beyond the shoulder, release through the same 
   equipClub(iron,player)
   const s=player.swing={type:'골프채',style,side:-1,club:true,duration:swings[style].duration}
   const dt=s.duration/400
-  let minHead=Infinity,minGrip=Infinity,contact,loadedElbows
+  let minHead=Infinity,minGrip=Infinity,finishHead=Infinity,finishGrip=Infinity,finishHeight=0,contact,loadedElbows
   for(let i=0;i<=400;i++){
    s.t=i/400;input.elapsed+=dt;tick(player,dt)
    const head=iron.localToWorld(new T.Vector3(.065,-.995,0))
    const grip=iron.position
    if(s.t<.43){minHead=Math.min(minHead,head.z);minGrip=Math.min(minGrip,grip.z)}
+   if(s.t>.58&&s.t<.82){
+    if(head.z<finishHead){finishHead=head.z;finishHeight=head.y}
+    finishGrip=Math.min(finishGrip,grip.z)
+   }
+   const face=player.head.localToWorld(new T.Vector3(0,.13,0))
+   assert.ok(new T.Line3(grip,head).closestPointToPoint(face,true,new T.Vector3()).distanceTo(face)>.20)
    for(const l of player.limbs){
     const palm=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())
     const shaft=iron.localToWorld(new T.Vector3(0,-l.j*playerGrip,0))
@@ -327,8 +333,22 @@ test('Both horizontal swings coil beyond the shoulder, release through the same 
    if(i===100)loadedElbows=player.limbs.map(l=>Math.abs(l.elbow.rotation.x))
    if(i===172)contact=head
   }
-  assert.ok(minHead<-.84&&minGrip<-.15,style+' rear reach '+minHead+' '+minGrip)
+  assert.ok(minHead<-1.05&&minGrip<-.24,style+' rear reach '+minHead+' '+minGrip)
+  assert.ok(finishHead<-.74&&finishGrip<-.025&&finishHeight>1.75,style+' full wrap '+finishHead+' '+finishGrip)
+  assert.ok(followThroughEnd(iron,style)>.81)
   assert.ok(Math.abs(loadedElbows[0]-loadedElbows[1])>.40,style+' differentiated arm flexion')
   assert.ok(Math.abs(contact.x)<.025&&contact.z>1.48&&contact.z<1.65)
+ }
+})
+
+
+test('Horizontal iron release accelerates through the unchanged impact frame, without reversing time',()=>{
+ const club=createGolfClub()
+ for(const style of ['sweep','outward','overhead']){
+  assert.equal(clubPhase(0,club,style),0)
+  assert.equal(clubPhase(.43,club,style),.43)
+  assert.equal(clubPhase(1,club,style),1)
+  for(let i=1;i<=400;i++)assert.ok(clubPhase(i/400,club,style)>clubPhase((i-1)/400,club,style))
+  if(style!=='overhead')assert.ok(clubPhase(.432,club,style)>.4324)
  }
 })

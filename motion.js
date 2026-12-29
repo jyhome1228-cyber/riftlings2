@@ -4,6 +4,7 @@ import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
 import {kickHeight,compression} from './npc-kick.js'
 import {golfFrame,clubHand} from './golf.js'
+import {clubPhase} from './club-combat.js'
 import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength,palmPad} from './contact.js'
 const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const {damp,clamp,smoothstep:ss,lerp}=MathUtils
@@ -377,7 +378,7 @@ export function createPose({p,dist,state}){
   head.rotation.x+=.158*sweep
  }
  if(flow>0)runTorso(o,w,flow)
- if(driving&&me)clubChain(o,swing.t,swing.style)
+ if(driving&&me)clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
  else if(hook)hookChain(o,t,side,aim)
  else if(grounded&&leg)kickChain(o,t,side,knee)
  else if(fly&&me&&!club)jumpChain(o,t,side)
@@ -643,9 +644,11 @@ export function createPose({p,dist,state}){
    const ready=(1-gait)*(1-ss(lift,0,.1))
    const reverse=swing?.style==='outward',over=swing?.style==='overhead'
    const lead=j===(reverse?-1:1)
-   const turn=driving?ss(swing.t,.242,.514)*(1-ss(swing.t,.687,.977)):0
+   const full=driving&&!over&&o.club?.userData?.kind==='golf'
+   const phase=driving?clubPhase(swing.t,o.club,swing.style):0
+   const turn=driving?ss(phase,.242,.514)*(1-ss(phase,full?.78:.687,full?.992:.977)):0
    const press=ready*turn*(lead?0:over?.51:1)
-   const twist=press*(reverse?-.43:.43)
+   const twist=press*(reverse?-1:1)*(full?.61:.43)
    const pivot=.196,initial=j*.205,angle=initial+twist
    toe=lerp(toe,angle,ready)
    x=lerp(x,j*.186+pivot*(S(initial)-S(angle)),ready)

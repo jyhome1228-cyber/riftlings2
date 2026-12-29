@@ -148,8 +148,9 @@ export function clubChain(o,t,style){
  const top=style==='overhead',side=style==='outward'?-1:1
  const back=pulse(t,.008,top?.224:.206,.43)
  const drive=pulse(t,.226,.403,.573)
- const carry=pulse(t,.43,top?.563:.624,.886)
- const brake=pulse(t,.673,.782,.909)
+ const full=!top&&o.club?.userData?.kind==='golf'
+ const carry=pulse(t,.43,top?.563:full?.684:.624,full?.963:.886)
+ const brake=pulse(t,full?.793:.673,full?.87:.782,full?.982:.909)
  const turn=side*(carry-back)
  body.position.y+=top?.016*back-.037*carry:-.053*back-.043*carry
  body.position.z-=.044*back-.056*carry+.027*brake

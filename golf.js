@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {bend} from './combat.js'
+import {clubPhase} from './club-combat.js'
 
 const {sin,cos,PI}=Math
 const {smoothstep:ss,lerp}=T.MathUtils
@@ -162,15 +163,17 @@ const forehand=[
 // The iron winds behind the trailing shoulder. The wrists turn over
 // later than the hips, then the grip crosses the usual contact plane.
 const fullSwing=[
- [.178,-.225,.669,.321,-.65,1.836],
- [.248,-.208,.647,.341,-.835,1.686],
- [.307,-.142,.587,.359,-.901,1.872],
+ [.174,-.220,.700,.318,-.765,1.91],
+ [.246,-.214,.706,.325,-1.015,1.735],
+ [.311,-.151,.605,.348,-1.008,1.86],
  [.362,-.078,.495,.376,-.904,1.91],
  ...forehand.slice(3,5),
- [.609,.135,.641,.307,.865,2.143],
- [.694,.091,.692,.267,.947,2.264],
- [.817,.065,.486,.31,.65,2.34],
- [.934,-.038,.29,.341,-.38,2.24]
+ [.580,.121,.542,.333,.88,1.78],
+ [.650,.132,.641,.306,1.025,1.96],
+ [.730,.125,.637,.28,1.045,2.12],
+ [.790,.130,.632,.278,1.00,2.16],
+ [.875,.065,.486,.31,.65,2.34],
+ [.972,-.038,.29,.341,-.38,2.24]
 ]
 const overhead=[
  [.16,-.093,.789,.296,-.62,2.68],
@@ -196,15 +199,19 @@ const toolOutward=[
  [.891,-.091,.323,.353,-1.134,2.02]
 ]
 const outward=[
- [.169,.168,.562,.327,.53,1.86],
- [.235,.183,.584,.348,.739,1.79],
- [.302,.153,.518,.357,.84,1.86],
+ [.094,.025,.467,.358,.18,2.12],
+ [.169,.155,.587,.335,.56,1.94],
+ [.243,.183,.584,.348,.81,1.79],
+ [.307,.153,.538,.357,.91,1.86],
  [.362,.081,.427,.405,.60,1.69],
- [.430,.046,.396,.444, .216,1.78],
+ [.430,.046,.396,.444,.216,1.78],
  [.514,-.106,.485,.38,-.743,1.892],
- [.631,-.113,.683,.296,-1.13,2.125],
- [.735,-.129,.631,.295,-1.14,2.18],
- [.891,-.091,.323,.353,-1.134,2.02]
+ [.592,-.137,.602,.319,-1.00,1.86],
+ [.666,-.154,.659,.301,-1.14,1.94],
+ [.744,-.135,.680,.295,-1.13,2.04],
+ [.806,-.140,.651,.294,-1.11,2.12],
+ [.889,-.096,.425,.329,-.89,2.14],
+ [.972,-.091,.323,.353,-1.134,2.02]
 ]
 
 // Cubic tangents preserve velocity across impact instead of pausing to
@@ -272,7 +279,7 @@ export function clubHand(o,l){
   wristAxis.set(0,-1,0).applyQuaternion(qHand)
   forearmAxis.set(0,-1,0).applyQuaternion(elbow.quaternion).applyQuaternion(arm.quaternion)
   const flex=forearmAxis.angleTo(wristAxis)
-  const correction=ss(flex,.79,1.13)*.32*ss(Math.max(wind,elbowFinish),.15,.71)
+  const correction=ss(flex,.79,1.13)*(j<0?.78:strokeSide===1?.60:.42)*ss(Math.max(wind,elbowFinish),.15,.71)
   if(correction){
    armAxis.copy(wrist).sub(arm.position).normalize()
    pole.addScaledVector(armAxis,-pole.dot(armAxis)).normalize()
@@ -301,6 +308,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // Slide the trail hand down the mop handle to oppose its extra torque.
  handGap=mop?-.097:umbrella?-.047:playerGrip
  const swinging=o.swing?.type==='골프채'
+ if(swinging)t=clubPhase(t,club,o.swing.style)
  let flight=flights.get(o)
  if(!flight){
   flight={current:newPose(),prior:newPose()}
@@ -330,12 +338,12 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  flight.t=t
  const path=top?overhead:reverse?(mop||umbrella?toolOutward:outward):wide?fullSwing:forehand
  const prepare=swinging?ss(t,0,top?.204:reverse?(backhand?.249:.246):wide?.211:.209):0
- const amount=(flight.join&&swinging?1:prepare)*(1-ss(t,.679,.97))
+ const amount=(flight.join&&swinging?1:prepare)*(1-ss(t,horizontal?.77:.679,horizontal?.985:.97))
  const direction=top?.21:reverse?-1:1
  // Hips start turning before the chest. Load onto the back knee, drive
  // forward through contact, and catch the momentum on the forward leg.
  // Pelvis leads, rib cage trails, then weight settles past the lead foot.
- const settle=ss(t,.46,.63)*(1-ss(t,.65,.905))
+ const settle=ss(t,.46,horizontal?.69:.63)*(1-ss(t,horizontal?.78:.65,horizontal?.96:.905))
  const hip=(2*ss(t,.203,.559)-1)*direction
  const shoulder=(2*ss(t,.281,.586)-1)*direction
  const drive=ss(t,.241,.465)*(1-ss(t,.469,.679))
@@ -346,9 +354,9 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // around the opposite shoulder. Match the existing strike plane at .43.
  const ready=!leg&&!o.dodge&&!o.roll&&!seat?(1-amount)*(1-.78*(o.footwork?.run||0)):0
  const coil=!swinging||top?0:direction*(-ss(t,.01,.218)*(1-ss(t,.238,.43))+
-  ss(t,.43,.61)*(1-ss(t,.71,.91)))
+  ss(t,.43,horizontal?.65:.61)*(1-ss(t,horizontal?.78:.71,horizontal?.97:.91)))
  const load=!swinging?0:top?lift:ss(t,0,.215)*(1-ss(t,.26,.43))
- const finish=!swinging?0:top?compress:ss(t,.43,.58)*(1-ss(t,.64,.922))
+ const finish=!swinging?0:top?compress:ss(t,.43,horizontal?.645:.58)*(1-ss(t,horizontal?.77:.64,horizontal?.956:.922))
  body.position.x=lerp(body.position.x,.065*hip,amount)+.045*coil
  body.position.y-=.034*ready+.028*amount*(1-drive)+.033*load*(top?0:1)+.032*finish
  body.rotation.y-=.146*ready
@@ -378,7 +386,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // Match the target at contact. The pelvis starts to unwind first,
  // then the ribs, while the head remains turned towards the target.
  if(horizontal||((mop||umbrella)&&swinging&&!top)){
-  const scale=horizontal?(backhand?-.93:1.06):(mop?.64:.8)*direction
+  const scale=horizontal?(backhand?-1.63:1.74):(mop?.64:.8)*direction
   const draw=ss(t,.008,.196)
   const turn=draw*(1-ss(t,.184,.38))
   const lag=draw*(1-ss(t,.227,.405))
@@ -387,6 +395,16 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   head.rotation.y+=.258*lag*scale
   body.position.z-=.078*turn*Math.abs(scale)
   body.position.y+=.032*turn*Math.abs(scale)
+ }
+ if(horizontal){
+  // Let the hips finish turning before the club comes around the
+  // back of the far shoulder. The head spots the target and then follows.
+  const wrap=ss(t,.464,.668)*(1-ss(t,.782,.975))
+  body.rotation.y+=direction*.21*wrap
+  torso.rotation.y+=direction*.31*wrap
+  body.position.x+=direction*.034*wrap
+  torso.rotation.x-=.058*wrap
+  head.rotation.y-=direction*.10*wrap
  }
  if(join){
   body.position.y-=liftY
@@ -415,7 +433,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  while(i<path.length-2&&t>path[i+1][0])i++
  // Delay the club head, then release it through the unchanged strike point.
  const release=(t-.43)*ss(t,.347,.427)*(1-ss(t,.433,.519))
- const whip=top?0:direction*(wide?4.5:backhand?3.24:mop?1.65:1.24)*release
+ const whip=top?0:direction*(wide?5.4:backhand?4.5:mop?1.65:1.24)*release
  const yaw=lerp(lerp(carryYaw,sample(path,t,i,4)+whip,amount),prior.yaw??0,join)
  const weight=mop?-.076:umbrella?.051:0
  // Brake the longer mop after contact, before its cotton head clips the floor.
@@ -433,11 +451,15 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  rollR=lerp(lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,amount),prior.right??0,join)
  const hinge=horizontal?direction*.19*ss(t,0,.192)*(1-ss(t,.311,.425)):0
  rollL=lerp(lerp(1.58,PI+.687*yaw-.537*wristLift,amount)+hinge,prior.left??0,join)
+ if(horizontal){
+  rollR-=.39*ss(yaw,.22,.83)*(1-join)
+  rollL+=.22*ss(yaw,.22,.83)*(1-join)
+ }
  // Articulate the elbow plane throughout loading and the finish.
  // Carry and overhead continue to use the more vertical elbow path.
  strokeSide=direction
  wind=horizontal?ss(t,.04,.182)*(1-ss(t,.23,.408))*(1-join):0
- elbowFinish=horizontal?ss(t,.43,.624)*(1-ss(t,.704,.92))*(1-join):0
+ elbowFinish=horizontal?ss(t,.43,.681)*(1-ss(t,.777,.97))*(1-join):0
  fitGrip(o)
  if(swinging){
   current.hip.copy(body.position)

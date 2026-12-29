@@ -1,9 +1,9 @@
 // Each target can be hit once as the club crosses the target.
 // +X is the actor's left. The backhand sends the target to the right.
 export const swings={
- sweep:{label:'가로 스윙',duration:.70,damage:38,deflection:.24,limit:3},
+ sweep:{label:'가로 스윙',duration:.88,damage:38,deflection:.24,limit:3},
  overhead:{label:'내려찍기',duration:.84,damage:48,deflection:0,limit:1},
- outward:{label:'바깥 스윙',duration:.73,damage:36,deflection:-.36,limit:3}
+ outward:{label:'바깥 스윙',duration:.90,damage:36,deflection:-.36,limit:3}
 }
 const tools={
  umbrella:{
@@ -20,6 +20,15 @@ const tools={
 export function weaponSwing(node,style){
  const kind=node?.userData?.kind
  return (tools[kind]||swings)[style]
+}
+// Extend the wind-up and finish in real time while retaining a fast release.
+export function clubPhase(t,node,style){
+ if(node?.userData?.kind!=='golf'||style==='overhead')return t
+ const smooth=(a,b)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u)}
+ return t+.26*(t-.43)*smooth(.30,.425)*(1-smooth(.435,.56))
+}
+export function followThroughEnd(node,style){
+ return node?.userData?.kind==='golf'&&style!=='overhead'?.825:.705
 }
 export function weaponOffset(node){
  return node?.userData?.kind==='mop'?.235:node?.userData?.kind==='umbrella'?-.185:0

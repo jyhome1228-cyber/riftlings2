@@ -251,7 +251,8 @@ function carry(o,t,w){
  if(t<.19&&o.roll.windup?.club){
   const start=o.roll.windup.club,u=ss(t,0,.19)
   club.quaternion.copy(start)
-  if(v.copy(down).applyQuaternion(start).x>.25){
+  v.copy(down).applyQuaternion(start)
+  if(v.x>.25||v.z<-.35){
    inv.setFromEuler(e.set(-2.382,.157,0,'YXZ')).multiply(joint.setFromAxisAngle(up,-PI/2))
    club.quaternion.slerp(inv,u).slerp(inv.slerp(q,u),u)
   }else club.quaternion.slerp(q,u)

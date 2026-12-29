@@ -16,7 +16,7 @@ import {washroomProps,washroomPose} from './washroom-pose.js'
 import {strikeFeedback} from './impact.js'
 import {officeReactions} from './office-reactions.js'
 import {tryFlyingKick} from './npc-kick.js'
-import {weaponOffset,weaponSwing,nextSwing,swingVictims,traceClub} from './club-combat.js'
+import {followThroughEnd,weaponOffset,weaponSwing,nextSwing,swingVictims,traceClub} from './club-combat.js'
 import {meleeRack} from './melee-weapons.js'
 import {gestures,advanceMove,inLane,evading} from './gestures.js'
 import {agilityPose,windup} from './agility.js'
@@ -1980,8 +1980,9 @@ function update(dt){
  const s=o.swing
  if(s){
  const contact=s.contact||.43
- if(o===p&&s.club&&!s.warned&&s.t>.12){s.warned=true;officeNoise('스윙',null,s.weapon)}
- if(!s.whoosh&&s.t>(s.dive?.064:s.club?.235:.12)){
+ const fullStroke=s.club&&s.weapon?.userData.kind==='golf'&&s.style!=='overhead'
+ if(o===p&&s.club&&!s.warned&&(fullStroke?s.t*s.duration>.08:s.t>.12)){s.warned=true;officeNoise('스윙',null,s.weapon)}
+ if(!s.whoosh&&s.t>(s.dive?.064:fullStroke?.315:s.club?.235:.12)){
   s.whoosh=true
   thud(audio,'swish',s.club?1.14:s.leg?.88:s.rear?.77:.52)
  }
@@ -2067,7 +2068,7 @@ function update(dt){
  }
  if(o===p&&s.dive&&s.rollOut&&s.t>=.54){
   cancelDive(p);evade(0)
- }else if(s.t>=1||o===p&&s.done&&s.t>(s.club?.705:.72)&&(chainKick||queueHook||clubQueued||spinQueued)){
+ }else if(s.t>=1||o===p&&s.done&&s.t>(s.club?followThroughEnd(s.weapon,s.style):.72)&&(chainKick||queueHook||clubQueued||spinQueued)){
  if(s.dive)cancelDive(o)
  else o.swing=null
  if(o===p){
@@ -2235,10 +2236,10 @@ function actionCamera(){
  const a=p.root.rotation.y,dx=S(a),dz=C(a)
  const tuck=r?T.MathUtils.smoothstep(r.t,.05,.39)*(1-T.MathUtils.smoothstep(r.t,.62,.96)):0
  const arc=high?1-T.MathUtils.smoothstep(s.t,.32,.68):0
- const forward=s?.dive?.44:r?.09:wide?.28:club?(high?.29:.49):fly?.43:throwTime?.23:p.pos.distanceTo(s.target)*.5
+ const forward=s?.dive?.44:r?.09:wide?.18:club?(high?.29:.49):fly?.43:throwTime?.23:p.pos.distanceTo(s.target)*.5
  const height=s?.dive?.96-.38*T.MathUtils.smoothstep(s.t,.24,.48)*(1-T.MathUtils.smoothstep(s.t,.64,.92)):r?.912-.41*tuck:high?1.14+.60*arc:club?1.29:fly?1.51:throwTime?1.26:s.leg?1.16:1.51
- const radius=s?.dive?2.39:r?2.11-.62*tuck:wide?2.57:high?2.39+.29*arc:club?2.08:fly?1.88:throwTime?2.16:s.leg?1.62:1.07
- const width=s?.dive?1.55:r?.85:wide?1.93:club?1.38:fly?1.06:.94
+ const radius=s?.dive?2.39:r?2.11-.62*tuck:wide?2.76:high?2.39+.29*arc:club?2.08:fly?1.88:throwTime?2.16:s.leg?1.62:1.07
+ const width=s?.dive?1.55:r?.85:wide?2.12:club?1.38:fly?1.06:.94
  const dist=max(radius,width/(camera.aspect*Math.tan(camera.fov*PI/360)))
  shotFocus.set(p.pos.x+dx*forward,height,p.pos.z+dz*forward)
  for(const side of [s?.side||-1,-(s?.side||-1)]){

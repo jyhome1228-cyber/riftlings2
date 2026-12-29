@@ -576,11 +576,13 @@ test('Club input chains, direct overhead and right mouse backhand while on foot'
  const {p,kim,camera,staff}=state()
  tap('KeyB')
  hit();assert.equal(p.swing.style,'sweep')
+ const outgoing=p.swing
  step(4)
  const watching=staff.filter(o=>o.witness?.style==='shield')
  assert.ok(watching.length&&watching.length<=3)
  assert.ok(watching.every(o=>!o.responder&&!o.count))
  hit();until(()=>p.swing?.style==='overhead')
+ assert.ok(outgoing.t>=.825,'retain the entire follow-through before the queued strike')
  assert.equal(kim.hp,82)
  until(()=>p.swing.t>=.23)
  const head=p.club.localToWorld(p.pos.clone().set(.065,-.995,0)).project(camera)
