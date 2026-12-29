@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3 as V} from 'three'
 import {createPose} from './motion.js'
+import {contactGap,strikePoint} from './contact.js'
 
 function rig(){
  const add=(parent,x=0,y=0,z=0)=>{
@@ -82,4 +83,55 @@ test('Face receives the active line only while the speaker is alive',()=>{
  p.hp=0
  tick()
  assert.equal(p.line,false)
+})
+
+test('Open palm meets the rear of a seated head from angled approaches and sweeps across it',()=>{
+ for(const angle of [-60,-30,0,30,60]){
+  const {p,state}=rig(),target=rig().p
+  target.i=1
+  target.pos.z=.655
+  target.root.rotation.y=angle*Math.PI/180
+  target.seatBlend=1
+  const pose=createPose({p,state:()=>state,dist:()=>.655})
+  const swing=p.swing={type:'오른훅',rear:true,target,side:-1,contact:.49,duration:.49,t:0}
+  const {arm,elbow,hand,fingers}=p.limbs[0]
+  const last=[arm,elbow,hand].map(n=>n.quaternion.clone())
+  for(let i=0;i<=200;i++){
+   swing.t=i/200
+   state.elapsed+=.49/200
+   pose(target,.49/200)
+   pose(p,.49/200)
+   if(i===48)assert.ok(strikePoint(p).x<-.245&&strikePoint(p).y>1.46)
+   if(i===98){
+    assert.ok(contactGap(p)<.002)
+    assert.ok(target.head.worldToLocal(strikePoint(p)).z<-.079)
+    assert.ok(Math.abs(fingers.rotation.z)<.16)
+   }
+   if(i===124)assert.ok(strikePoint(p).x>.068)
+   let j=0
+   for(const node of [arm,elbow,hand]){
+    if(i)assert.ok(last[j].angleTo(node.quaternion)<.24,'wrist or elbow flipped at '+angle+' / '+i)
+    last[j++].copy(node.quaternion)
+   }
+  }
+ }
+})
+
+test('Rear impact dips the head towards the desk while the hips stay on the chair',()=>{
+ const {p,state}=rig(),worker=rig().p
+ worker.i=1
+ worker.seatBlend=1
+ const pose=createPose({p,state:()=>state,dist:()=>.655})
+ const at=t=>{
+  state.elapsed=5+t
+  worker.hit=.34-t
+  worker.react='뒤통수'
+  pose(worker,.01)
+  return worker.head.localToWorld(new V(0,.16,0))
+ }
+ const start=at(0),height=worker.body.position.y
+ const dip=at(.104)
+ assert.ok(dip.z>start.z+.245&&dip.y<start.y-.13)
+ assert.ok(Math.abs(worker.body.position.y-height)<.01)
+ assert.ok(at(.34).distanceTo(start)<.025)
 })

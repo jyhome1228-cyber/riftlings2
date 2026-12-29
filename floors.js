@@ -80,8 +80,10 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  const planned=blockers.filter(b=>!leaves.has(b))
  const inside=(r,x,z,pad)=>!r.pane?.broken&&Math.abs(x-r[0])<r[2]+pad&&Math.abs(z-r[1])<r[3]+pad
  const car=elevator()
- function animate(dt,p,sound,crowd=[]){
+ function animate(dt,p,sound,crowd=[],blocked){
   for(const door of portals){
+   // Use the same safety reversal as for someone standing on the track.
+   if(door.closing&&blocked?.(door)){door.update(dt,door,sound);continue}
    const actor=crowd.find(o=>o.hp&&door.obstructed(o.pos))
    door.update(dt,door.obstructed(p)?p:actor?.pos||p,sound)
   }

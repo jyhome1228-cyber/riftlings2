@@ -23,9 +23,16 @@ export function prepare(blocks,solids,moving,items=[]){
  for(const r of blocks){
   const [x,z,w,d,height=.78]=r
   const b=block(x,height/2,z,w,height/2,d)
+  if(r.station)r.station.collider=b
   if(r.item){r.item.mount=b;b.prop=r.item}
  }
  for(const it of items){
+  if(it.kind==='laptop'){
+   const {x,y,z}=it.node.position
+   it.mount=block(x,y+.128,z-.16,.237,.123,.018)
+   it.mount.prop=it
+   continue
+  }
   if(it.kind!=='monitor'&&it.kind!=='pot')continue
   const {x,y,z}=it.node.position
   it.mount=it.kind==='monitor'?block(x,y+.092,z,.404,.238,.035):block(x,y,z,it.halfWidth,it.halfHeight*.86,it.halfDepth)
@@ -96,11 +103,12 @@ export function simulate(dt){
 // Capture contacts during the solver pass. The caller may safely change
 // bodies, unbatch a screen or spawn fragments once the step has finished.
 export function toss(node,velocity,it){
- const chair=it.kind==='chair',screen=it.kind==='monitor',pot=it.kind==='pot'
- const shape=it.bulky?new P.Box(new P.Vec3(it.halfWidth,it.halfHeight,it.halfDepth)):
+ const chair=it.kind==='chair',laptop=it.kind==='laptop',screen=it.kind==='monitor',pot=it.kind==='pot'
+ const shape=laptop?new P.Box(new P.Vec3(.238,.014,.155)):it.bulky?new P.Box(new P.Vec3(it.halfWidth,it.halfHeight,it.halfDepth)):
   new P.Sphere(it.title?.094:.085)
- const b=new P.Body({mass:chair?6.4:screen?3.2:pot?2.2:.46,shape,
+ const b=new P.Body({mass:chair?6.4:laptop?1.62:screen?3.2:pot?2.2:.46,shape,
   angularDamping:it.bulky?.3:.57,linearDamping:.033,allowSleep:true,sleepTimeLimit:.52,sleepSpeedLimit:.18})
+ if(laptop)b.addShape(new P.Box(new P.Vec3(.238,.136,.009)),new P.Vec3(0,.131,-.169),new P.Quaternion().setFromEuler(-.15,0,0))
  b.prop=it
  b.addEventListener('collide',e=>{
   if(!it.live)return
@@ -112,7 +120,7 @@ export function toss(node,velocity,it){
  })
  b.position.copy(node.position);b.quaternion.copy(node.quaternion)
  b.velocity.copy(velocity)
- const spin=chair?3.15:screen?4.15:pot?5.2:10
+ const spin=it.dropped?.6:chair?4.2:laptop?6.1:screen?4.15:pot?5.2:10
  b.angularVelocity.set(-velocity.z*spin/9,spin*.34,velocity.x*spin/9+spin*.21)
  world.addBody(b)
  return b

@@ -5,6 +5,23 @@ export function selectable(it){
  return !it.broken&&!it.owner&&(!it.b||(!it.live&&it.b.velocity.lengthSquared()<.36))
 }
 
+// Test the whole chair, including a tipped backrest. The sliding panels
+// may retract away from a chair, but must never sweep through it to close.
+export function chairInTrack(door,chairs){
+ if(!door||!door.open&&!door.moving)return null
+ const along=door.cross?'z':'x',across=door.cross?'x':'z'
+ const half=door.rectangles[0][door.cross?3:2]*door.rectangles.length
+ for(const it of chairs){
+  const b=it.b
+  if(!b||it.owner||abs(b.position[across]-door[across])>1||abs(b.position[along]-door[along])>half+1)continue
+  if(b.aabbNeedsUpdate)b.updateAABB()
+  const {lowerBound:lo,upperBound:hi}=b.aabb
+  if(lo[along]<door[along]+half&&hi[along]>door[along]-half&&lo[across]<door[across]+.077&&
+     hi[across]>door[across]-.077&&hi.y>0&&lo.y<door.rectangles[0][4])return it
+ }
+ return null
+}
+
 // Aim bias favours the item in front but keeps a nearby book reachable
 // without precision aiming. R or the touch cycle key chooses stacked items.
 export function candidates(items,who,yaw,clear){
@@ -29,13 +46,14 @@ export function candidates(items,who,yaw,clear){
 export function breakableAhead(items,who,fx,fz,range,clear,margin=.08){
  let best=null
  for(const it of items){
-  if(!selectable(it)||!['monitor','pot'].includes(it.kind))continue
+  if(!selectable(it)||!['monitor','pot','laptop'].includes(it.kind))continue
   const v=it.node.position,x=v.x-who.x,z=v.z-who.z
   const d=x*fx+z*fz,lateral=abs(x*fz-z*fx)
   const radius=abs(fz)*it.halfWidth+abs(fx)*it.halfDepth
   if(d<.09||d>range+radius*.36||lateral>radius+margin||
     (best&&best.distance<=d)||!clear(who,v))continue
-  const point=v.clone();point.y+=it.kind==='monitor'?.095:0
+  const point=v.clone();point.y+=it.kind==='monitor'?.095:it.kind==='laptop'?.132:0
+  if(it.kind==='laptop')point.z-=.166
   best={prop:it,distance:d,point}
  }
  return best
@@ -44,7 +62,7 @@ export function breakableAhead(items,who,fx,fz,range,clear,margin=.08){
 // Projectile launch solves a ballistic arc. The angle is corrected only
 // towards a nearby target inside a narrow cone. Empty space remains free aim.
 export function launchVelocity(it,origin,angle,pitch,target,enemy=false){
- const fx=sin(angle),fz=cos(angle),speed=it.kind==='chair'?7.9:it.bulky?8.8:11.1
+ const fx=sin(angle),fz=cos(angle),speed=it.kind==='chair'?9.1:it.kind==='laptop'?10.7:it.bulky?8.8:11.1
  if(target){
   const x=target.x-origin.x,z=target.z-origin.z,d=hypot(x,z)
   if(d>.17){

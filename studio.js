@@ -307,7 +307,7 @@ function graphics(){
 }
 
 // All furniture dimensions are in metres. The lights, loose objects and collision volumes live in main.js.
-export function dressStudio({room,mesh,oak,items=[],scene=room}){
+export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch}){
  const art=graphics()
  // Build each movable object in the same coordinates as the rest of the
  // workstation. Its local origin is the centre of its collision volume.
@@ -566,6 +566,9 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
  keyFaces.setAttribute('uv',new T.Float32BufferAttribute(coords,2))
  keyFaces.setIndex(indices);keyFaces.computeVertexNormals()
  function desk(x,z,id,station){
+  const table=stations[station]
+  // Only build two extra groups per desk. All details still batch by finish.
+  const first=room.children.length
   const trim=[0x5a6a71,0x46606a,0x75858a,0x777b77][station>>2]
   solid(oak,x,.755,z,1,1,1,tops[(id*3+Math.floor(id/4))%4])
   solid(0x886442,x,.737,z+.49,2.044,.005,.003)
@@ -576,6 +579,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
    solid(steel,x+s*.94,.028,z,.078,.047,.846)
    solid(alu,x+s*.94,.683,z,.073,.064,.854)
   }
+  const frameEnd=room.children.length
   // Pedestal drawers with recessed pulls and a lock.
   solid(0x888f8e,x+.65,.364,z+.08,.471,.643,.706)
   solid(steel,x+.65,.023,z+.08,.422,.046,.643)
@@ -589,6 +593,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   }
   solid(alu,x+.828,.619,z+.454,.023,.023,.009,wheel)
   solid(black,x+.828,.619,z+.462,.003,.013,.004)
+  const drawerEnd=room.children.length
   solid(trim,x,1.011,z-.47,1,1,1,divider).material=cloth
   solid(alu,x,1.274,z-.47,2.035,.009,.028)
   for(const s of [-1,1]){
@@ -646,9 +651,11 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
    solid([slate,0x3f4d58,0x373f44,0x5c5550][id%4],x+.046,.784,z+.2,.832,.003,.361).material=cloth
    solid(0x708088,x+.046,.7856,z+.375,.819,.0005,.0016)
   }
+  if(!table?.laptop){
   solid(black,x,.795,z+.186,1,1,1,keyboard)
   for(const key of keyRows)solid(key.ink,x+key.x,.81,z+key.z,key.width,.012,.022)
   solid(art.paper,x,0,z,1,1,1,keyFaces)
+  }
   solid(steel,x+.342,.799,z+.207,.071,.049,.123,mouse).rotation.y=-.12
   solid(0x20272b,x+.344,.821,z+.189,.0025,.0018,.035).rotation.y=-.12
   solid(0x1a2428,x+.337,.821,z+.236,.008,.003,.009,mouse)
@@ -700,6 +707,19 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
    // A colour strip and a pencil laid beside the monitor base.
    image(art.palette,x+.449,.783,z-.225,.112,.164,.132*cos(id),-PI/2)
    solid(id%4===1?0xb75e35:steel,x+.344,.788,z-.201,.008,.164,.008,rod).rotation.set(PI/2,0,.17)
+  }
+  if(table&&batch){
+   const top=table.top=new T.Group(),legs=table.legs=new T.Group()
+   const pedestal=table.pedestal=new T.Group()
+   top.position.set(x,.755,z);legs.position.set(x,.365,z);pedestal.position.set(x+.65,.36,z)
+   const fixed=room.children.slice(first)
+   // The first four meshes are the slab, moulding and cable tray.
+   fixed.forEach((m,index)=>{
+    const i=index+first
+    const g=index<4||i>=drawerEnd?top:i<frameEnd?legs:pedestal
+    m.position.sub(g.position);g.add(m)
+   })
+   for(const g of [top,legs,pedestal]){batch(g);room.add(g)}
   }
  }
  // Curved leaves with a central vein, a raised tip and a darker underside.

@@ -95,7 +95,7 @@ test('neither leg snaps straight at take-off or touchdown, including a late jump
 
 test('palms stay on the object when lifting, running, turning, drinking and throwing',()=>{
  const {p,state,tick}=fixture()
- for(const [label,kind,y,x] of [['모니터','monitor',1.114,.395],['의자','chair',.558,.279],
+ for(const [label,kind,y,x] of [['모니터','monitor',1.114,.395],['의자','chair',.558,.279],['노트북','laptop',.788,.238],
   ['화분','pot',.618,.209],['책',null,.81,-.088],['다이어리',null,.81,-.088],['서류철',null,.81,-.14],['머그컵',null,.86,.093]]){
   p.pos.set(0,0,0);p.root.rotation.y=0
   const item=state.holding={kind,label,bulky:!!kind,start:new V(0,y,.82),rot:new Quaternion(),node:group()}
@@ -197,4 +197,37 @@ test('spinning heel folds back into the jump and knees absorb the landing',()=>{
  assert.ok(maxStep<.27)
  assert.ok(low<.83&&p.body.position.y>.89)
  assert.ok(last.y>.059&&last.y<.073)
+})
+
+test('chair clears the crown either way round and laptop rises on both palms before release',()=>{
+ // Measure the skull centre in the moving prop's local space against
+ // the actual chair seat, back and casters, or the laptop deck and lid.
+ const chair=[[0,-.083,0,.5,.09,.49],[0,.26,.232,.49,.586,.067],[0,-.50,0,.656,.10,.65],[0,-.31,0,.08,.42,.08]]
+ const laptop=[[0,0,0,.476,.02,.31],[0,.137,-.184,.476,.27,.038]]
+ for(const kind of ['chair','laptop'])for(const yaw of [0,1.64,Math.PI]){
+  const {p,state,tick}=fixture()
+  const item=state.holding={kind,bulky:true,node:group(),start:new V(0,kind==='chair'?.558:.788,.77),
+   rot:new Quaternion().setFromAxisAngle(new V(0,1,0),yaw)}
+  for(let i=0;i<91;i++){
+   state.reachTime=Math.max(0,.78-i/60)
+   state.throwTime=i>=71?.54-(i-71)/60:0
+   tick()
+   const f=carryFrame(p,item)
+   const crown=p.head.localToWorld(new V(0,.096,0))
+   const c=crown.clone().sub(f.position).applyQuaternion(f.quaternion.clone().invert())
+   for(const [x,y,z,w,h,d] of kind==='chair'?chair:laptop){
+    const gap=Math.hypot(Math.max(0,Math.abs(c.x-x)-w/2),Math.max(0,Math.abs(c.y-y)-h/2),Math.max(0,Math.abs(c.z-z)-d/2))
+    assert.ok(gap>.147,kind+' head clearance '+gap+' at frame '+i)
+   }
+   if(i<18)continue
+   for(const l of p.limbs){
+    const hand=l.hand.localToWorld(new V(0,-.056,0))
+    const point=f.grip.clone()
+    point.x*=l.j*f.dir
+    assert.ok(hand.distanceTo(point.applyQuaternion(f.quaternion).add(f.position))<.002)
+    if(i>=47&&i<=71)assert.ok(hand.y>crown.y+.31,kind+' did not reach overhead')
+   }
+   if(i===90)assert.ok(f.position.z>.63&&f.position.y>1.35,kind+' must travel forward on release')
+  }
+ }
 })

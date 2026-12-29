@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createGolfClub,restClub,equipClub,unequipClub,playerGrip,playerSocket} from './golf.js'
+import {createGolfClub,restClub,equipClub,unequipClub,playerGrip,playerSocket,leadSocket} from './golf.js'
 import {createPose} from './motion.js'
 import {palmLength} from './contact.js'
 import {swings} from './club-combat.js'
@@ -29,12 +29,12 @@ const pose=createPose({p,dist:()=>.77,state:()=>state})
 const tip=()=>club.localToWorld(new T.Vector3(.065,-.995,0))
 const palm=limb=>limb.hand.localToWorld(new T.Vector3(0,-palmLength,0))
 const grip=y=>club.localToWorld(new T.Vector3(0,y,0))
-function checkRightHand(){
- const [right,left]=p.limbs
- assert.ok(right.hand.localToWorld(playerSocket.clone()).distanceTo(grip(playerGrip))<.002)
- const line=new T.Line3(grip(.155),tip())
- const free=palm(left)
- assert.ok(free.distanceTo(line.closestPointToPoint(free,true,new T.Vector3()))>.15)
+function checkBothHands(){
+ for(const l of p.limbs){
+  const socket=l.j<0?playerSocket:leadSocket
+  assert.ok(l.hand.localToWorld(socket.clone()).distanceTo(grip(-l.j*playerGrip))<.0001)
+ }
+ assert.ok(grip(playerGrip).distanceTo(grip(-playerGrip))>.105)
  assert.ok(new T.Box3().setFromObject(club,true).min.y>0)
 }
 
@@ -67,7 +67,7 @@ test('the boss practises with two hands',()=>{
 })
 
 for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['overhead',.74,1.54]]){
- test(style+' keeps one grip and both feet planted through impact and recovery',()=>{
+ test(style+' keeps both hands on the grip and both feet planted through impact and recovery',()=>{
   equipClub(club,p)
   p.stance=0
   p.swing={type:'골프채',style,t:0,duration,side:-1,club:true}
@@ -79,28 +79,32 @@ for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['
    const dt=duration/samples
    state.elapsed+=dt
    pose(p,dt)
-   checkRightHand()
+   checkBothHands()
    const elbows=p.limbs.map(l=>l.elbow.getWorldPosition(new T.Vector3()))
-   const head=tip(),wrist=grip(playerGrip)
-   // Use the dressed hand's actual finger line to check the full grip width,
-   // not just a single point in the centre of the palm.
-   const {hand,arm,fingers}=p.limbs[0]
-   const row=new T.Vector3(0,0,1).applyQuaternion(fingers.getWorldQuaternion(new T.Quaternion()))
-   for(const edge of [-.031,.031]){
-    const pad=hand.localToWorld(new T.Vector3(.041,-.065,0)).addScaledVector(row,edge)
-    assert.ok(pad.distanceTo(grip(playerGrip+edge))<(style==='overhead'?.0015:.006))
-   }
-   const shoulder=arm.quaternion.clone(),knuckles=hand.getWorldQuaternion(new T.Quaternion())
-   assert.ok(Math.abs(hand.rotation.x)<1.04)
-   assert.ok(Math.abs(p.limbs[0].elbow.rotation.x)<2.46)
+   const head=tip(),arms=[]
    for(const l of p.limbs){
+    const {hand,arm,fingers}=l
+    const row=new T.Vector3(0,0,1).applyQuaternion(fingers.getWorldQuaternion(new T.Quaternion()))
+    const socket=l.j<0?playerSocket:leadSocket
+    for(const edge of [-.031,.031]){
+     const pad=hand.localToWorld(socket.clone()).addScaledVector(row,edge)
+     assert.ok(pad.distanceTo(grip(-l.j*playerGrip-edge))<.0001)
+    }
+    const shoulder=arm.quaternion.clone(),knuckles=hand.getWorldQuaternion(new T.Quaternion())
+    const wrist=grip(-l.j*playerGrip)
+    assert.ok(Math.abs(hand.rotation.x)<1.04)
+    assert.ok(new T.Vector3(0,-1,0).applyQuaternion(hand.quaternion).y<-Math.cos(1.04))
+    assert.ok(Math.abs(l.elbow.rotation.x)<2.46)
     const ankle=l.shoe.getWorldPosition(new T.Vector3())
     assert.ok(Math.abs(ankle.y-.061)<.002)
+    arms.push({wrist,shoulder,knuckles})
    }
    if(previous){
-    assert.ok(previous.wrist.distanceTo(wrist)/dt<12)
-    assert.ok(previous.shoulder.angleTo(shoulder)/dt<26)
-    assert.ok(previous.knuckles.angleTo(knuckles)/dt<(style==='overhead'?46:57))
+    for(const [j,a] of arms.entries()){
+     assert.ok(previous.arms[j].wrist.distanceTo(a.wrist)/dt<12)
+     assert.ok(previous.arms[j].shoulder.angleTo(a.shoulder)/dt<26)
+     assert.ok(previous.arms[j].knuckles.angleTo(a.knuckles)/dt<(style==='overhead'?46:57))
+    }
     for(let j=0;j<2;j++)assert.ok(previous.elbows[j].distanceTo(elbows[j])/dt<12)
     assert.ok(previous.head.distanceTo(head)/dt<50)
    }
@@ -109,7 +113,7 @@ for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['
     else assert.ok(style==='outward'?head.x>1:head.x<-.9)
    }
    if(phase===.43){
-    assert.ok(Math.abs(head.x)<.05)
+    assert.ok(Math.abs(head.x)<.02)
     assert.ok(Math.abs(head.y-height)<.05)
     assert.ok(head.z>1.48&&head.z<1.65)
     const velocity=head.clone().sub(previous.head).divideScalar(dt)
@@ -120,12 +124,12 @@ for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['
     if(style==='overhead')assert.ok(head.y<.4&&head.z>1)
     else assert.ok(style==='outward'?head.x<-.9:head.x>.9)
    }
-   previous={head,wrist,elbows,knuckles,shoulder}
+   previous={head,arms,elbows}
   }
  })
 }
 
-test('player keeps a single grip while walking, running, guarding, crouching and kicking',()=>{
+test('player keeps both hands on the grip while walking, running, guarding, crouching and kicking',()=>{
  equipClub(club,p)
  p.swing=null
  for(let i=0;i<240;i++){
@@ -138,7 +142,7 @@ test('player keeps a single grip while walking, running, guarding, crouching and
   state.crouch=i>=150&&i<174
   if(i>=180)p.swing={type:'발차기',t:(i-180)/60,leg:true,side:-1}
   pose(p,1/60)
-  checkRightHand()
+  checkBothHands()
  }
 })
 
@@ -169,8 +173,10 @@ test('grip stays seated on a running jump and through the landing',()=>{
   if(input.elapsed>=.74)runner.swing=null
   else runner.swing.t=input.elapsed/.74
   tick(runner,1/240)
-  const contact=runner.limbs[0].hand.localToWorld(playerSocket.clone())
-  assert.ok(contact.distanceTo(carry.localToWorld(new T.Vector3(0,playerGrip,0)))<.0001)
+  for(const l of runner.limbs){
+   const contact=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())
+   assert.ok(contact.distanceTo(carry.localToWorld(new T.Vector3(0,-l.j*playerGrip,0)))<.0001)
+  }
   assert.ok(new T.Box3().setFromObject(carry,true).min.y>0)
  }
  unequipClub(carry,scene)

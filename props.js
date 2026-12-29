@@ -126,7 +126,12 @@ function deadPixels(item,at){
  return screenGlass(map,0xe0e7f8)
 }
 
+import {crackLaptop,restoreLaptop} from './laptop.js'
 export function restoreScreen(item,local){
+ if(item.kind==='laptop'){
+  item.screenHit=local?.clone()||null
+  return local?crackLaptop(item.node):restoreLaptop(item.node)
+ }
  if(item.damageParts){
   for(const m of item.damageParts){
    m.removeFromParent()
@@ -207,14 +212,17 @@ export function createPropFX(scene,hideSlot){
   scene.add(m)
  }
  function breakProp(item,point,velocity,audio){
-  if(!item||item.broken||!['monitor','pot'].includes(item.kind))return false
-  const monitor=item.kind==='monitor'
+  if(!item||item.broken||!['monitor','pot','laptop'].includes(item.kind))return false
+  const monitor=item.kind==='monitor'||item.kind==='laptop'
   hideSlot(item)
   item.broken=true
   const node=item.node,center=node.getWorldPosition(new V())
   const local=node.worldToLocal((point||center).clone())
   const v=velocity||new V()
-  if(monitor){
+  if(item.kind==='laptop'){
+   local.set(clamp(local.x,-.22,.22),clamp(local.y,.018,.25),-.155)
+   restoreScreen(item,local)
+  }else if(monitor){
    local.set(clamp(local.x,-.353,.353),clamp(local.y,-.1,.283),.028)
    flicker.push({face:damagePanel(item,local),age:0})
   }else{

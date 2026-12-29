@@ -1,8 +1,9 @@
+import {pace,runTorso,runArms,recovery} from './stride.js'
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
 import {kickHeight,compression} from './npc-kick.js'
-import {golfFrame,rightGrip} from './golf.js'
-import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength} from './contact.js'
+import {golfFrame,clubHand} from './golf.js'
+import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength,palmPad} from './contact.js'
 const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const {damp,clamp,smoothstep:ss,lerp}=MathUtils
 const right=new V(1,0,0),up=new V(0,1,0),forward=new V(0,0,1)
@@ -28,28 +29,44 @@ function load(o,item,reach,t,walk){
   const reverse=a.copy(right).applyQuaternion(rot).dot(b.set(C(bearing),0,-S(bearing)))<0
   f=o.haul={item,origin:item.start,start:start.clone(),rot:rot.clone(),position:new V(),quaternion:new Q(),grip:new V(),dir:reverse?-1:1}
  }
- const monitor=item.kind==='monitor',chair=item.kind==='chair',s=item.size||1
+ const monitor=item.kind==='monitor',chair=item.kind==='chair',laptop=item.kind==='laptop',s=item.size||1
  const wind=bell(t,.005,.133,.285),drive=ss(t,.132,.361)
  const pick=ss(reach,.21,.522),raise=ss(reach,.374,.73)
- const height=monitor?1.968:chair?1.156:1.148+s*.22
- const depth=monitor?-.025:chair?.631:.354+s*.125
- const lift=monitor?.487:chair?.197:.21
  const arc=bell(t,.135,.236,.357)
- const y=height+.013*abs(walk)-lift*(monitor?ss(t,.188,.348):drive)-(monitor?.048:.07)*wind+(monitor?.039:.084)*arc
- const z=depth+(monitor?.785:chair?.214:.302)*drive-(monitor?.154:.094)*wind
- const pitch=monitor?-1.465-.147*wind+.765*drive:chair?-.035-.22*wind+.33*drive:-.09*wind+.32*drive
  const root=o.root
  const mid=clamp(.561+f.start.y*.5+(item.kind==='pot'?.15:0),.7,1.24)
- a.set(0,lerp(mid,y,raise),lerp(chair?.578:.465,z,raise)+(monitor?.192:0)*S(PI*raise))
+ let pitch
+ if(chair||laptop){
+  // Lead with the hands in front of the face until the rim clears the
+  // forehead. Lay the chair sideways, carrying it by the arm pads. Keep
+  // the laptop deck level and its open screen clear of the head.
+  const reverse=chair&&f.dir<0
+  const high=ss(raise,reverse?.818:laptop?.642:.51,1),send=ss(t,.132,.329)
+  const up=chair?2.12:1.955,base=chair?.635:.519
+  const y=lerp(mid,up,raise)+.013*abs(walk)-.041*wind+.04*arc
+    -(chair?.643:.504)*ss(t,.217,.357)
+  const z=lerp(base,chair?.106:.042,high)+.085*S(PI*raise)
+    -(chair?.104:.143)*wind+(chair?.754:.744)*send
+  a.set(0,y,z)
+  pitch=chair?-PI*.5*ss(raise,reverse?.45:.245,reverse?.996:.796)-.114*wind+.986*drive:
+   -.088*raise-.166*wind+.492*drive
+ }else{
+  const height=monitor?1.968:1.148+s*.22,depth=monitor?-.025:.354+s*.125
+  const y=height+.013*abs(walk)-(monitor?.487*ss(t,.188,.348):.21*drive)-(monitor?.048:.07)*wind+(monitor?.039:.084)*arc
+  const z=depth+(monitor?.785:.302)*drive-(monitor?.154:.094)*wind
+  pitch=(monitor?-1.465-.147*wind+.765*drive:-.09*wind+.32*drive)*raise
+  a.set(0,lerp(mid,y,raise),lerp(.465,z,raise)+(monitor?.192:0)*S(PI*raise))
+ }
  a.x+=walk*.02
  root.localToWorld(a)
  f.position.lerpVectors(f.start,a,pick)
- q1.copy(root.quaternion).multiply(q2.setFromAxisAngle(right,pitch*raise))
+ q1.copy(root.quaternion).multiply(q2.setFromAxisAngle(right,pitch))
  if(f.dir<0)q1.multiply(q2.setFromAxisAngle(up,PI))
  q1.multiply(q2.setFromAxisAngle(forward,.02*walk+.043*wind))
- f.quaternion.slerpQuaternions(f.rot,q1,pick)
+ f.quaternion.slerpQuaternions(f.rot,q1,chair?ss(reach,.148,.306):pick)
  if(monitor)f.grip.set(.395,.049,0)
- else if(chair)f.grip.set(.279,.116,-.079*f.dir)
+ else if(chair)f.grip.set(.279,.116,-.12*f.dir)
+ else if(laptop)f.grip.set(.238,0,.013*f.dir)
  else f.grip.set(max(.055,.209*s),-.271*s,0)
  f.amount=ss(reach,.005,.215)
  f.clamp=ss(reach,.171,.291)
@@ -152,23 +169,38 @@ function holdCup(o,item,limb,amount,raise,sip){
  }
 }
 
-function pace(o,dt){
- if(!o.footwork)o.footwork={x:o.pos.x,z:o.pos.z,phase:0,dx:0,dz:1,run:0,fast:0}
- const w=o.footwork
- const x=o.pos.x-w.x,z=o.pos.z-w.z,d=hypot(x,z)
- w.x=o.pos.x;w.z=o.pos.z
- const moving=o.moving||o.swing?.running
- const speed=moving&&dt>0?d/dt:0,angle=o.root.rotation.y
- w.run=damp(w.run,ss(speed,2.84,4.18),20,dt)
- w.fast=damp(w.fast,ss(speed,4.38,6.63),16,dt)
- w.step=.747+.432*w.run+.49*w.fast
- if(moving&&d>.0001){
-  const dx=(x*C(angle)-z*S(angle))/d,dz=(x*S(angle)+z*C(angle))/d
-  w.dx=damp(w.dx,dx,23,dt)
-  w.dz=damp(w.dz,dz,23,dt)
-  w.phase=(w.phase+PI*min(d,.24)/w.step)%(2*PI)
+// Open the palm as the elbow rises, sweep diagonally across the crown
+// and pull the hand away before returning to guard. Offset the wrist by
+// the actual palm thickness so contact is measured on the skin.
+function rearStrike(o,l,t){
+ const {arm,elbow,hand,fingers,j}=l
+ const reach=ss(t,.008,.224)*(1-ss(t,.591,.895))
+ const load=bell(t,0,.192,.43),follow=bell(t,.43,.627,.925)
+ const arc=S(1.57*clamp((t-.43)*5.6,-1,1))
+ const across=-j*(.227*arc-.198*load+.041*follow)
+ const back=.16*arc*arc+.138*load+.055*follow
+ goal.set(across,-.109*arc+.24*load-.04*follow,-back)
+ goal.applyQuaternion(o.root.quaternion).add(aim)
+ wrist.copy(o.root.quaternion)
+  .multiply(q1.setFromAxisAngle(right,-.907-.175*load+.188*follow))
+  .multiply(q1.setFromAxisAngle(up,-j*(.296+.432*load+.392*follow)))
+  .multiply(q1.setFromAxisAngle(forward,j*1.267))
+  .multiply(q1.setFromAxisAngle(right,-PI/2))
+ goal.sub(a.set(-j*palmPad,-palmLength,0).applyQuaternion(wrist))
+ o.torso.worldToLocal(goal)
+ // Leave a small bend even at maximum backswing. A hard reach limit
+ // otherwise locks the elbow and then releases it on the next frame.
+ const distance=goal.distanceTo(arm.position)
+ if(distance>.47){
+  const room=.47+.112*Math.tanh((distance-.47)/.112)
+  const exact=ss(t,.307,.43)*(1-ss(t,.43,.571))
+  goal.lerp(arm.position,(1-exact)*(1-room/distance))
  }
- return w
+ pole.set(j*.937,-.689+.744*load,-.517)
+ bend(arm,elbow,goal,pole,.31,.29,-1,reach)
+ elbow.getWorldQuaternion(relative).invert()
+ hand.quaternion.slerp(relative.multiply(wrist),reach)
+ fingers.rotation.z=lerp(fingers.rotation.z,-j*(.123+.22*follow),reach)
 }
 
 export function createPose({p,dist,state}){
@@ -234,11 +266,12 @@ export function createPose({p,dist,state}){
  const response=down||!(o.hit>0)?1:clamp(1-o.hit/(blocked?.12:.34),0,1)
  const recoil=o.react==='왼훅'?-1:1
  const bodyBlow=o.react==='발차기'||o.react==='니킥'
+ const flinch=o.react==='뒤통수'&&o.hit>0&&seat>0
  const absorb=blocked?bell(response,0,.29,.97):0
  const r=down?(o.launchReaction||0)*transfer:bell(response,0,.305,1)*(blocked?.31:1)
  const snap=blocked?.095*absorb:down?r:bell(response,0,.182,.819)-.106*bell(response,.63,.817,1)
  const sink=down?r:bell(response,.065,.435,1)*(blocked?.39:bodyBlow?1.38:1)
- const twist=(bodyBlow?.31:1)*recoil
+ const twist=flinch?.19:(bodyBlow?.31:1)*recoil
  const frame=heavy?load(o,item,reach,toss,walk):item?handheld(o,item,reach,toss,walk):null
  const dip=(item||throwing)?bell(reach,0,.237,.61):0
  const depth=item?clamp((1.23-(item.start?.y??1)+(item.kind==='pot'?.33*(item.size||1):0))*.95,.12,1):0
@@ -264,13 +297,23 @@ export function createPose({p,dist,state}){
  if(swing&&!driving){
   // Follow a moving target only up to impact. The hand must not follow
   // the other fighter's head as they recoil or fall through a window.
-  if(raw>hitAt&&swing.impact)aim.copy(swing.impact)
+  // Once the sole has connected the leg retracts in the moving hip frame.
+  // A locked world-space point would yank the foot behind a running jump.
+  if(fly&&raw>hitAt&&swing.sole)root.localToWorld(aim.copy(swing.sole))
+  else if(raw>hitAt&&swing.impact)aim.copy(swing.impact)
   else{
    contactPoint(o,swing,aim)
-   if(raw===hitAt)swing.impact=aim.clone()
+   if(raw===hitAt){
+    swing.impact=aim.clone()
+    if(fly)swing.sole=root.worldToLocal(aim.clone())
+   }
   }
  }
  const dash=w.fast*gait*(1-effort)*(1-ss(lift,0,.39))
+ // Fade the stride overlay before a strike, when the contact solvers take over.
+ const free=swing?1-ss(swing.t,0,.245)*(1-ss(swing.t,.77,1)):1
+ const flow=me&&!loaded&&!club&&!o.gun&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge?
+  gait*(w.run*.34+w.fast*.66)*free*(1-ss(lift,0,.15)):0
  const brace=heavy||finish?.item.bulky
  const loadThrow=brace?bell(toss,0,.129,.288):0
  body.position.set(.022*gait*S(w.phase)+.081*weight+.015*wave+.039*windThrow-.053*launch,
@@ -288,6 +331,22 @@ export function createPose({p,dist,state}){
  head.rotation.set((bodyBlow?.127:-.284)*snap+.095*absorb+.07*effort+.082*base-.17*dip,
   .697*snap*twist-torso.rotation.y*.54-body.rotation.y*.49*turn,.221*snap*twist,'XYZ')
  head.rotation.x-=.205*dash+.082*landing
+ if(flinch){
+  // The head dips first, followed by the upper body. The seat supports
+  // the hips while the forearms remain braced against the desk.
+  body.position.y+=.055*sink
+  body.position.z+=.054*sink
+  torso.rotation.x+=.636*r
+  head.rotation.x+=.688*snap
+  head.rotation.y+=.247*bell(response,.225,.604,1)
+ }
+ if(swing?.rear){
+  const load=bell(t,0,.169,.423),sweep=bell(t,.246,.492,.833)
+  torso.rotation.y+=side*(.21*load+.177*sweep)
+  torso.rotation.x+=.106*sweep-.053*load
+  head.rotation.x+=.158*sweep
+ }
+ if(flow>0)runTorso(o,w,flow)
  body.rotation.y-=.158*windThrow-.193*launch
  if(relax>.001){
   body.position.x+=sign*relax*(.028+.009*breathe)
@@ -322,6 +381,16 @@ export function createPose({p,dist,state}){
   const distance=goal.length()
   if(distance>.01)body.position.addScaledVector(goal,contact*clamp(distance-bentKnee.length(),-.07,.07)/distance)
  }
+ // Drive the arm opposite the leading knee during a jump, even before
+ // the attack button is pressed. Ease that pose out through the chamber.
+ const jumping=me&&!loaded&&!club&&!o.gun&&!down&&air>0&&(!swing||fly||spin)?
+  ss(lift,0,.394)*(1-ss(t,0,.23)):0
+ if(jumping){
+  torso.rotation.x+=.116*jumping
+  torso.rotation.y-=.163*jumping
+  head.rotation.x-=.083*jumping
+  head.rotation.y+=.147*jumping
+ }
  const rotate=spin?ss(raw,0,.29)*(1-ss(raw,.694,1)):0
  if(spin){
   // The head spots the target before the shoulders; the pelvis trails
@@ -342,6 +411,21 @@ export function createPose({p,dist,state}){
   torso.rotation.z-=side*.115*sprint
   torso.rotation.y-=side*.176*sprint
   head.rotation.x-=sprint*.108
+ }
+ if(fly&&me){
+  // Load through the knee, whip the hip forward and counter-rotate the
+  // shoulders as the leg opens. Keep the eyes level until the feet return.
+  const coil=bell(t,.014,.198,.389),drive=bell(t,.15,.449,.789)
+  const recoil=bell(t,.49,.731,.966)
+  body.position.x+=side*(.061*coil+.068*drive)
+  body.position.z+=.058*coil+.027*drive-.021*recoil
+  body.rotation.y+=side*(.195*coil-.206*drive+.082*recoil)
+  body.rotation.z+=side*(.105*coil+.088*drive)
+  torso.rotation.x+=.143*coil-.248*drive+.167*recoil
+  torso.rotation.y+=side*(.431*drive-.148*coil)
+  torso.rotation.z+=side*(.079*drive-.057*recoil)
+  head.rotation.x+=.276*drive-.109*recoil
+  head.rotation.y-=side*(.107*drive+.068*coil)
  }
  if(fly&&contact){
   // Drive the hip just far enough for the ball of the shoe to meet a
@@ -371,6 +455,14 @@ export function createPose({p,dist,state}){
   frame.position.x+=.045*S(root.rotation.y)*S(PI*weight)
   frame.quaternion.slerp(q1,weight)
  }
+ if(dip&&item?.kind==='chair'){
+  // When the backrest is closest, squat rather than putting the face
+  // through the back of the chair to reach the near ends of the pads.
+  const squat=dip*(frame.dir<0?1:.28)
+  torso.rotation.x-=.576*squat
+  body.position.z-=.103*squat
+  body.position.y-=.108*squat
+ }
  if(frame)fit(o,frame)
  const draw=ss(.5-(o.drawTime||0),.11,.5)
  if(o.gun)o.gun.visible=!swing&&!down&&draw>.17
@@ -398,7 +490,9 @@ export function createPose({p,dist,state}){
   const plant=.504-.209*w.run-.087*w.fast,swinging=phase>plant
   const u=swinging?(phase-plant)/(1-plant):phase/plant
   const strideLength=w.step*2*plant
-  const stride=(swinging?ss(u,0,.972)-.5:.5-u)*strideLength*gait
+  let stride=(swinging?ss(u,0,.972)-.5:.5-u)*strideLength*gait
+  if(swinging&&flow>0)stride+=flow*(recovery(u,2*w.step*(1-plant))+
+   (ss(u,0,1)-ss(u,0,.972))*strideLength)
   const liftOff=swinging?S(u*PI)*gait:0
   const pivot=(leg?(!active?turn:0):active?turn*.51:0)*(1-gait)*(fly||spin?0:1)
   const angle=j*(.061+.133*base)
@@ -406,13 +500,16 @@ export function createPose({p,dist,state}){
   // Pivot about the planted forefoot as the rear hip comes around.
   let x=j*(.116+.072*base+.04*squat+.035*dip)+w.dx*stride+.152*(S(angle)-S(toe))
   let z=j*(.145*base+.057*squat)+w.dz*stride+.152*(C(angle)-C(toe))
-  if(swinging)z+=w.dz*dash*(.114*bell(u,.38,.79,1)-.081*bell(u,0,.21,.4))
+  if(swinging)z+=w.dz*dash*(1-flow)*(.114*bell(u,.38,.79,1)-.081*bell(u,0,.21,.4))
   let footPitch=(swinging?.235*(1-ss(u,0,.24))+.54*bell(u,0,.26,.769)-.12*ss(u,.67,.95):.235*ss(u,.659,1)-.12*(1-ss(u,0,.174)))*gait
   footPitch+=swinging?(.415*w.run+.176*w.fast)*bell(u,0,.275,.745)*gait:0
+  // Roll off the ball of the foot before the knee folds into recovery.
+  const push=swinging?1-ss(u,0,.27):ss(u,.538,1)
+  footPitch+=.187*flow*push
   footPitch+=(leg?.071:.224)*pivot
-  const heelLift=footPitch>0?.203*S(footPitch):-.076*S(footPitch)
+  const heelLift=footPitch>0?(.203-.019*flow)*S(footPitch):-.076*S(footPitch)
   const plantStrike=sprint*(leg&&!active?1:leg?0:.78)
-  let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast)+heelLift,.063,plantStrike)
+  let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast-.063*flow)+heelLift,.063,plantStrike)
   // Solve the base stance in the same moving frame as the pelvis. A
   // ground-level target would force both knees straight as soon as the
   // feet leave the floor, just before the chamber pose folds them again.
@@ -436,6 +533,10 @@ export function createPose({p,dist,state}){
    if(hypot(a.x-x,a.z-z)<.167){x=a.x;z=a.z}
    else {l.plant.set(x,0,z);root.localToWorld(l.plant)}
   }else l.plant=null
+  if(push>0&&flow>0){
+   const roll=max(0,footPitch)
+   z+=flow*(.184*(1-C(roll))+.054*S(roll))*ss(roll,0,.16)*(swinging?1-ss(u,.002,.192):1)
+  }
   if(seat&&!me){
    support(thigh,shin,shoe,body,lerp(x,j*.14,seat),lerp(y,.061,seat),
     lerp(z,.407+j*.038,seat),toe,footPitch)
@@ -455,13 +556,16 @@ export function createPose({p,dist,state}){
   }
   if(leg&&active){
    const load=ss(t,0,.232)*(1-(fly?ss(t,.546,leap?.864:.921):ss(t,.62,.976)))
-   const fire=spin?ss(raw,.28,hitAt)*(1-ss(raw,hitAt,.842)):ss(t,.172,.43)*(1-ss(t,.46,.742))
+   const flying=fly&&me
+   const fire=spin?ss(raw,.28,hitAt)*(1-ss(raw,hitAt,.842)):
+    flying?ss(t,.219,.43)*(1-ss(t,.466,.724)):ss(t,.172,.43)*(1-ss(t,.46,.742))
    // Chamber first. Apply the extension once in the foot solver; doing
    // it in both spaces bends and straightens the same knee twice.
-   q1.setFromAxisAngle(right,spin?-.854:knee?-1.59:-1.462)
+   const chamberLift=flying?bell(t,.03,.223,.47)+.56*bell(t,.48,.691,.909):0
+   q1.setFromAxisAngle(right,spin?-.854:knee?-1.59:-1.462-.54*chamberLift)
     .multiply(q2.setFromAxisAngle(forward,j*(spin?.33:.17)))
    thigh.quaternion.slerp(q1,load)
-   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945),load)
+   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945+.224*chamberLift),load)
    shoe.quaternion.slerp(q1.setFromAxisAngle(right,spin?-.391:.137),load)
    if(fire>0){
     root.worldToLocal(goal.copy(aim))
@@ -488,9 +592,11 @@ export function createPose({p,dist,state}){
    // meet the floor before the trailing knee takes the landing load.
    const fold=leap?ss(raw,.154,.354)*(1-ss(raw,.564,.758)):
     ss(t,.08,.342)*(1-ss(t,.558,.89))
-   thigh.rotation.x=lerp(thigh.rotation.x,-.83,fold)
-   shin.rotation.x=lerp(shin.rotation.x,1.97,fold)
-   shoe.rotation.x=lerp(shoe.rotation.x,.418,fold)
+   const counter=leap?0:bell(t,.071,.411,.794)
+   thigh.rotation.x=lerp(thigh.rotation.x,-.83+.425*counter,fold)
+   thigh.rotation.z+=j*.217*counter
+   shin.rotation.x=lerp(shin.rotation.x,1.97+.209*counter,fold)
+   shoe.rotation.x=lerp(shoe.rotation.x,.418-.264*counter,fold)
   }
   if(spin&&!active){
    thigh.quaternion.slerp(q1.setFromAxisAngle(right,-1.352).multiply(q2.setFromAxisAngle(forward,j*.13)),rotate)
@@ -505,6 +611,7 @@ export function createPose({p,dist,state}){
    -j*dash*(.16-.128*pump),j*(.106+.397*lift+.052*dash)+.308*crossing*walk,'YXZ')
   elbow.rotation.set(-.197-seat*1.238-gait*(.217+.849*w.run)-dash*(.22-.309*pump),0,0)
   hand.rotation.set(0,0,0);fingers.rotation.z=-j*(.188+.745*dash)
+  if(flow>0)runArms(l,w,flow)
   if(relax>.001){
    if(j===sign){
     const wave=ss(.21+.32*breathe+.47*chat,0,1)
@@ -561,6 +668,31 @@ export function createPose({p,dist,state}){
    }
    fingers.rotation.z=-j*(.188+1.962*v)
   }
+  if(jumping){
+   q1.setFromAxisAngle(right,j===1?-.942:.437).multiply(q2.setFromAxisAngle(forward,j*.324))
+   arm.quaternion.slerp(q1,jumping)
+   elbow.quaternion.slerp(q2.setFromAxisAngle(right,j===1?-1.451:-1.176),jumping)
+   fingers.rotation.z=lerp(fingers.rotation.z,-j*.951,jumping)
+  }
+  if(fly&&me&&!club){
+   // The opposite forearm guards the chest. The kicking-side elbow swings
+   // through a longer arc, first leading the knee then braking the twist.
+   const pump=bell(t,.012,.166,.397)
+   const open=ss(t,.153,.459)*(1-ss(t,.52,.878))
+   const amount=ss(t,.017,.217)*(1-ss(t,.608,.94))
+   if(active){
+    q1.setFromAxisAngle(up,-j*(.17+.087*open)).multiply(q2.setFromAxisAngle(right,-.56-.53*pump+2.04*open))
+    q1.multiply(q2.setFromAxisAngle(forward,j*(.202+.345*open)))
+    arm.quaternion.slerp(q1,amount)
+    elbow.quaternion.slerp(q2.setFromAxisAngle(right,-1.64+.986*open),amount)
+    hand.rotation.z-=j*.135*open
+   }else{
+    goal.set(j*(.28-.158*open),.416+.175*open,.39-.113*open)
+    pole.set(j*(.438+.371*open),-1,-.199)
+    bend(arm,elbow,goal,pole,.31,.346,-1,amount)
+   }
+   fingers.rotation.z=lerp(fingers.rotation.z,-j*(1.695-.432*open),amount)
+  }
   if(spin){
    const spread=j===side?.738:.491
    q1.setFromAxisAngle(forward,j*spread).multiply(q2.setFromAxisAngle(right,j===side?.349:-1.03))
@@ -589,7 +721,8 @@ export function createPose({p,dist,state}){
    arm.rotation.x=lerp(arm.rotation.x,-.31,flinch)
    arm.rotation.z=lerp(arm.rotation.z,-.24,flinch)
   }
-  if(strike&&!leg){
+  if(swing?.rear&&active)rearStrike(o,l,t)
+  else if(strike&&!leg){
    goal.copy(aim)
    const lateral=j*(.197*bell(t,.085,.269,.432)-.094*ss(t,.43,.59))
    goal.x+=C(root.rotation.y)*lateral;goal.z-=S(root.rotation.y)*lateral
@@ -597,11 +730,9 @@ export function createPose({p,dist,state}){
    knuckles(torso,arm,elbow,hand,goal,j,t,strike)
    fingers.rotation.z=lerp(fingers.rotation.z,-j*2.236,strike)
   }
-  if(club&&club.visible&&me&&j===-1){
-   const high=driving&&swing.style==='overhead'?bell(swing.t,0,.26,.505):0
-   rightGrip(o,l,high)
+  if(club&&club.visible&&me){
+   clubHand(o,l)
   }else if(club&&club.visible&&!me){
-   // Only the practising employee uses both hands on the grip.
    goal.set(0,j*.052,0).applyQuaternion(club.quaternion).add(club.position)
    root.localToWorld(goal)
    palm(o,l,goal,1,.57,-.86)
@@ -611,23 +742,6 @@ export function createPose({p,dist,state}){
     .applyQuaternion(elbow.getWorldQuaternion(q1).invert())
    hand.rotation.y=Math.atan2(a.x,max(.45,a.z))
    fingers.rotation.z=-j*2.06
-  }else if(driving&&me&&j===1){
-   // The empty hand measures the distance, then pulls clear of the arc.
-   const phase=swing.t,reach=ss(phase,0,.166)*(1-ss(phase,.64,.913))
-   const sweep=ss(phase,.169,.602)
-   if(swing.style==='overhead'){
-    // Reach with the free hand before the downswing; draw it beside the
-    // ribs as the elbow on the other side comes through.
-    const brace=bell(phase,.082,.262,.408)
-    goal.set(.277+.107*sweep,.408-.227*sweep+.078*brace,.371-.482*sweep+.09*brace)
-   }
-   else if(swing.style==='outward')goal.set(.371-.134*sweep,.324+.124*sweep,-.24+.611*sweep)
-   else goal.set(.22+.147*sweep,.481-.214*sweep,.392-.638*sweep)
-   goal.x+=.134*S(PI*sweep)
-   pole.set(.69,-.85,-1.21)
-   bend(arm,elbow,goal,pole,.31,.345,-1,reach)
-   fingers.rotation.z=lerp(fingers.rotation.z,-.35-.62*sweep,reach)
-   hand.rotation.y=reach*.33
   }else if(o.role&&!o.count&&((alarm&&(!loaded||j===1))||seat)){
    goal.set(j*(.15+.08*alarm),(.68+.64*alarm)+(seat?0:.22),.29)
    root.localToWorld(goal)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createPose} from './motion.js'
-import {createGolfClub,equipClub,playerGrip,playerSocket} from './golf.js'
+import {createGolfClub,equipClub,playerGrip,playerSocket,leadSocket} from './golf.js'
 import {agilityPose,windup} from './agility.js'
 import {contactGap,contactPoint,strikePoint} from './contact.js'
 function node(parent,x=0,y=0,z=0){
@@ -111,7 +111,7 @@ test('Spinning heel arrives at 56% while the ball of the pivot foot stays plante
  }
 })
 
-test('No pose changes camera heading, flips a joint or separates the one-handed grip',()=>{
+test('No pose changes camera heading, flips a joint or separates the grip during a roll, sidestep or kick',()=>{
  for(const [move,side] of [['dodge',-1],['dodge',1],['spin',1],['roll',1]]){
   const frame=setup(move,side,true)
   let previous
@@ -122,6 +122,10 @@ test('No pose changes camera heading, flips a joint or separates the one-handed 
    const palm=point(o.limbs[0].hand,playerSocket.x,playerSocket.y,playerSocket.z)
    const grip=o.club.worldToLocal(palm.clone())
    assert.ok(Math.hypot(grip.x,grip.z,grip.y-playerGrip)<.002)
+   if(move!=='roll'){
+    const lead=o.limbs[1].hand.localToWorld(leadSocket.clone())
+    assert.ok(lead.distanceTo(point(o.club,0,-playerGrip))<.002)
+   }
    assert.ok(point(o.club,.065,-.995).y>.061)
    assert.ok(point(o.head,0,.17).y>.117)
    const rotations=[o.body,o.torso,o.head,o.club]

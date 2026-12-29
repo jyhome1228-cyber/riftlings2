@@ -287,6 +287,102 @@ aside{padding:0}
  #drink,#healed{width:124px}
 }
 @media(prefers-reduced-motion:reduce){#bar{transition:none}}
+
+/* Situational actions and the optional controls sheet. */
+:root{--panel:rgba(11,23,39,.92);--gold:#ffd16c;--mint:#99f2cd;--hud:linear-gradient(110deg,#0b192aef,#162a40ed)}
+header,aside,#shortcuts,#help,nav button,#tip,#actions button{background:var(--hud);border:1px solid #f4faff28;box-shadow:0 3px 12px #03142a29}
+header{border-left:3px solid var(--gold)}
+header i{height:5px;background:#4c5765}
+header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(20% - 2px),var(--ink) calc(20% - 2px) 20%)}
+#hp{font-variant-numeric:tabular-nums}
+#where{letter-spacing:-.04em}
+#contacts{width:100%}
+#shortcuts{flex-direction:row;gap:15px;padding:8px 14px;font-size:12px}
+#shortcuts b{font-weight:550}
+#shortcuts kbd,#help kbd{border:1px solid #8290a080;background:#24364a;color:white;min-width:23px;height:22px}
+#help{position:fixed;left:var(--left);bottom:var(--bottom);z-index:4;font-size:13px;min-height:40px;padding:0 13px}
+#actions{display:flex;gap:5px;justify-content:center;pointer-events:auto;max-width:100%}
+#actions:not(:has(button:not([hidden]))){display:none}
+#actions button,#drink{display:flex;align-items:center;gap:9px;justify-content:center;min-height:45px;padding:8px 14px;font-size:14px;font-weight:720;line-height:1.25;white-space:nowrap}
+#actions kbd,#drink kbd{color:var(--ink);background:#f5f9ff;border:none;margin:0;height:23px;min-width:23px}
+#actions #primary{border-bottom:2px solid var(--gold)}
+#primary kbd{background:var(--gold)}
+#actions #quickItem{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+#quickItem kbd{background:var(--ink);color:var(--gold)}
+#actions #switchLoot{font-weight:570;color:#dfe8f3}
+#drink{border:1px solid #79e8c873;background:#072a2aeF;color:#fff;gap:7px;font-size:13px;padding:7px}
+#drink kbd{background:var(--mint)}
+#drink small,#healed{font-weight:800;color:var(--mint);font-variant-numeric:tabular-nums}
+#drink:disabled{color:var(--mint)}
+#drink:disabled kbd{display:none}
+#healed{border-left:2px solid var(--mint)}
+#tip{border-left:2px solid var(--gold);font-weight:600}
+#notification,.tag span,.profile{border-radius:3px}
+.tag[data-named=yes]{border-left:2px solid var(--gold)}
+#hit[data-kind=club],#hit[data-kind=slam],#hit[data-kind=spin]{background:var(--gold);color:var(--ink)}
+#pick{width:12px;height:12px;background:transparent;border:2px solid #ffe492;box-shadow:0 0 0 1px #181c25,0 0 5px #0007}
+#pick:before{content:"";position:absolute;inset:2px;background:white}
+#help,#actions button,nav button,#drink,#closeGuide{transition:filter .1s,transform .1s,background-color .1s}
+:is(#help,#actions button,nav button,#drink,#closeGuide):active{transform:translateY(2px);filter:brightness(1.21)}
+@media(hover:hover){:is(#help,#actions button,#drink,#closeGuide):hover{filter:brightness(1.21);border-color:#fff8}}
+@media(min-width:721px) and (pointer:fine) and (min-height:541px){
+ .prompts{bottom:calc(var(--bottom) + 54px)}
+ #shortcuts{display:flex}
+}
+@media(max-width:870px) and (pointer:fine){#shortcuts{gap:7px;padding-inline:8px;left:55%}#shortcuts kbd{margin-right:4px}}
+#guide{width:min(754px,94vw);max-width:none;max-height:90dvh;border:none;padding:0;color:#fff;background:#0e1b2c;box-shadow:0 22px 100px #03081680;overflow:auto}
+#guide::backdrop{background:#031122a6}
+.manual,.manual *{touch-action:pan-y}
+.manual{padding:22px 28px}
+.manualTop,.bindings section div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.manualTop{padding-bottom:14px;border-bottom:1px solid #ffffff25}
+.manual h2{font-size:21px;margin:0}
+#closeGuide{min-height:42px;font-size:14px;color:#122036;background:var(--gold);padding:0 14px}
+.bindings{display:grid;grid-template-columns:1fr 1fr;column-gap:38px}
+.bindings h3{font-size:14px;margin:19px 0 6px;color:var(--gold)}
+.bindings section div{border-bottom:1px solid #dce8ff15;font-size:13px;min-height:29px}
+.bindings span{color:#b9cbe1;font-weight:500}
+.manual p{font-size:13px;line-height:1.6;margin:18px 0 0}
+.touchHelp{display:none}
+@media(max-width:655px){.bindings{grid-template-columns:1fr}.manual{padding:15px}.manualTop{position:sticky;top:-15px;background:#0e1b2c;padding-top:10px}}
+.inLift #help{display:none}
+@media(pointer:coarse),(max-width:720px){
+ #help{top:calc(var(--top) + 66px);bottom:auto;left:auto;right:var(--right);padding:0 11px;min-height:38px;font-size:12px}
+ #drink{font-size:12px;gap:4px;min-height:43px;padding:3px}
+ #actions button{min-height:42px;font-size:13px;padding:6px 14px}
+ .touchHelp{display:block}.bindings.touchHelp{display:grid}.pcHelp{display:none}
+ nav button{font-weight:640;box-shadow:0 2px 6px #0a152335}
+ #crouch,#view,#evade,#next{background:#0d1b2ccd;color:#e4edf8}
+ #turn{position:absolute;right:0;bottom:calc(100% + 5px);height:41px;width:calc(66.667% - 2px);font-size:13px;background:#1a2838e8;color:var(--gold);border-bottom:2px solid var(--gold)}
+ #jab{background:#eff4fc;color:#132239}
+ #special{background:var(--gold)}
+ #sit.interact{background:#d9ede5;color:#0a2722}
+ #stick.running{border-color:var(--gold);background:#101e30b5}
+ #stick.running:before{display:none}
+}
+@media(max-width:720px) and (min-height:541px),(max-width:529px){
+ #help{top:var(--top);right:calc(var(--right) + 124px);min-height:55px;padding:0 8px}
+ .prompts{bottom:calc(var(--bottom) + 222px)}
+ #drink,#healed{bottom:calc(var(--bottom) + 132px)}
+ #actions #quickItem{min-width:110px}
+}
+@media(max-width:439px){
+ #help{right:var(--right);top:calc(var(--top) + 66px);min-height:36px}
+ .notices{left:var(--left);transform:none;width:calc(100vw - var(--left) - var(--right) - 65px)}
+ #help{width:56px}
+}
+@media(max-height:420px) and (min-width:530px) and (pointer:coarse){
+ #help{top:calc(var(--top) + 62px);min-height:35px}
+ #turn{height:38px;width:calc(66.667% - 2px)}
+}
+@media(max-width:730px) and (max-height:540px) and (min-width:530px){
+ #turn{width:calc(66.667% - 2px)}
+ #actions button{min-height:39px;padding:6px 10px}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes promptIn{from{transform:translateY(4px);opacity:.38}to{transform:translateY(0);opacity:1}}
+ #actions button:not([hidden]),#drink:not([hidden]),#healed:not([hidden]){animation:promptIn .15s ease-out}
+}
 </style>
 <body>
 <div class="notices">
@@ -305,7 +401,7 @@ aside{padding:0}
 </section>
 <div id="mission" hidden></div></div>
 <div id="clubMarker" hidden>골프채</div>
-<button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><span id="sipHint"></span><small id="sipValue"></small></button>
+<button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><kbd>H</kbd><span id="sipHint"></span><small id="sipValue"></small></button>
 <div id="healed" hidden role="status"></div>
 <section id="webglNotice" hidden role="alert"><b class="brand">RIFTLINGS</b><p>3D 화면을 열 수 없습니다. 브라우저에서 그래픽 가속을 켜거나 WebGL 2를 지원하는 브라우저로 열어 주세요.</p><button id="retry">다시 열기</button></section>
 <div id="damage"></div>
@@ -317,26 +413,32 @@ aside{padding:0}
 <aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">직원 12명</span></small></button></aside>
 <dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
 
-<footer aria-label="조작 안내">
- <div><span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기</span><span><kbd>C</kbd>앉기</span>
- <span><kbd>E</kbd>상호작용</span><span><kbd>R</kbd>선택</span><span><kbd>H</kbd>커피</span>
- <span><kbd>A·D ×2</kbd>회피</span><span><kbd>Space</kbd>점프</span><span><kbd>W + Space ×2</kbd>구르기</span>
- <span><kbd>V</kbd>거리 <kbd>B</kbd>측면</span><span><kbd>N</kbd>연락처</span><span><kbd>M</kbd>대화음</span><span><kbd>Esc</kbd>마우스 해제</span></div>
- <div><span><kbd>Q</kbd>가드</span><span><kbd>좌클릭</kbd>훅·던지기</span><span><kbd>우클릭</kbd>발차기</span>
- <span><kbd>우클릭 ×2</kbd>뒤돌려차기</span><span><kbd>공중 우클릭</kbd>날아차기</span>
- <span class="clubKeys">골프채</span><span><kbd>좌클릭 ×2</kbd>스윙 후 내려찍기</span><span><kbd>Q + 좌클릭</kbd>내려찍기</span><span><kbd>우클릭</kbd>바깥 스윙</span></div>
-</footer>
+<footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
+<button id="help" aria-label="조작법 보기" aria-haspopup="dialog" title="조작법 (I)"><kbd>I</kbd>조작법</button>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>앉기 · 일어서기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>T · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>점프 후 우클릭</span><b>날아차기</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 가로 스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>M · N</span><b>대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
+<div class="bindings touchHelp"><section><h3>이동</h3><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>앉기</span><b>착석 · 웅크리기</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 길게 누르기</span><b>측면 근접 모드</b></div></section>
+<section><h3>격투</h3><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>뒤돌려차기</span><b>지상 회전 킥</b></div><div><span>점프 후 발차기</span><b>날아차기</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
+<section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>마신 뒤 장비 복귀</b></div><div><span>던지기</span><b>시선 방향으로 투척</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
+<section><h3>골프채</h3><div><span>채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>가로 스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>채 놓기</span><b>맨손으로 전환</b></div></section>
+</div>
+<p class="pcHelp">문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
+</div></dialog>
 
 <div class="prompts">
  <div class="feedback"><div id="hit"></div><div id="streak" hidden></div></div>
  <div id="tip"></div>
+ <div id="actions">
+  <button id="primary" hidden><kbd>E</kbd><span id="primaryLabel"></span></button>
+  <button id="quickItem" hidden><kbd>F</kbd><span id="extraLabel"></span></button>
+  <button id="switchLoot" hidden><kbd>R</kbd>바꾸기</button>
+ </div>
 </div>
 <div id="aim" hidden>＋</div><div id="pick" hidden></div>
 <nav aria-label="터치 조작">
  <button id="crouch">앉기</button><button hidden id="next">바꾸기</button>
  <button id="guard">가드</button><button id="evade">회피</button><button id="sit">사용</button>
  <button id="view" title="길게 눌러 측면 근접 모드 전환">가까이</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
- <button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
+ <button id="turn" hidden>뒤돌려차기</button><button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>
 <section id="liftPanel" role="dialog" aria-modal="true" aria-labelledby="liftTitle" hidden>
  <div id="console"><div class="display"><b class="brand">NINE TOWER</b><small>EV 01</small><strong id="levelReadout">3F</strong></div>
@@ -347,6 +449,6 @@ aside{padding:0}
  <div><button id="draw"><kbd>G</kbd>총 꺼내기</button><button id="unarmed"><kbd>X</kbd>맨손 격투</button></div>
 </section>
 <button hidden id="sidearm">총 꺼내기</button>
-<script src="office.js?v=10.1.0"></script>
+<script src="office.js?v=11.0.0"></script>
 </body>
 </html>

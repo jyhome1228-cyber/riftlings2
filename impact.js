@@ -8,8 +8,11 @@ const profiles={
  knee:   [.057,.69, 93,19,.46,0],
  kick:   [.064,.76, 97,18,.72,0],
  spin:   [.074,.88, 84,16,.90,0],
- club:   [.069,.83,106,19,.81,.23],
- slam:   [.081,.95, 82,15,.93,.31],
+ club:   [.078,.91, 86,15,.86,.31],
+ palm:   [.050,.58,152,28,1.20,0],
+ desk:   [.059,.70, 82,15,.82,.04],
+ chair:  [.068,.84, 77,16,.71,.19],
+ slam:   [.087,.98, 72,13,.97,.34],
  throw:  [.045,.54,140,31,.62,0],
  roll:   [.032,.41, 89,20,.19,0],
  shot:   [.019,.26,154,28,.34,0]
@@ -17,6 +20,9 @@ const profiles={
 function kindOf(type,options){
  if(options.blocked)return 'guard'
  switch(type){
+  case '뒤통수': return 'palm'
+  case '책상': return 'desk'
+  case '의자': return 'chair'
   case '왼훅': return 'cross'
   case '니킥': return 'knee'
   case '발차기': return 'kick'

@@ -3,14 +3,16 @@
 // in the game controller, so the camera can stay on the target.
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
 import {bend} from './combat.js'
-import {playerGrip,playerSocket} from './golf.js'
+import {playerGrip,playerSocket,braceClub} from './golf.js'
 import {contactPoint,heelY,heelZ} from './contact.js'
 const {sin,cos,PI,min,max}=Math
 const {smoothstep:ss,lerp}=MathUtils
 const q=new Quaternion(),inv=new Quaternion(),joint=new Quaternion()
 const v=new Vector3(),pole=new Vector3(),up=new Vector3(0,1,0),down=new Vector3(0,-1,0)
 const e=new Euler()
-const spinAngle=t=>.18*pulse(t,.01,.156,.339)-2*PI*(.64*ss(t,.09,.629)+.36*ss(t,.501,.929))
+// Load the pivot in the opposite direction first. Overlap both parts of
+// the turn so the hip still has angular velocity as the heel connects.
+const spinAngle=t=>.254*pulse(t,.01,.139,.312)-2*PI*(.585*ss(t,.106,.625)+.415*ss(t,.408,.915))
 const pulse=(x,a,b,c)=>ss(x,a,b)*(1-ss(x,b,c))
 const span=(x,a,b,c,d)=>ss(x,a,b)*(1-ss(x,c,d))
 function rotate(node,x,y,z,w,order='XYZ'){
@@ -200,24 +202,36 @@ function spin(o,t,w){
  const load=pulse(t,.01,.156,.339),drive=span(t,.182,.448,.65,.855)
  const strike=pulse(t,.351,.56,.783),brake=pulse(t,.615,.834,.986)
  const turn=spinAngle(t)
- const lead=span(t,.082,.274,.653,.903)
- position(body,.088*load+.141*drive,.829-.081*load+.03*strike-.061*brake,.078*load+.197*drive+.018*strike,w)
- rotate(body,0,turn,-.102*drive,w,'YXZ')
- rotate(torso,.162+.501*strike+.136*brake,-.69*lead+.163*brake,-.201*drive,w,'YXZ')
- rotate(head,.056-.43*strike,-.936*lead+.192*brake,.094*drive,w,'YXZ')
+ const lead=span(t,.082,.274,.653,.903),spot=span(t,.041,.213,.623,.884)
+ const gather=pulse(t,.183,.389,.566),sweep=pulse(t,.38,.601,.857)
+ const open=span(t,.311,.542,.658,.889)
  alignHeel(o,t)
+ // Keep the supporting hip over the forefoot when the opponent is close.
+ // Extending the pelvis as far as on a miss leaves the heel cramped and
+ // the striking knee folded against the supporting shin.
+ const room=MathUtils.clamp(delta.z*.63,-.159,.044)
+ position(body,.088*load+.141*drive-.024*brake,.829-.086*load+.03*strike-.075*brake,
+  .078*load+.197*drive+.018*strike+room,w)
+ rotate(body,0,turn,-.102*drive,w,'YXZ')
+ // Spot over the shoulder before the belt turns. The forearms gather
+ // close during acceleration and open in opposite directions to brake.
+ rotate(torso,.162+.528*strike+.136*brake,-.699*lead-.138*gather+.204*brake,
+  -.193*drive+.105*brake,w,'YXZ')
+ rotate(head,.056-.47*strike,-1.004*spot+.139*brake,.135*drive,w,'YXZ')
  for(const l of o.limbs){
   if(l.j===1){
    const yaw=turn+.157-.257*lead
    const toe=.228*drive
    plant(o,l,.181-.075*sin(yaw),.061+.154*toe,.187-.075*cos(yaw),yaw,toe,w)
-   guard(l,.182+.149*drive,.525-.164*strike,.328-.191*drive,.408+.263*strike,w)
+   guard(l,.182-.136*gather+.408*open,.525+.056*gather-.267*sweep,
+    .328-.387*sweep,.408+.121*strike,w)
   }else{
    const {x,y,z}=ankle(t).add(delta)
    const kick=span(t,.269,.487,.657,.862)
    const yaw=turn-.179+.932*strike
    plant(o,l,x,y,z,yaw,1.482*kick,w,sin(turn-.24),-1.2*kick,cos(turn-.24))
-   guard(l,.164+.122*drive,.584-.063*drive,.287+.132*strike,.331+.241*drive,w)
+   guard(l,.164-.072*gather+.164*sweep,.584-.071*gather-.116*sweep,
+    .287+.215*sweep,.331+.241*drive,w)
   }
  }
  body.position.y+=max(0,ground(o))
@@ -225,13 +239,12 @@ function spin(o,t,w){
 function carry(o,t,w){
  const {club,limbs}=o
  if(!club?.visible)return
+ if(!o.roll)return braceClub(o,t)
+ // Keep one hand available to brace the body against the floor during
+ // the roll. The lead hand closes on the butt again as the player rises.
  const hand=limbs.find(l=>l.j===-1).hand
- const spin=!o.roll&&!o.dodge
- const yaw=spin?spinAngle(t)-.53*span(t,.074,.315,.673,.892):0
- const tilt=o.roll?1.725+.287*pulse(t,.156,.415,.756):1.585
- // Match the carry frame's local axes to keep the shaft on the outside
- // of the turn and the ferrule off the floor during a low shoulder tuck.
- q.setFromEuler(e.set(-tilt,yaw-(o.roll?1.835:1.943),0,'YXZ'))
+ const tilt=1.725+.287*pulse(t,.156,.415,.756)
+ q.setFromEuler(e.set(-tilt,-1.835,0,'YXZ'))
  q.multiply(joint.setFromAxisAngle(up,-PI/2))
  club.quaternion.slerp(q,w)
  const grip=playerGrip
