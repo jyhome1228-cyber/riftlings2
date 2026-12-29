@@ -3,6 +3,8 @@ import * as T from 'three'
 import {restroomFinishes} from './restroom-finish.js'
 
 export function rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,batch}){
+ const interiors=new T.Group()
+ hall.add(interiors)
  const {tile,mirror,porcelain,quartz}=restroomFinishes()
  const ink=0x243a44,shadow=0x17252c,trim=0x517073
  const plane=new T.PlaneGeometry(),rod=new T.CylinderGeometry(.5,.5,1,12)
@@ -18,7 +20,8 @@ export function rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,
  const horizontal=new T.PlaneGeometry().rotateX(-pi/2)
  for(const s of [-1,1]){
   const women=s>0,accent=women?0x884953:0x325876
-  const box=(m,x,y,z,w,h,d,g)=>b(m,s*x,y,z,w,h,d,g)
+  let parent=hall
+  const box=(m,x,y,z,w,h,d,g)=>mesh(parent,m,s*x,y,z,w,h,d,g)
   function pocket(x,z,name,stall=false){
    const leaf=new T.Group()
    hall.add(leaf)
@@ -76,6 +79,7 @@ export function rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,
   }
   pocket(3,-20.78,women?'여자화장실':'남자화장실')
   pocket(5.36,-20.78,women?'안쪽 칸':'개인 칸',true)
+  parent=interiors
   // The wet room sits just above the hall finish. The threshold bridges
   // the joint without altering either the door track or the walkable area.
   box(tile,6.77,1.78,-20.5,.11,3.56,5)
@@ -185,6 +189,8 @@ export function rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,
   b(ink,-1.92,.117,-21.90+j*.175,.351,.021,.01).rotation.x=-j*.29
  }
  solid(-2.23,-21.95,.49,.22,.58)
+ batch(interiors)
+ return interiors
 }
 
 // Each role has its own identity on each floor. Keep the

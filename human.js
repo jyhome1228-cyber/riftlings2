@@ -179,23 +179,37 @@ function path(parent,mat,points,w){
 // the finer hair locks and subpixel eyelid geometry need no separate draws.
 const distant=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 function distantPortrait(near){
- const vertices=[],colors=[],triangles=[]
+ // Allocate once for the exact original grid samples and indexed hair.
+ let points=0,indices=0
+ near.traverse(m=>{
+  if(!m.isMesh)return
+  const geo=m.geometry
+  if(geo.userData.grid){
+   const [x,y]=geo.userData.grid.map(n=>Math.ceil(n/3))
+   points+=(x+1)*(y+1);indices+=6*x*y
+  }else{
+   points+=geo.attributes.position.count;indices+=geo.index.count
+  }
+ })
+ const vertices=new Float32Array(points*3),colors=new Float32Array(points*3)
+ const triangles=new (points<65536?Uint16Array:Uint32Array)(indices)
+ let cursor=0,offset=0
  const p=new T.Vector3(),ink=new T.Color()
  near.updateMatrixWorld(true)
  near.traverse(m=>{
   if(!m.isMesh)return
   const geo=m.geometry,mat=m.material
   const {position,color}=geo.attributes
-  const start=vertices.length/3
+  const start=cursor/3
   function copy(k){
    p.fromBufferAttribute(position,k).applyMatrix4(m.matrixWorld)
-   vertices.push(p.x,p.y,p.z)
+   p.toArray(vertices,cursor)
    ink.copy(mat.color)
    if(color){
     ink.r*=color.getX(k);ink.g*=color.getY(k);ink.b*=color.getZ(k)
    }
    if(mat.map===hairMap)ink.multiplyScalar(.655)
-   colors.push(ink.r,ink.g,ink.b)
+   ink.toArray(colors,cursor);cursor+=3
   }
   if(geo.userData.grid){
    const [w,h]=geo.userData.grid
@@ -203,17 +217,20 @@ function distantPortrait(near){
    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
     copy(Math.round(h*j/ny)*(w+1)+Math.round(w*i/nx))
     const k=start+j*(nx+1)+i
-    if(i&&j)triangles.push(k-nx-2,k-nx-1,k,k-nx-2,k,k-1)
+    if(i&&j){
+     triangles[offset++]=k-nx-2;triangles[offset++]=k-nx-1;triangles[offset++]=k
+     triangles[offset++]=k-nx-2;triangles[offset++]=k;triangles[offset++]=k-1
+    }
    }
   }else{
    for(let k=0;k<position.count;k++)copy(k)
-   for(const k of geo.index.array)triangles.push(start+k)
+   for(const k of geo.index.array)triangles[offset++]=start+k
   }
  })
  const mesh=new T.BufferGeometry()
- mesh.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
- mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3))
- mesh.setIndex(triangles)
+ mesh.setAttribute('position',new T.BufferAttribute(vertices,3))
+ mesh.setAttribute('color',new T.BufferAttribute(colors,3))
+ mesh.setIndex(new T.BufferAttribute(triangles,1))
  mesh.computeVertexNormals()
  return new T.Mesh(mesh,distant)
 }

@@ -26,6 +26,19 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy()) {
   }
   return models.get(key)
  }
+ // One unused rig per idle slice. Never change the active roster or
+ // create a floor record until the doors actually reach the landing.
+ function prepareOne(floor){
+  const roster=plan.get(floor)
+  for(const [i,r] of roster.entries()){
+   if(models.has(slot(i,r)))continue
+   const {base}=model(i,r)
+   base.root.visible=base.floor.visible=false
+   base.tag.hidden=true
+   return true
+  }
+  return false
+ }
  function enter(floor) {
   for(const [i,o] of npcs.entries()){
    const r=o.record
@@ -73,5 +86,5 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy()) {
   const list=n===current?npcs:records.get(n)||plan.get(n)
   return list.reduce((sum,o)=>sum+Number(o.hp>0),0)
  }
- return {npcs,guards,staff,all,enter,add,population}
+ return {npcs,guards,staff,all,enter,add,population,prepareOne}
 }

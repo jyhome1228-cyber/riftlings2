@@ -14,6 +14,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  const group=()=>{let g=new T.Group;scene.add(g);return g}
  const route=commute(()=>buildStreet({scene,mesh,batch,city,oak,oval,group:groupAt}))
  const hall=group(),lobby=group(),cab=group(),doors=[],solids=[]
+ lobby.visible=false
  const l=(...a)=>mesh(lobby,...a),c=(...a)=>mesh(cab,...a)
  const light=new T.MeshBasicMaterial({color:0xfff4d6})
  function sign(parent,text,x,y,z,w,h,bg='#132537'){
@@ -53,7 +54,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  l(oak,0,1.39,-29,4.25,.08,1)
  for(let x of [-1,1])l(0x131825,x,1.66,-29,.68,.43,.075)
  const updateLift=dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments})
- const {walls,fixtures,portals,panes}=buildCorridor({hall,mesh,oval,group:groupAt,texture,steel,white,oak,batch,city})
+ const {walls,fixtures,portals,panes,interiors}=buildCorridor({hall,mesh,oval,group:groupAt,texture,steel,white,oak,batch,city})
  const frontage=glazing()
  for(let i=-7;i<7;i++)if(i!==3&&i!==4)panes.push(pane({parent:lobby,material:frontage,x:i+.5,y:1.87,z:-31.515,width:.95,height:3.7,exterior:true}))
  const panels=[...panes.filter(p=>p.rect).map(p=>p.rect),...portals.flatMap(d=>d.stiles)]
@@ -97,8 +98,9 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   }
   updateLift(car.level,car.direction,car.waiting?1:car.destination,car.choosing||car.boarding)
   route.animate(car.arrived,dt,p,sound)
-  lobby.visible=car.arrived
-  hall.visible=!car.arrived
+  const sealed=car.riding&&car.gap(true)===0&&car.gap(false)===0
+  lobby.visible=!sealed&&car.arrived
+  hall.visible=!sealed&&!car.arrived
  }
  function valid(x,z,planning=false){
   if(!planning&&car.riding)return false
@@ -162,5 +164,5 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(p.x< -2.06)return '탕비실'
   return '복도'
  }
- return Object.assign(car,{route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
+ return Object.assign(car,{interiors,route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
 }

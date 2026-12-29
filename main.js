@@ -501,8 +501,29 @@ function resetInput(keepLine=false){
  if(stickControl!==null&&stick.hasPointerCapture(stickControl))stick.releasePointerCapture(stickControl)
  stickControl=null
 }
+let pendingLanding=0
+// Start with the adjacent floors while the initial GPU work is in flight.
+// Only build missing slots. A player selection takes priority over guesses.
+const nearbyLandings=[2,4]
+function warmAdjacent(deadline){
+ if(pendingLanding||current!==3||ended)return
+ if(deadline.timeRemaining()>6&&!occupants.prepareOne(nearbyLandings.at(-1)))nearbyLandings.pop()
+ if(nearbyLandings.length)requestIdleCallback(warmAdjacent)
+}
+function prepareLanding(deadline){
+ if(!pendingLanding)return
+ if(deadline.timeRemaining()>5&&!occupants.prepareOne(pendingLanding)){
+  pendingLanding=0
+  return
+ }
+ requestIdleCallback(prepareLanding)
+}
 function travel(n){
  if(!floors.choosing||!floors.choose(n))return
+ if(typeof requestIdleCallback==='function'){
+  pendingLanding=n
+  requestIdleCallback(prepareLanding)
+ }
  resetInput()
  if(holding)release(p,true)
  clubQueued=false;overheadUntil=0
@@ -522,6 +543,7 @@ function travel(n){
  $('hit').textContent=''
 }
 function arrive(floor){
+ pendingLanding=0
  clearRagdolls()
  setDepartment(floor)
  switchFixtures(current,floor)
@@ -2214,7 +2236,8 @@ function view(){
  const area=floors.zone(p.pos)
  streetBackdrop.visible=current!==1
  showDrop(current,!!fallState||windows.some(w=>w.broken))
- const officeInView=current!==1&&(z> -11.5||C(yaw)<.75||lockers.active)
+ const sealed=floors.riding&&floors.gap(true)===0&&floors.gap(false)===0
+ const officeInView=!sealed&&current!==1&&(z> -11.5||C(yaw)<.75||lockers.active)
  room.visible=parked.visible=patches.visible=officeInView&&current!==7
  board.root.visible=officeInView&&current===7
  lockers.root.visible=current!==1
@@ -2253,6 +2276,8 @@ function view(){
   }
  }
  document.body.classList.toggle('talking',!$('notification').hidden)
+ // The opaque partition hides both fixture banks from the office.
+ floors.interiors.visible=camera.position.z<=-14||z<=-14||!!fallState
  const currentSpeaker=chat.current?.who
  let used=[]
  let bubbles=0,labels=0
@@ -2490,4 +2515,5 @@ chat.update(0,story,p,kim,npcs,dist,canSee,false,current)
 for(const o of all)pose(o,0)
 last=performance.now()
 frame(last)
+if(typeof requestIdleCallback==='function')requestIdleCallback(warmAdjacent)
 if(document.querySelector?.('#boot'))requestAnimationFrame(()=>document.querySelector('#boot')?.remove())

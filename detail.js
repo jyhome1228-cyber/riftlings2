@@ -4,19 +4,23 @@ const turn=2*Math.PI
 const bell=(x,w)=>exp(-(x*x)/(w*w))
 
 function surface(parent,material,cols,rows,point,loop=false){
- const xyz=[],uv=[],index=[],stride=cols+1
+ const stride=cols+1,count=stride*rows
+ const xyz=new Float32Array(count*3),uv=new Float32Array(count*2)
+ const index=new (count<65536?Uint16Array:Uint32Array)(6*cols*(rows-1))
+ let offset=0
  for(let r=0;r<rows;r++)for(let c=0;c<=cols;c++){
   const [x,y,z,u,v]=point(r,c/cols)
-  xyz.push(x,y,z);uv.push(u,v)
+  const i=r*stride+c
+  xyz[i*3]=x;xyz[i*3+1]=y;xyz[i*3+2]=z;uv[2*i]=u;uv[2*i+1]=v
   if(r&&c){
-   const i=r*stride+c
-   index.push(i-stride-1,i-stride,i,i-stride-1,i,i-1)
+   index[offset++]=i-stride-1;index[offset++]=i-stride;index[offset++]=i
+   index[offset++]=i-stride-1;index[offset++]=i;index[offset++]=i-1
   }
  }
  const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
- geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- geo.setIndex(index);geo.computeVertexNormals()
+ geo.setAttribute('position',new T.BufferAttribute(xyz,3))
+ geo.setAttribute('uv',new T.BufferAttribute(uv,2))
+ geo.setIndex(new T.BufferAttribute(index,1));geo.computeVertexNormals()
  if(loop){
   // A UV seam at the back still needs a continuous lighting normal.
   const normals=geo.attributes.normal,a=new T.Vector3(),b=new T.Vector3()

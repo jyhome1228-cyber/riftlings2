@@ -44,11 +44,24 @@ export function createBatcher(flatPaint){
   for(const mesh of parts){
    const {attributes:a,index}=mesh.geometry,n=a.position.count
    mesh.updateMatrix()
+   // Most procedural garments and faces already use joint-local space.
+   // Keep the source immutable and copy contiguous floats directly.
+   const direct=mesh.position.lengthSq()===0&&mesh.quaternion.w===1&&
+    mesh.quaternion.x===0&&mesh.quaternion.y===0&&mesh.quaternion.z===0&&
+    mesh.scale.x===1&&mesh.scale.y===1&&mesh.scale.z===1&&
+    !a.position.isInterleavedBufferAttribute&&!a.normal.isInterleavedBufferAttribute&&
+    a.position.array instanceof Float32Array&&a.normal.array instanceof Float32Array
+   if(direct){
+    pos.set(a.position.array,3*offset)
+    nor.set(a.normal.array,3*offset)
+    if(ink&&(bake||!a.color))for(let j=0,k=3*offset;j<n;j++,k+=3)mesh.material.color.toArray(ink,k)
+   }else{
    normalMatrix.getNormalMatrix(mesh.matrix)
    for(let j=0,k=3*offset;j<n;j++,k+=3){
     v.fromBufferAttribute(a.position,j).applyMatrix4(mesh.matrix).toArray(pos,k)
     v.fromBufferAttribute(a.normal,j).applyNormalMatrix(normalMatrix).toArray(nor,k)
     if(ink&&(bake||!a.color))mesh.material.color.toArray(ink,k)
+   }
    }
    if(a.uv)uv.set(a.uv.array,2*offset)
    if(a.color&&!bake)ink.set(a.color.array,3*offset)

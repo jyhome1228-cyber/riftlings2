@@ -13,18 +13,26 @@ const group=(root,x=0,y=0,z=0)=>{
 
 // Every piece uses indexed vertices so the existing renderer can batch the
 // face, ears and nose together, with separate pivots for lids and brows.
-function patch(root,material,cols,rows,sample){
+function patch(root,material,cols,rows,sample,symmetric=false){
  const count=(cols+1)*(rows+1)
  const pos=new Float32Array(3*count),uv=new Float32Array(2*count),colors=new Float32Array(3*count)
  const idx=new (count<65536?Uint16Array:Uint32Array)(6*cols*rows)
  let slot=0
  for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
   const u=k/cols,v=j/rows
-  const [x,y,z,r=1,g=1,b=1]=sample(u,v,k,j)
   const n=j*(cols+1)+k,p=n*3
+  // The skull relief and pigmentation use abs(x). Keep independent UVs
+  // and normals at the seam, but evaluate the relief only once per pair.
+  if(symmetric&&2*k>cols){
+   const q=p-3*(2*k-cols)
+   pos[p]=-pos[q];pos[p+1]=pos[q+1];pos[p+2]=pos[q+2]
+   colors[p]=colors[q];colors[p+1]=colors[q+1];colors[p+2]=colors[q+2]
+  }else{
+  const [x,y,z,r=1,g=1,b=1]=sample(u,v,k,j)
   pos[p]=x;pos[p+1]=y;pos[p+2]=z
-  uv[n*2]=u;uv[n*2+1]=v
   colors[p]=r;colors[p+1]=g;colors[p+2]=b
+  }
+  uv[n*2]=u;uv[n*2+1]=v
   if(k&&j){
    idx[slot++]=n-cols-2;idx[slot++]=n-cols-1;idx[slot++]=n
    idx[slot++]=n-cols-2;idx[slot++]=n;idx[slot++]=n-1
@@ -80,7 +88,7 @@ function contours(i,w,elder){
   const f=section(y,2),b=section(y,3),r=x/width(y)
   return (f+b)*.5+(f-b)*.5*sqrt(max(0,1-r*r))+relief(x,y)
  }
- return {width,at,elder}
+ return {width,at,elder,relief}
 }
 function base(head,i,skin,contour,jaw){
  const mat=skin.clone()
@@ -101,13 +109,14 @@ function base(head,i,skin,contour,jaw){
  }
  const {width,at,elder}=contour
  const stubble=elder?0:i===1||i===4||i===7?.19:.063
- patch(head,mat,elder?116:92,elder?106:72,(u,v)=>{
+ let radius,front,back
+ patch(head,mat,elder?116:92,elder?106:72,(u,v,k)=>{
   const y=.016+.259*v,q=2*u-1
   // More samples around the nose and eyes than under the hair.
   const a=PI*(.415*q+.585*q*q*q)
-  const x=width(y)*sin(a),d=abs(x)
-  const f=section(y,2),b=section(y,3),c=cos(a)
-  const z=c>=0?at(x,y):(f+b)*.5+(f-b)*.5*c
+  if(!k){radius=width(y);front=section(y,2);back=section(y,3)}
+  const x=radius*sin(a),d=abs(x),c=cos(a)
+  const z=(front+back)*.5+(front-back)*.5*c+(c>=0?contour.relief(x,y):0)
   const lid=soft(d-.033,y-.148,.024,.012)
   const under=soft(d-.034,y-.136,.022,.006)
   const blush=soft(d-.046,y-.12,.023,.016)+.73*soft(d,y-.111,.02,.011)
@@ -125,7 +134,7 @@ function base(head,i,skin,contour,jaw){
   const hue=max(0,c)*blush*(elder?1.66:1),shade=max(0,c)*(.29*lid+.087*under+.38*groove+.11*down+stubble*beard+line)
   const ao=1-shade-.17*bell(y-.021,.016)-.126*bell(y-.219,.024)
   return [x,y,z,ao+.052*hue,ao-.168*hue,ao-.117*hue]
- })
+ },true)
  for(const sign of [-1,1]){
   // Helix, antihelix and concha share one continuous surface.
   patch(head,mat,32,13,(u,v)=>{
