@@ -1,0 +1,51 @@
+// Skin a continuous sleeve or trouser leg across the same hinge used
+// by the gameplay rig. This avoids two separate rounded mesh caps
+// hanging out of the joint during a bent pose.
+import * as T from 'three'
+import {form} from './detail.js'
+const {smoothstep:ss}=T.MathUtils
+const {exp,abs,sin,cos}=Math
+const bell=(x,w)=>exp(-((x/w)**2))
+export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
+ const cut=abs(joint.position.y),leg=kind==='leg'
+ const rows=lower.filter(r=>r[0]<-.003).map(([y,w,d,z=0,x=0,f=0])=>[y-cut,w*width,d*width,z,x*side,f])
+ rows.push(...upper.filter(r=>r[0]>=-cut).map(([y,w,d,z=0,x=0,f=0])=>[y,w*width,d*width,z,x*side,f]))
+ const temp=new T.Group()
+ const swivel=leg?.088:.069
+ const seam=(y,s,c)=>{
+  const h=bell(y+cut,swivel)
+  const rib=h*(.0018*sin((y+cut)*115+2.7*s*side)+.0015*cos((y+cut)*78-2.5*c))
+  const crease=leg?.0036*(1-h)*Math.pow(abs(c),18):.0008*(1-h)*Math.pow(abs(s),12)
+  return [rib,crease]
+ }
+ const shape=form(temp,material,rows,20,seam).geometry
+ const {position:p,uv}=shape.attributes,n=p.count
+ const indices=new Uint16Array(4*n),weights=new Float32Array(4*n),rgb=new Float32Array(3*n)
+ for(let k=0;k<n;k++){
+  const y=p.getY(k),x=p.getX(k),z=p.getZ(k)
+  const w=1-ss(y,-cut-swivel,-cut+swivel)
+  indices[k*4+1]=1;weights[k*4]=1-w;weights[k*4+1]=w
+  const h=bell(y+cut,swivel),cloth=.971-.102*bell(y+cut+.021,.008)*h-
+   .115*bell(x*side+.055,.033)-.061*bell(z,.035)
+  rgb[3*k]=rgb[3*k+1]=rgb[3*k+2]=cloth
+  if(material.map)uv.setX(k,(k%21)/20*(leg?2:1)/material.map.repeat.x)
+ }
+ shape.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
+ shape.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+ shape.setAttribute('color',new T.BufferAttribute(rgb,3))
+ const mesh=new T.SkinnedMesh(shape,material)
+ mesh.name=leg?'Tailored trouser leg':'Tailored sleeve'
+ const root=new T.Bone(),hinge=new T.Bone()
+ mesh.add(root);root.add(hinge);hinge.position.copy(joint.position)
+ mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton([root,hinge]))
+ mesh.frustumCulled=false
+ parent.add(mesh)
+ // Ragdolls and pose overrides can move a joint after the ordinary
+ // animation pass. Always take the actual pose at world transform time.
+ const update=mesh.updateMatrixWorld
+ mesh.updateMatrixWorld=function(force){
+  hinge.position.copy(joint.position);hinge.quaternion.copy(joint.quaternion)
+  update.call(this,force)
+ }
+ return mesh
+}

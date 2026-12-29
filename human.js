@@ -1,3 +1,4 @@
+import {hairStyle,hairHeight} from './hairline.js'
 import {weave,dermis,strands} from './portrait-surfaces.js'
 import {features} from './expression.js'
 import * as T from 'three'
@@ -27,9 +28,9 @@ export function skinMat(color){
 // One swept surface from the nape to the crown, with a separate temple
 // cut for each actor. The strand texture travels with the parting.
 function hairstyle(head,i,w,shade,elder){
- const bob=!elder&&(i===3||i===6),part=i%2?1:-1
- const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.82),...strands,normalScale:new T.Vector2(.79,.5),roughness:.636,side:T.DoubleSide})
- const p=[],uv=[],idx=[],n=92,m=22
+ const bob=!elder&&(i%8===3||i%8===6),style=hairStyle(i,elder),part=style.part
+ const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.34),...strands,normalScale:new T.Vector2(.67,.65),roughness:.57,side:T.DoubleSide,vertexColors:true})
+ const p=[],uv=[],idx=[],tints=[],n=100,m=22
  const profile=[[0,.078,.088,-.021],[.069,.086,.096,-.02],[.096,.088,.103,-.018],[.135,.09,.113,-.015],[.18,.092,.116,-.012],[.21,.092,.115,-.01],[.235,.087,.106,-.009],[.255,.078,.092,-.007],[.27,.063,.076,-.006],[.282,.044,.05,-.003],[.289,.026,.029,0],[.293,0,0,0]]
  for(let j=0;j<=n;j++){
   const angle=PI*(2*j/n-1),a=abs(angle)
@@ -37,9 +38,7 @@ function hairstyle(head,i,w,shade,elder){
   const back=bell(PI-a,1.055)
   const temple=bell(a-1.47,.215)
   const sideburn=bell(a-1.235,.102)
-  const line=.141+.083*front-.056*back+.012*temple-.013*sideburn
-  const asym=.010*sin(angle*4+i*2.8)+.012*bell(angle-.46*part,.16)
-  const rim=line+(elder?.009*front+.039*back:0)+(asym-(i%3)*.004)*front+.0016*sin(angle*26)+.0012*sin(39*angle+i)
+  const rim=hairHeight(angle,i,elder,style)
   const edge=bob?rim-.103/(1+exp(-14*(a-1.14))):rim
   for(let k=0;k<=m;k++){
    const t=Math.max(0,(k-1)/(m-1)),v=sin(PI*.5*t)
@@ -51,24 +50,29 @@ function hairstyle(head,i,w,shade,elder){
    const wave=.00155*sin(28*angle+sin(PI*t))+.00155*cos(angle*11+i+sin(PI*t))+.00094*cos(angle*47+i)-.0075*swept+.0033*front*sin(7*angle+3*t)
    const curl=elder?(.0065+.0024*sin(13*angle+5*t)+.002*cos(18*angle-11*t))*bell(y-.193,.109):bob?.013*bell(y-.101,.069):0
    const rimDepth=k===0?-.023:k===1?-.009:k===2?-.003:0
-   const offset=(wave+curl+rimDepth+.012*front*bell(t-.35,.23)-.006*back*bell(t,.35))*(1-t)
+   const crop=style.fade*.16*(1-front)*bell(t,.39)
+   const offset=(wave+curl+rimDepth+(style.volume+.009)*front*bell(t-.36,.27)-crop-.005*back*bell(t,.35))*(1-t)
    const width=w*lerp(1)+offset,depth=lerp(2)+offset
    const x=sin(swirl)*width-part*.012*v*v
-   const lift=(.004*sin(i*2.1)-.002*cos(i))*v-.008*swept*sin(PI*t)
+   const lift=(style.height-.293)*v-.005*swept*sin(PI*t)
    p.push(x,y+lift+(k===0?.003:0),lerp(3)+cos(swirl)*depth)
    uv.push(j/n,t)
+   const fade=(1-front)*Math.exp(-Math.pow(t/.28,2))*style.fade*7.3
+   const root=.73+.26*Math.min(1,t*7)+fade
+   const shade=root*(.91+.09*sin(17*angle+2*t)+.035*sin(47*angle+5*t))
+   tints.push(shade,shade*.975,shade*.953)
    const l=j*(m+1)+k
    if(j&&k)idx.push(l-m-2,l-1,l,l-m-2,l,l-m-1)
   }
  }
  // Small tapered locks lie along the same curved guide as the main
  // hair surface, with their tips lifted clear of the hairline.
- const lockCount=bob?49:66
+ const lockCount=bob?76:94
  for(let j=0;j<lockCount;j++){
   const theta=j*2*PI/lockCount-PI,start=1+Math.round(j*(n-2)/lockCount)
   const front=bell(theta,.93)
   const origin=p.length/3
-  const fringe=(.0017+.0045*(.5+.5*cos(15.21*j))+.0063*front)*(.3+.7*front)
+  const fringe=(.0008+.0031*(.5+.5*cos(15.21*j))+(style.level<.21?.014:.007)*front)*(.25+.75*front)
   const span=front>.2?11:8
   for(let k=0;k<=span;k++){
    const t=k/span
@@ -85,6 +89,8 @@ function hairstyle(head,i,w,shade,elder){
     const z=surface(2)+bump*cos(theta)+.004*front*(1-t)**2
     p.push(x,y,z)
     uv.push((column+c*.4)/n,t*.64)
+    const tint=.74+.19*Math.sin(j*12.79)**2+.10*Math.sin(PI*t)
+    tints.push(tint,tint*.98,tint*.94)
     const l=origin+3*k+c+1
     if(k&&c>-1)idx.push(l-4,l-3,l,l-4,l,l-1)
    }
@@ -93,6 +99,7 @@ function hairstyle(head,i,w,shade,elder){
  const geo=new T.BufferGeometry()
  geo.userData.grid=[m,n]
  geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geo.setAttribute('color',new T.Float32BufferAttribute(tints,3))
  geo.setIndex(idx);geo.computeVertexNormals()
  const norm=geo.attributes.normal,a=new T.Vector3(),b=new T.Vector3()
  for(let k=0;k<=m;k++){
@@ -218,21 +225,21 @@ function distantPortrait(near){
 const pearlMat=new T.MeshStandardMaterial({color:0xf9e5c2,roughness:.31})
 export function portrait(anchor,i,skin,hair,elder=false){
  const head=new T.Group()
- const dark=new T.MeshStandardMaterial({color:elder?0x682b42:hair,roughness:elder?.3:.64,metalness:elder?.6:0})
+ const dark=new T.MeshStandardMaterial({color:elder?0x682b42:0x2c272a,roughness:elder?.3:.46,metalness:elder?.6:.26})
  const w=elder?1.035:1+.041*sin(4*i)
  hairstyle(head,i,w,hair,elder)
- if(elder||i%2)for(const s of [-1,1]){
- const m=new T.Mesh(new T.TorusGeometry(.026,elder?.00246:.0017,6,32),dark)
- m.scale.y=elder?.832:.78
- m.position.set(s*.034,elder?.14:.145,.11);m.rotation.y=s*.217;head.add(m)
+ if(elder||i%4===1||i%8===7)for(const s of [-1,1]){
+ const m=new T.Mesh(new T.TorusGeometry(.0248,elder?.0021:.00135,6,40),dark)
+ m.scale.y=elder?.832:.667
+ m.position.set(s*.033,elder?.14:.145,.11);m.rotation.y=s*.217;head.add(m)
  if(elder){
   // A warm gilt rivet and a pearl catching the corridor lights.
   const pearl=new T.Mesh(new T.SphereGeometry(.0061,8,6),pearlMat)
   pearl.position.set(.086*s,.111,.002);head.add(pearl)
   path(head,dark,[[s*.056,.149,.105],[s*.064,.15,.103]],.003)
  }
- path(head,dark,[[0,.147,.117],[s*.009,.147,.116]],.0018)
- path(head,dark,[[s*.06,.15,.105],[s*.08,.15,.066],[s*.088,.15,0]],.0017)
+ path(head,dark,[[0,.151,.117],[s*.01,.148,.116]],.0013)
+ path(head,dark,[[s*.056,.15,.105],[s*.078,.15,.066],[s*.088,.15,0]],.00125)
  }
  const expression=features(head,i,w,skin,hair,elder)
  if(i===0)anchor.add(head)

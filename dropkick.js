@@ -106,12 +106,13 @@ function brace(o,l,t,w,roll,rise){
  const brace=ss(t,lead?.366:.417,lead?.675:.724)
  const gather=ss(t,lead?.928:.91,lead?1.147:1.189)
  const sweep=pulse(t,.026,.317,.63)
+ const gatherArm=pulse(t,.015,lead?.122:.158,hit-.026)
  // The arm on the landing side opens first. Keep the opposite arm
  // flexed over the ribs instead of extending both arms symmetrically.
  const riseHand=lead?.059+.239*ss(t,.868,.999):.186+.394*roll
  palm.copy(arm.position).applyQuaternion(q.copy(inverse).invert()).add(o.body.position)
- palm.x=lerp(palm.x+j*(.113+(lead?.283:.128)*sweep),j*(.484-.184*gather),brace)
- palm.y=lerp(palm.y-.304+(lead?.137:.429)*sweep,riseHand+.865*rise,brace)
+ palm.x=lerp(palm.x+j*(.113+(lead?.283:.128)*sweep-.032*gatherArm),j*(.484-.184*gather),brace)
+ palm.y=lerp(palm.y-.304+(lead?.137:.429)*sweep+.061*gatherArm,riseHand+.865*rise,brace)
  palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep,-.367+(lead?.29:.631)*gather,brace)
  palm.sub(o.body.position).applyQuaternion(inverse)
  const radius=palm.distanceTo(arm.position)
@@ -144,6 +145,8 @@ export function divePose(o){
  const braceSide=pulse(t,.39,.682,.892)
  const curl=ss(t,.817,1.171),rise=ss(t,1.045,1.42)
  const chamber=pulse(t,.05,.18,hit)
+ const cart=pulse(t,.02,.138,hit-.022)
+ const riseTurn=pulse(t,.94,1.167,1.405)
  const drive=ss(t,.152,hit)*(1-ss(t,hit+.014,.558))
  // Cache the shoe's destination in the actor frame before the victim
  // launches. Never stretch the thigh or chase a receding body.
@@ -164,10 +167,10 @@ export function divePose(o){
   .828-.105*push+.326*(1-(1-u)**2)
  const y=y0-(peak-.18)*clamp((t-hit)/(land-hit),0,1)**2+.052*bounce+.178*curl+.534*rise
  const z=.06*reach-.131*smack+.108*rise
- body.position.lerp(palm.set(.077*roll,y,z),w)
- rotate(body,0,.144*chamber-.199*roll,.042*roll-.065*braceSide,w)
+ body.position.lerp(palm.set(.077*roll+.021*cart,y,z-.025*cart),w)
+ rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.065*braceSide+.035*cart,w)
  rotate(torso,.194+.225*push-1.503*reach-.181*smack+.139*bounce+2.029*curl-.539*rise,
-  .194*chamber-.316*roll+.101*braceSide,.113*reach-.191*roll-.099*braceSide,w)
+  .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart,w)
  rotate(head,-.074+.763*reach-.369*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
  // Tighten the hip/thigh alignment for unusually tall or low targets.
  ankle.set(0,soleY,soleZ).applyQuaternion(q.setFromEuler(e.set(-1.405,-.053,0,'YXZ')))
@@ -194,7 +197,7 @@ export function divePose(o){
   const z=lerp(lerp(z0,reachZ,kick),.727,recoil)-check*(lead?.095:.144)
   const depth=lerp(z,lead?.209:-.068,gather)
   const heelBack=s.takeoff?body.position.y-(lead?.641:.724):.078
-  const tuck=lerp(heelBack,body.position.y-(lead?.403:.462),up)
+  const tuck=lerp(heelBack,body.position.y-(lead?.403:.462),up)+(lead?.025:-.016)*cart
   const h=.078+(1-low)*(.895+(lead?.077:0))+.032*bounce+.133*pulse(t,.948,1.093,1.241)
   const height=lerp(lerp(tuck,goal.y-(lead?0:.074),kick),h,recoil)+check*(lead?.042:.093)
   const anklePitch=.431*lift-(1.405-.159*check)*extend*(1-gather)
