@@ -2,13 +2,21 @@ import {MathUtils} from 'three'
 
 const calls=['비켜!','받아라!','간다!','딱 기다려!']
 const duration=.94
+const rate=4.905*(.758-.155)*duration*duration
+
+// Hermite compression starts at the incoming vertical speed, braking to
+// zero at maximum flexion. Reversing it gives a matching take-off push.
+export function compression(t,speed){
+ const u=MathUtils.clamp(t,0,1)
+ return u*u*(3-2*u)+speed*u*(1-u)*(1-u)
+}
 
 // Use the actor's own clock, not the player's jump timer. Bend to load the
 // standing leg, take off, then absorb the landing before returning to guard.
 export function kickHeight(t){
  const {smoothstep:s}=MathUtils
- if(t<.155)return -.095*s(t,0,.081)*(1-s(t,.081,.155))
- if(t>.758)return -.109*s(t,.758,.838)*(1-s(t,.838,1))
+ if(t<.155)return -.095*s(t,0,.081)*compression((.155-t)/.074,rate*.074/.095)
+ if(t>.758)return -.109*compression((t-.758)/.08,rate*.08/.109)*(1-s(t,.838,1))
  const sec=(t-.155)*duration
  return 4.905*sec*((.758-.155)*duration-sec)
 }

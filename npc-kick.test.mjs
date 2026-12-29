@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3} from 'three'
-import {tryFlyingKick} from './npc-kick.js'
+import {tryFlyingKick,kickHeight} from './npc-kick.js'
 import {createPose} from './motion.js'
 import {contactGap} from './contact.js'
 import {roster} from './tenants.js'
@@ -42,6 +42,16 @@ test('Only designated employees can leap, after speaking and inside the approach
  assert.ok(!tryFlyingKick(o,player,7,1.89))
  assert.ok(tryFlyingKick(o,player,15,1.89))
  assert.notEqual(o.msg,first)
+})
+
+test('the push and landing compression follow the airborne velocity at ground contact',()=>{
+ const h=1e-5
+ for(const t of [.155,.758]){
+  const a=(kickHeight(t)-kickHeight(t-h))/h
+  const b=(kickHeight(t+h)-kickHeight(t))/h
+  assert.ok(Math.abs(a-b)<.002)
+  assert.ok(Math.abs(a)>2.6)
+ }
 })
 
 test('The NPC jumps independently of player airtime and makes sole contact at 43%',()=>{

@@ -3,8 +3,8 @@
 // in the game controller, so the camera can stay on the target.
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
 import {bend} from './combat.js'
-import {playerGrip} from './golf.js'
-import {contactPoint,heelY,heelZ,palmLength} from './contact.js'
+import {playerGrip,playerSocket} from './golf.js'
+import {contactPoint,heelY,heelZ} from './contact.js'
 const {sin,cos,PI,min,max}=Math
 const {smoothstep:ss,lerp}=MathUtils
 const q=new Quaternion(),inv=new Quaternion(),joint=new Quaternion()
@@ -65,14 +65,19 @@ function ground(o){
   touch(l.elbow,0,0,0,.071)
   touch(l.hand,0,-.054,0,.057)
   touch(l.knee,0,0,0,.094)
-  touch(l.shoe,0,0,-.029,.06)
-  touch(l.shoe,0,0,.146,.06)
+  touch(l.shoe,0,0,o.roll?-.067:-.029,.06)
+  touch(l.shoe,0,0,o.roll?.183:.146,.06)
  }
  return depth
 }
 
+const stanceFeet=[new Vector3(),new Vector3()]
 function roll(o,t,w){
  const {body,torso,head}=o
+ // Cache the feet of the stance we're returning to before rotating the
+ // pelvis. Cancel the remaining forward travel while rising over them.
+ const remaining=(o.roll.length??3.25)*(1-ss(t,0,1))
+ if(t>.55)for(const l of o.limbs)stanceFeet[+(l.j>0)].copy(point(o,l.shoe,0,0,0))
  const push=ss(t,.08,.295),land=ss(t,.685,.785),rise=ss(t,.785,.986)
  const tuck=span(t,.121,.343,.594,.815),shoulder=pulse(t,.176,.405,.664)
  // Keep the club on the high shoulder. Reach diagonally with the free
@@ -96,19 +101,29 @@ function roll(o,t,w){
   rotate(knee,1.69+.748*fold+.062*j*gather,0,0,tuckWeight)
   rotate(shoe,.233+.297*gather-.493*extend,0,0,tuckWeight)
   const step=1-ss(t,.135,lead?.284:.246)
-  const plantWeight=max(step,ss(t,lead?.607:.623,lead?.704:.72))
+  const plantWeight=max(step,ss(t,lead?.607:.623,lead?.724:.741))
   if(plantWeight>0){
-   const x=j*(.183+.052*(1-rise)*land)
-   const z=lerp(j*.117-.172*push,.426+j*.025-(.21-j*.078)*ss(t,.701,.882)-.216*rise,ss(t,.443,.601))
+   const dest=stanceFeet[+lead]
+   const catchFoot=ss(t,.606,lead?.724:.741)
+   const x=lerp(j*.183,dest.x,catchFoot)
+   const reach=stepReach(remaining+dest.z,.728)
+   const z=lerp(j*.117-.172*push,reach,ss(t,.443,.601))
    const toe=.38*pulse(t,.101,.227,.284)
-   plant(o,l,x,.062+.149*toe+.156*span(t,.41,.56,.592,lead?.696:.713),z,j*.173,toe,plantWeight*w)
+   const y=.061+.19*sin(toe)+.156*span(t,.41,.56,.599,lead?.724:.741)
+   const yaw=j*lerp(.061+.133*(o.stance||0),.173,w)
+   const support=t<.5?w:1-ss(t,.955,1)
+   // As the shin comes around the hip, steer the kneecap upward first.
+   // A purely forward bend pole passes through the leg axis here.
+   const kneeUp=.775*span(t,.5,.6,.721,.875)
+   plant(o,l,x,y,z,yaw,toe,plantWeight*support,sin(yaw)*(.65+.35*w),kneeUp,1)
   }
   const reach=lead?pulse(t,.02,.228,.414):pulse(t,.046,.265,.394)
   const brace=span(t,.305,.423,.612,.823)
   rotate(arm,-.262-1.108*reach-.424*brace,j*.172,j*(.302+.072*reach+.177*brace),w,'YXZ')
   rotate(elbow,-1.365+.91*reach+.103*brace,0,0,w)
   rotate(hand,.151+.294*reach,0,-j*.098,w)
-  fingers.rotation.z=lerp(fingers.rotation.z,-j*(1.52-1.32*reach),w)
+  const grip=!lead&&o.club?.visible
+  fingers.rotation.z=lerp(fingers.rotation.z,-j*(grip?1.61:1.52-1.32*reach),w)
  }
  // At the beginning and end the planted foot solver already sets height.
  // During inversion support is entirely determined by body contacts.
@@ -213,14 +228,14 @@ function carry(o,t,w){
  const hand=limbs.find(l=>l.j===-1).hand
  const spin=!o.roll&&!o.dodge
  const yaw=spin?spinAngle(t)-.53*span(t,.074,.315,.673,.892):0
- const tilt=o.roll?1.91:1.585
+ const tilt=o.roll?1.725+.287*pulse(t,.156,.415,.756):1.585
  // Match the carry frame's local axes to keep the shaft on the outside
  // of the turn and the ferrule off the floor during a low shoulder tuck.
  q.setFromEuler(e.set(-tilt,yaw-(o.roll?1.835:1.943),0,'YXZ'))
  q.multiply(joint.setFromAxisAngle(up,-PI/2))
  club.quaternion.slerp(q,w)
- const grip=o.roll?lerp(playerGrip,-.059,w):playerGrip
- club.position.copy(point(o,hand,0,-palmLength,0))
+ const grip=playerGrip
+ club.position.copy(point(o,hand,playerSocket.x,playerSocket.y,playerSocket.z))
  const axis=v.copy(down).applyQuaternion(club.quaternion)
  const floor=MathUtils.clamp((.082-club.position.y)/(.995+grip),-1,1)
  if(axis.y<floor){
@@ -230,12 +245,13 @@ function carry(o,t,w){
  club.position.addScaledVector(v.copy(up).applyQuaternion(club.quaternion),-grip)
 }
 
-// Preserve the actual single-kick or knee pose at the instant a second
-// click turns that move into a spin. Only allocate on the transition.
+// Preserve the live jump, kick and grip when transitioning into another
+// move. Only allocate on the transition.
 export function windup(o){
  const joints=[o.body,o.torso,o.head]
  for(const l of o.limbs)joints.push(l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand,l.fingers)
- return {hip:o.body.position.clone(),rotations:joints.map(n=>[n,n.quaternion.clone()])}
+ if(o.club?.visible)joints.push(o.club)
+ return {hip:o.body.position.clone(),rotations:joints.map(n=>[n,n.quaternion.clone(),n.quaternion.clone()])}
 }
 export function agilityPose(o){
  if(o.down||o.flight)return
@@ -243,14 +259,23 @@ export function agilityPose(o){
  if(!action)return
  const t=MathUtils.clamp(action.t,0,1)
  const w=span(t,0,o.roll?.125:.138,o.roll?.87:.888,1)
- if(w<=0)return
+ if(w<=0&&!(action.windup&&t===0))return
  if(o.roll)roll(o,t,w)
  else if(o.dodge)dodge(o,t,w)
  else spin(o,t,w)
  if(action.windup){
   const from=1-ss(t,0,.19)
   o.body.position.lerp(action.windup.hip,from)
-  for(const [node,rotation] of action.windup.rotations)node.quaternion.slerp(rotation,from)
+  for(const [node,rotation,previous] of action.windup.rotations){
+   // A rolling shoulder can cross the half-turn while the arm moves
+   // from a kick into a brace. Keep interpolating on the same arc.
+   const a=node.quaternion,b=rotation
+   const sign=a.dot(previous)<0?-1:1
+   previous.set(sign*a.x,sign*a.y,sign*a.z,sign*a.w)
+   const k=(1-from)*sign
+   a.set(a.x*k+b.x*from,a.y*k+b.y*from,a.z*k+b.z*from,a.w*k+b.w*from).normalize()
+  }
+  if(o.roll)o.body.position.y+=max(0,ground(o))
   if(!from)action.windup=null
  }
  carry(o,t,w)

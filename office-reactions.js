@@ -1,3 +1,5 @@
+import {incident,startWitness,witnessLine,witnessStep,witnessPose} from './witness.js'
+
 // Only the owner's assigned desk matters, even after a monitor was carried
 // away. The chair and the monitor share the seat coordinates from registerDesk.
 function owns(o,d){
@@ -14,12 +16,12 @@ const brokenLines=[
  '지금 내 컴퓨터에 뭔 짓을 한 거야!'
 ]
 const upsetLines=['아, 내 모니터… 이거 누가 물어내요?','아직 저장도 안 했는데!','화면이 안 나오잖아요!']
-const noiseLines=['아, 시끄러워! 일 좀 하자!','전화 중이잖아! 좀 조용히 해!','야, 여기가 무슨 체육관이야?','또 뭐 부쉈어?','아 좀! 회의 중이라고!']
 const pickLines=['뭘 그렇게 꼬라봐?','박 대리, 아까부터 눈빛이 왜 그래?','야, 나한테 불만 있어?','거, 자꾸 알짱거리네?']
 
 function challenge(o,line,now){
  // Use the normal pursuit and speech gates. A challenge deals no damage
  // and the first attack must wait for the outburst and chair exit.
+ o.witness=null
  o.msg=line;o.time=2.36;o.count=1;o.lost=false;o.search=null
  if(o.seatBlend)o.riseAt=1.22
  o.quietUntil=now+1.58
@@ -31,13 +33,15 @@ function challenge(o,line,now){
 
 export function officeReactions(){
  let first,entry,bully,linger=null,lastCheck=0,nextNoise=0,nextFight=0
- let noiseIndex=0,challengeIndex=0
+ let challengeIndex=0,rumorAt=0,managerHit=false,nextGesture=0
+ const takes=new Map()
  const handled=new Set()
  function visit(staff,now){
   // The crowd recycles one array but gives us new actor records on entry.
   if(first===staff[0])return
   first=staff[0];entry=now
-  nextNoise=nextFight=0;linger=null;handled.clear()
+  nextNoise=nextFight=nextGesture=rumorAt=0;managerHit=false
+  linger=null;handled.clear()
   bully=staff.find(o=>free(o)&&!o.responder&&o.seat?.x===2.17&&o.seat.z<0)
  }
  function broken(it,staff,now){
@@ -60,24 +64,79 @@ export function officeReactions(){
   nextFight=now+21
   return challenge(owner,brokenLines[challengeIndex++%brokenLines.length],now)
  }
- function noise(staff,p,now,canSee){
-  visit(staff,now)
-  if(!p.hp||now<nextNoise)return null
-  let nearest=null,radius=4.26
-  for(const o of staff){
-   if(!free(o)||o.responder||now<(o.noiseUntil||0))continue
-   const d=range(o.pos,p.pos)
-   if(d<radius&&canSee(o.pos,p.pos)){nearest=o;radius=d}
+ // One line per incident. Up to two other employees may react silently.
+ // A new hit, weapon or story event immediately preempts a spectator pose.
+ function observer(o,now){
+  return free(o)&&!o.responder&&!o.hit&&!o.throwTime&&!o.gun&&!o.club&&!(now<o.quietUntil)
+ }
+ function react(o,now,dt,move){
+  if(!o.witness)return false
+  if(!observer(o,now)){
+   o.witness=null
+   return false
   }
+  return witnessStep(o,now,dt,move)
+ }
+ function pose(o,now){
+  if(o.witness&&observer(o,now))witnessPose(o,now)
+ }
+ function observe(event,staff,p,now,canSee,victim,prop,silent=false){
+  const speak=!silent&&now>=nextNoise
+  const gesture=now>=nextGesture
+  if(!p.hp||!speak&&!gesture)return null
+  const at=victim?.pos||p.pos
+  const candidates=[]
+  for(const o of staff){
+   if(o===victim||!observer(o,now))continue
+   const d=range(o.pos,p.pos)
+   // Only talk about what is visible. A witness on the far side of a
+   // closed door should not know that a colleague on our side fell over.
+   if(d>(event==='noise'?4.26:6.35)||!canSee(o.pos,p.pos)||
+    at!==p.pos&&(range(o.pos,at)>6.35||!canSee(o.pos,at)))continue
+   candidates.push({o,d})
+  }
+  candidates.sort((a,b)=>a.d-b.d)
+  if(gesture){
+   let count=0
+   for(const {o} of candidates){
+    if(now<o.nextWitness)continue
+    startWitness(o,event,at,now)
+    if(++count===3)break
+   }
+   if(count)nextGesture=now+1.08
+  }
+  if(!speak)return null
+  const nearest=candidates.find(({o})=>!(now<o.noiseUntil)&&!(o.time>0))?.o
   if(!nearest)return null
-  nearest.msg=noiseLines[noiseIndex++%noiseLines.length]
+  const take=takes.get(event)||0
+  nearest.msg=witnessLine(event,nearest,prop,take)
+  takes.set(event,take+1)
   nearest.time=2.14;nearest.noiseUntil=now+12
+  nearest.nextRemark=Math.max(nearest.nextRemark||0,now+4.1)
   nextNoise=now+4.6
   return nearest
+ }
+ function noise(staff,p,now,canSee,type,victim,prop){
+  visit(staff,now)
+  if(victim?.golf&&!managerHit){
+   // Kim's four scripted responders speak first. If the player stays in
+   // earshot, another employee will discuss the incident a few seconds later.
+   managerHit=true;rumorAt=now+3.5
+   nextNoise=Math.max(nextNoise,rumorAt)
+  }
+  return observe(incident(type,victim),staff,p,now,canSee,victim,prop,type==='스윙')
  }
  function ambient(staff,p,now,canSee){
   visit(staff,now)
   for(const item of handled)if(item.broken===false)handled.delete(item)
+  if(rumorAt&&now>=rumorAt){
+   if(now>rumorAt+8)rumorAt=0
+   else if(now>=nextNoise){
+    const speaker=observe('manager',staff,p,now,canSee)
+    rumorAt=0
+    if(speaker)return speaker
+   }
+  }
   const o=bully
   // Time spent on a different floor, in a cabinet, or out of sight never
   // accumulates toward an ambush. Walking past an occupied desk is safe.
@@ -93,5 +152,5 @@ export function officeReactions(){
   linger=null;nextFight=now+28
   return challenge(o,pickLines[challengeIndex++%pickLines.length],now)
  }
- return {broken,noise,ambient}
+ return {broken,noise,ambient,react,pose}
 }

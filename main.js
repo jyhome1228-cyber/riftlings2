@@ -499,7 +499,7 @@ function witness(victim){
 function hitPane(hit,power){
  if(!strikeGlass(hit,power,shards,audio))return false
  const broken=hit.pane.broken
- if(broken){pursue.invalidate();officeNoise()}
+ if(broken){pursue.invalidate();officeNoise('유리')}
  const close=hit.point.distanceTo(p.pos)<3.4
  if(close){
   freeze=Math.max(freeze,broken?.032:.019)
@@ -578,7 +578,7 @@ function speak(o){
  o.nextRemark=elapsed+(o.client?3.26:4.55)+Math.random()*.67
 }
 let touchRun=false
-let air=0,combo=0,queueHook=false,crouch=false,closeView=false,seatX=-2.17,seatZ=3.05,exitX=-.63;let seated=true,rise=0,yaw=0,pitch=.175,joyX=0,joyY=0,freeze=0,elapsed=0,notice=0,audio,ended=false
+let cinema=false,air=0,combo=0,queueHook=false,crouch=false,closeView=false,seatX=-2.17,seatZ=3.05,exitX=-.63;let seated=true,rise=0,yaw=0,pitch=.175,joyX=0,joyY=0,freeze=0,elapsed=0,notice=0,audio,ended=false
 p.root.rotation.y=PI
 const chat=conversation()
 function startAudio(){
@@ -692,7 +692,7 @@ function evade(side){
  const action={t:0,side,heading,duration:rolling?.76:.36,length:rolling?3.25:1.28}
  if(rolling){
   action.hits=new Set()
-  action.lift=max(0,air*(.72-air)*4.75)
+  action.windup=windup(p)
   p.roll=action
  }else p.dodge=action
  taps.clear()
@@ -938,8 +938,8 @@ function throwItem(){
  if(reachTime>0){pendingThrow=true;return}
  throwTime=.54
 }
-function officeNoise(){
- if(current!==1&&!story.locked&&!floors.riding&&!lockers.active)remarkFrom(reactions.noise(staff,p,elapsed,canSee))
+function officeNoise(type,victim,prop){
+ if(current!==1&&!story.locked&&!floors.riding&&!lockers.active)remarkFrom(reactions.noise(staff,p,elapsed,canSee,type,victim,prop))
 }
 function smash(it,point,velocity,source=p){
  if(!it||it.broken||it.owner||!['monitor','pot'].includes(it.kind))return false
@@ -989,7 +989,10 @@ function release(o,drop=false){
  if(it.kind==='coffee')setFull(it,false)
  it.live=true;it.contacts=[];it.thrower=o;it.dropped=drop;it.elapsed=0
  it.velocity=impulse;it.b=toss(it.node,impulse,it);it.impactPlayed=false
- if(!drop)thud(audio,'swish',it.bulky?.95:.58)
+ if(!drop){
+  thud(audio,'swish',it.bulky?.95:.58)
+  officeNoise('던지기',null,it)
+ }
 }
 function approachItem(o,it,t,dt){
  if(!it||t<=.56)return
@@ -1146,7 +1149,7 @@ function damage(o,k,type,prop=null){
  if(swing){
   $('hit').textContent=swing.label+'  −'+amount
  }
- if(o===p&&!blocked)officeNoise()
+ if(o===p&&!blocked)officeNoise(type,k,prop)
  if(k.security||k.unarmedGuard)k.msg='뒤로 물러나세요!'
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
  if(!k.hp){k.swing=null;if(!kinetic)collapse(k,a)}
@@ -1154,18 +1157,12 @@ function damage(o,k,type,prop=null){
 const basePose=createPose({p,dist,state:()=>({seated,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime})})
 function pose(o,dt){
  basePose(o,dt)
+ if(o!==p)reactions.pose(o,elapsed)
  if(o.tumble&&o.down){
   tumblePose(o)
   for(const limb of o.limbs)limb.curl?.()
  }
- if(o===p){
-  agilityPose(o)
-  if(o.roll?.lift){
-   const lift=o.roll.lift*(1-T.MathUtils.smoothstep(o.roll.t,0,.245))
-   o.body.position.y+=lift
-   if(o.club)o.club.position.y+=lift
-  }
- }
+ if(o===p)agilityPose(o)
 }
 function navigate(o,target,dt,speed){
  const d=o.pos.distanceTo(target)
@@ -1216,6 +1213,7 @@ function chase(o,dt){
   }else if(o.holding)release(o,true)
   return
  }
+ if(reactions.react(o,elapsed,dt,move))return
  if(o.seatBlend||o.riseAt){
   riseFromDesk(o,dt)
   if(!o.riseAt&&!o.count&&!story.locked&&dist(o)<2.43&&canSee(o.pos,p.pos))speak(o)
@@ -1467,7 +1465,11 @@ function update(dt){
  const s=o.swing
  if(s){
  const contact=s.contact||.43
- if(!s.whoosh&&s.t>.12){s.whoosh=true;thud(audio,'swish',s.leg?.88:.52)}
+ if(!s.whoosh&&s.t>.12){
+  s.whoosh=true
+  thud(audio,'swish',s.leg?.88:.52)
+  if(o===p&&s.club)officeNoise('스윙')
+ }
  if(s.glassAim&&s.t<contact){
   const aim=s.glassAim,forward=o.root.rotation.y
   const space=(aim.point.x-o.pos.x)*S(forward)+(aim.point.z-o.pos.z)*C(forward)
@@ -1479,10 +1481,12 @@ function update(dt){
  if(s.target?.hp&&!s.target.down&&s.t<contact){
   face(o,s.target)
   const d=o.pos.distanceTo(s.target.pos)
-  const reach=s.club?1.47:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:.695
+  // The head extends about 1.55m at impact. Leave space for the
+  // jacket instead of driving the shaft through the opponent's chest.
+  const reach=s.club?1.735:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:.695
   if(d<(s.running?(s.leg?2.48:2.03):s.club||s.leg?2.2:1.56)){
    const remaining=max(dt,(contact-s.t)*s.duration)
-   const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?1.55:3),dt*(s.running?7.1:s.leg?6:5))
+   const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?3.65:3),dt*(s.running?7.1:s.leg?6:5))
    move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)
   }
  }
@@ -1601,6 +1605,35 @@ function controls(touch,area,glazing){
  }
  return action
 }
+// Keep the grip, flight path and landing in frame in the optional side view.
+// The bearing follows the player, so a knocked-back target cannot drag the
+// camera across the room. If both shoulders are blocked, retain normal view.
+const shotFocus=new V(),shotEye=new V()
+function actionCamera(){
+ const s=p.swing,r=p.roll,club=s?.club,high=s?.style==='overhead',fly=s?.type==='날아차기'
+ if(!r&&!club&&!fly&&!s?.target)return false
+ const a=p.root.rotation.y,dx=S(a),dz=C(a)
+ const tuck=r?T.MathUtils.smoothstep(r.t,.05,.39)*(1-T.MathUtils.smoothstep(r.t,.62,.96)):0
+ const arc=high?1-T.MathUtils.smoothstep(s.t,.32,.68):0
+ const forward=r?.09:club?.71:fly?.43:p.pos.distanceTo(s.target)*.5
+ const height=r?.912-.41*tuck:high?1.14+.60*arc:club?1.29:fly?1.51:s.leg?1.16:1.51
+ const radius=r?2.11-.62*tuck:high?2.02+.28*arc:club?1.69:fly?1.88:s.leg?1.62:1.07
+ const width=r?.85:club?1.19:fly?1.06:.94
+ const dist=max(radius,width/(camera.aspect*Math.tan(camera.fov*PI/360)))
+ shotFocus.set(p.pos.x+dx*forward,height,p.pos.z+dz*forward)
+ for(const side of [s?.side||-1,-(s?.side||-1)]){
+  const ahead=dist*(r?.11:club?.22:.39)
+  const offset=side*Math.sqrt(dist*dist-ahead*ahead)
+  shotEye.set(shotFocus.x+dz*offset+dx*ahead,height+(r?.53:club?.18:.08),shotFocus.z-dx*offset+dz*ahead)
+  const clear=min(floors.clip(shotFocus,shotEye),lockers.clip(shotFocus,shotEye))
+  if(clear<.76)continue
+  camera.position.lerpVectors(shotFocus,shotEye,clear)
+  camera.lookAt(shotFocus)
+  camera.updateMatrixWorld()
+  return true
+ }
+ return false
+}
 function view(){
  const z=p.pos.z,carZ=z-liftZ,touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
@@ -1626,8 +1659,9 @@ function view(){
 
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
  const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom,carZ,floors.riding,gunMode,floors.clip,lockers.clip)
+ const close=cinema&&!gunMode&&!lockers.active&&actionCamera()
  if(gunMode)acquire()
- p.root.visible=range>.84
+ p.root.visible=close||range>.84
  lockers.view(camera,p,yaw,pitch)
  const sel=nearestItem(),mark=$('pick')
  mark.hidden=true
@@ -1646,13 +1680,13 @@ function view(){
  if(!officeInView&&o.pos.z> -7.1||floors.riding||o.reinforcement&&floors.ascending&&floors.level!=='3F'){o.tag.hidden=true;o.root.visible=o.floor.visible=false;continue}
  o.floor.visible=true
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
- o.root.visible=inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));let v=o.pos.clone();v.y=2.02-.43*(o.seatBlend||0);v.project(camera)
+ o.root.visible=(close&&p.swing?.target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));let v=o.pos.clone();v.y=2.02-.43*(o.seatBlend||0);v.project(camera)
  let x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2
  const speaking=o.time>0&&o.msg&&bubbles<(innerWidth<670?1:2)
  const brawling=o.count>0||o.security&&lobby.active
  const caption=!speaking&&o.nickname&&labels<(innerWidth<670?2:3)
  const show=(speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
- o.tag.hidden=lockers.active||!!o.down||!show
+ o.tag.hidden=close||lockers.active||!!o.down||!show
  if(o.tag.hidden)continue
  const margin=speaking?min(124,innerWidth*.28):caption?min(89,innerWidth*.245):52
  x=max(margin,min(innerWidth-margin,x))
@@ -1720,6 +1754,7 @@ onkeydown=e=>{
   case 'KeyE':if(!seated||ended)interact();break
   case 'KeyC':sitKey();break
   case 'KeyV':toggleView();break
+  case 'KeyB':if(!e.ctrlKey&&!e.metaKey&&!e.altKey)toggleView(true);break
   case 'KeyH':drinkCoffee();break
   case 'KeyM':chat.mute(elapsed);break
   case 'Space':jump();break
@@ -1768,11 +1803,18 @@ canvas.onpointercancel=()=>drag=null
 // Act on contact so holding the movement stick cannot suppress a synthetic tap.
 $('sit').onpointerdown=e=>{e.preventDefault();interact()}
 $('sit').onclick=e=>{if(e.detail===0)interact()}
-function toggleView(){
- closeView=!closeView
- $('view').textContent=closeView?'기본 시점':'가까이'
+function toggleView(side=false){
+ if(side||cinema)cinema=!cinema
+ else closeView=!closeView
+ $('view').textContent=cinema?'측면 켬':closeView?'기본 시점':'가까이'
 }
-$('view').onclick=toggleView
+let cameraPress
+$('view').onpointerdown=e=>{cameraPress=e.timeStamp}
+$('view').onpointercancel=()=>{cameraPress=undefined}
+$('view').onclick=e=>{
+ toggleView(cameraPress!==undefined&&e?.timeStamp-cameraPress>=450)
+ cameraPress=undefined
+}
 let stickControl=null
 const stick=$('stick')
 function joystick(e){

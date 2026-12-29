@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {bend} from './combat.js'
 
 const {sin,cos,PI}=Math
 const {smoothstep:ss,lerp}=T.MathUtils
@@ -9,6 +10,12 @@ const aim=new T.Vector3(),offset=new T.Vector3(),reach=new T.Vector3()
 const local=new T.Quaternion(),rot=new T.Quaternion()
 const owner=new WeakMap()
 export const playerGrip=.047
+// On the right hand the thumb and curled fingertips meet on the +X side.
+// The knuckle row runs along local Z. The shaft should sit against the
+// palm here, not inside the middle of the metacarpals.
+export const playerSocket=new T.Vector3(.041,-.065,0)
+// The finger line runs diagonally from the little finger to the thumb.
+const gripSlope=.26
 
 // Origin halfway between the palms. Shaft points down the local Y axis.
 // The ferrule, socket, hollow chrome back, grooved face and inlaid badge
@@ -56,7 +63,11 @@ export function createGolfClub(){
 
 function detach(club){
  const prev=owner.get(club)
- if(prev?.club===club)prev.club=null
+ if(prev?.club===club){
+  prev.club=null
+  const fingers=prev.limbs?.[0]?.fingers
+  if(fingers){fingers.position.set(0,-.09,0);fingers.rotation.x=0}
+ }
  owner.delete(club)
 }
 export function unequipClub(club,scene){
@@ -155,23 +166,23 @@ const forehand=[
 // Lift over the right shoulder, then lead with the elbow as the shaft
 // accelerates from behind the head. The knees flex as the club decelerates.
 const overhead=[
- [.190,-.380,.882, .112,.114,3.46],
- [.275,-.288,.991, .075,.164,3.78],
- [.346,-.224,.887, .341,.182,3.06],
- [.430,-.161,.467, .516,.162,1.78],
- [.497,-.145,.242, .487,.121,1.12],
- [.579,-.164,.122, .417,.063, .79],
- [.674,-.193,.136, .386,.017, .86],
+ [.213,-.433,.875, .118,.114,3.46],
+ [.274,-.324,.986, .102,.164,3.74],
+ [.346,-.253,.881, .355,.182,3.08],
+ [.430,-.161,.441, .516,.162,1.78],
+ [.497,-.145,.237, .542,.121,1.12],
+ [.579,-.164,.122, .498,.063, .79],
+ [.674,-.193,.136, .415,.017, .86],
  [.787,-.278,.196, .311,-.67,1.12],
  [.918,-.358,.165, .191,-1.98,1.21]
 ]
 // Backhand. Pass the grip in front of the shirt to load the inside hip.
 // Release out to the player's right and let the club fall beside the leg.
 const outward=[
- [.190, .156,.244,.413, 1.19,1.43],
- [.272, .314,.286,.409, 1.55,1.59],
- [.343, .221,.343,.496, 1.22,1.47],
- [.430,-.143,.384,.510, .147,1.58],
+ [.190, .056,.294,.419, 1.05,1.47],
+ [.272, .121,.342,.430, 1.39,1.73],
+ [.343, .029,.378,.473, 1.08,1.67],
+ [.430,-.238,.384,.512, .251,1.58],
  [.510,-.483,.451,.364,-.977,1.79],
  [.603,-.586,.526,.036,-1.95,1.94],
  [.714,-.536,.459,-.09,-2.41,1.83],
@@ -193,7 +204,7 @@ function oneHandFrame(o,t,walk,leg,seat,stagger){
  const swinging=o.swing?.type==='골프채'
  const top=swinging&&o.swing.style==='overhead',reverse=swinging&&o.swing.style==='outward'
  const path=top?overhead:reverse?outward:forehand
- const prepare=swinging?ss(t,0,reverse?.238:.192):0
+ const prepare=swinging?ss(t,0,top?.218:reverse?.238:.192):0
  const recover=1-ss(t,.658,.987)
  const amount=prepare*recover
  const drive=ss(t,.210,.566)
@@ -209,11 +220,19 @@ function oneHandFrame(o,t,walk,leg,seat,stagger){
  torso.rotation.z+=.126*turn
  torso.rotation.x+=.049*strike-.056*amount*(1-drive)
  head.rotation.y=lerp(head.rotation.y,-.72*turn,amount)
+ if(reverse){
+  // The shoulder stays in front of the chest until the backhand has
+  // cleared the target. This leaves room to unfold without locking.
+  const lead=ss(t,.26,.43)*(1-ss(t,.43,.63))
+  torso.rotation.y+=.65*lead
+  body.rotation.y+=.31*lead
+  head.rotation.y-=.69*lead
+ }
  if(top){
-  const compress=ss(t,.303,.536)*(1-ss(t,.59,.843))
+  const compress=ss(t,.365,.574)*(1-ss(t,.59,.843))
   const lift=prepare*(1-ss(t,.275,.439))
   body.position.y+=.027*lift-.083*compress
-  torso.rotation.x+=.409*compress-.164*lift
+  torso.rotation.x+=.345*compress-.164*lift
   torso.rotation.z-=.179*lift
   head.rotation.x+=.169*lift-.255*compress
  }
@@ -232,6 +251,13 @@ function oneHandFrame(o,t,walk,leg,seat,stagger){
  while(i<path.length-2&&t>path[i+1][0])i++
  club.position.set(lerp(carryX,sample(path,t,i,1),amount),lerp(carryY,sample(path,t,i,2),amount),
   lerp(carryZ,sample(path,t,i,3),amount)).add(body.position)
+ if(top){
+  // Move around the shoulder on the way up, keeping the crook of the
+  // elbow open as the hand passes the height of the collar.
+  const open=sin(PI*prepare)
+  club.position.x-=.174*open
+  club.position.z+=.085*open
+ }
  // Keep the grip attached at full reach, even on a crouch or hard turn.
  local.copy(body.quaternion).multiply(torso.quaternion)
  offset.copy(o.limbs[0].arm.position).applyQuaternion(local).add(body.position)
@@ -260,4 +286,40 @@ function oneHandFrame(o,t,walk,leg,seat,stagger){
  }
  club.position.addScaledVector(aim.copy(up).applyQuaternion(club.quaternion),-playerGrip)
  club.visible=!o.down&&!stagger&&!o.gun
+}
+
+const shoulderSpace=new T.Quaternion(),forearm=new T.Quaternion()
+const grip=new T.Vector3(),axis=new T.Vector3(),pole=new T.Vector3()
+const wrist=new T.Vector3(),shaft=new T.Vector3(),socket=new T.Vector3()
+
+// Fit the wrist to the intended grip, then solve the two rigid segments
+// again with the offset of the thumb web. At maximum reach let the club
+// give a little rather than stretching the arm or detaching the fingers.
+export function rightGrip(o,l,high){
+ const {body,torso,club}=o
+ const {arm,elbow,hand,fingers}=l
+ local.copy(body.quaternion).multiply(torso.quaternion)
+ shoulderSpace.copy(local).invert()
+ aim.copy(up).applyQuaternion(club.quaternion)
+ axis.copy(aim).applyQuaternion(shoulderSpace)
+ grip.copy(club.position).addScaledVector(aim,playerGrip).sub(body.position).applyQuaternion(shoulderSpace)
+ const back=o.swing?.style==='outward'?ss(o.swing.t,.14,.263)*(1-ss(o.swing.t,.375,.594)):0
+ pole.set(-.84-.34*high+.43*back,-.69+.36*high-.23*back,-.41+.49*back)
+ bend(arm,elbow,grip,pole,.31,.346,-1)
+ for(let i=0;i<4;i++){
+  forearm.copy(arm.quaternion).multiply(elbow.quaternion)
+  shaft.copy(axis).applyQuaternion(rot.copy(forearm).invert())
+  const roll=Math.atan2(shaft.x,Math.max(.292,shaft.z))
+  const flex=T.MathUtils.clamp(gripSlope-Math.atan2(shaft.y,Math.max(.19,Math.hypot(shaft.x,shaft.z))),-1.03,1.03)
+  hand.rotation.set(flex,roll,0,'YXZ')
+  socket.copy(playerSocket).applyQuaternion(hand.quaternion)
+  if(i===3)break
+  wrist.copy(grip).sub(socket.applyQuaternion(forearm))
+  bend(arm,elbow,wrist,pole,.31,.29,-1)
+ }
+ grip.copy(elbow.position).applyQuaternion(arm.quaternion).add(arm.position)
+ grip.add(socket.add(hand.position).applyQuaternion(forearm))
+ club.position.copy(grip).applyQuaternion(local).add(body.position).addScaledVector(aim,-playerGrip)
+ fingers.position.set(.015,-.095,0)
+ fingers.rotation.set(-gripSlope,0,1.61)
 }

@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createPose} from './motion.js'
-import {createGolfClub,equipClub} from './golf.js'
-import {agilityPose} from './agility.js'
-import {contactGap,contactPoint,strikePoint,palmLength} from './contact.js'
+import {createGolfClub,equipClub,playerGrip,playerSocket} from './golf.js'
+import {agilityPose,windup} from './agility.js'
+import {contactGap,contactPoint,strikePoint} from './contact.js'
 function node(parent,x=0,y=0,z=0){
  const n=new T.Group()
  n.position.set(x,y,z)
@@ -51,6 +51,40 @@ test('Forward roll takes the weight on an arm and an outer shoulder, then unfold
  assert.ok(point(frame(1).head,0,.17).y>1.49)
 })
 
+test('an airborne kick flows into a roll and the landing feet stay on the floor while the hips rise',()=>{
+ const p=actor(),state={rise:0,air:.36,elapsed:0,look:0,tilt:0}
+ const pose=createPose({p,dist:()=>.98,state:()=>state})
+ p.combatUntil=p.stance=0
+ p.root.rotation.y=.82
+ equipClub(createGolfClub(),p)
+ const dt=.76/400
+ p.swing={type:'날아차기',leg:true,side:-1,contact:.43,duration:.56,t:.43}
+ pose(p,dt)
+ p.roll={length:3.25,windup:windup(p)}
+ p.swing=null;state.air=0
+ const joints=[p.club,p.body,p.torso,p.head,...p.limbs.flatMap(l=>[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.shoe])]
+ const last=joints.map(n=>n.quaternion.clone()),anchors=[]
+ for(let i=0;i<=400;i++){
+  const t=p.roll.t=i/400
+  p.pos.set(0,0,p.roll.length*T.MathUtils.smoothstep(t,0,1)).applyQuaternion(p.root.quaternion)
+  state.elapsed+=dt
+  pose(p,dt);agilityPose(p)
+  joints.forEach((n,k)=>{
+   assert.ok(last[k].angleTo(n.quaternion)<(i===0?1e-6:.12),'joint '+k+' frame '+i)
+   last[k].copy(n.quaternion)
+  })
+  const palm=p.limbs[0].hand.localToWorld(playerSocket.clone())
+  assert.ok(palm.distanceTo(point(p.club,0,playerGrip))<.001)
+  for(const [k,l] of p.limbs.entries()){
+   assert.ok(point(l.shoe,0,-.055,.185).y>-.001&&point(l.shoe,0,-.055,-.075).y>-.001)
+   if(t<.75)continue
+   const ankle=point(l.shoe)
+   anchors[k]??=ankle
+   assert.ok(ankle.distanceTo(anchors[k])<.004,'landing slide at '+t)
+  }
+ }
+})
+
 test('Both dodge directions push off the trailing foot and catch on the lead foot',()=>{
  for(const side of [-1,1]){
   const frame=setup('dodge',side)
@@ -85,9 +119,9 @@ test('No pose changes camera heading, flips a joint or separates the one-handed 
    const o=frame(i/200)
    assert.equal(o.root.quaternion.w,1)
    assert.equal(o.root.position.lengthSq(),0)
-   const palm=point(o.limbs[0].hand,0,-palmLength)
+   const palm=point(o.limbs[0].hand,playerSocket.x,playerSocket.y,playerSocket.z)
    const grip=o.club.worldToLocal(palm.clone())
-   assert.ok(Math.hypot(grip.x,grip.z)<.002&&Math.abs(grip.y)<.11)
+   assert.ok(Math.hypot(grip.x,grip.z,grip.y-playerGrip)<.002)
    assert.ok(point(o.club,.065,-.995).y>.061)
    assert.ok(point(o.head,0,.17).y>.117)
    const rotations=[o.body,o.torso,o.head,o.club]

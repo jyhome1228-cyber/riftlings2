@@ -54,6 +54,45 @@ test('the hitting knuckles, sole, knee and spinning heel reach the target on the
  }
 })
 
+test('flying sole reaches seated opponents turned in every direction at the jump apex',()=>{
+ const {p,state,tick}=fixture(),target=actor(1)
+ target.seatBlend=1;target.pos.z=.98
+ p.stride=1;p.moving=p.sprinting=true
+ state.air=.36
+ for(let i=0;i<64;i++){
+  target.root.rotation.y=i*Math.PI/32
+  p.swing={type:'날아차기',target,leg:true,side:-1,contact:.43,t:.43,duration:.56,airborne:true}
+  tick(target);tick()
+  assert.ok(contactGap(p)<.002,'sole misses jacket at '+target.root.rotation.y)
+ }
+})
+
+test('neither leg snaps straight at take-off or touchdown, including a late jump attack',()=>{
+ const {p,state}=fixture(),target=actor(1)
+ const pose=createPose({p,state:()=>state,dist:()=>.98})
+ const dt=.56/400
+ target.pos.z=.98;target.root.rotation.y=Math.PI
+ for(const start of [.72,.56]){
+  p.swing={type:'날아차기',target,leg:true,side:-1,contact:.43,t:0,duration:.56,airborne:true}
+  let last
+  for(let i=0;i<=680;i++){
+   if(i<=400)p.swing.t=i/400
+   else p.swing=null
+   state.air=Math.max(0,start-i*dt)
+   state.elapsed+=dt
+   pose(target,dt);pose(p,dt)
+   const knees=p.limbs.map(l=>l.knee.rotation.x)
+   if(last)assert.ok(knees.every((k,j)=>Math.abs(k-last[j])<.055),'knee pop at '+i)
+   if(i===172){
+    assert.ok(contactGap(p)<.002)
+    assert.ok(knees[1]>1.9)
+   }
+   last=knees
+  }
+  for(const l of p.limbs)assert.ok(Math.abs(l.shoe.getWorldPosition(new V()).y-.061)<.001)
+ }
+})
+
 test('palms stay on the object when lifting, running, turning, drinking and throwing',()=>{
  const {p,state,tick}=fixture()
  for(const [label,kind,y,x] of [['모니터','monitor',1.114,.395],['의자','chair',.558,.279],

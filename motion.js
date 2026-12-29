@@ -1,7 +1,7 @@
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
-import {kickHeight} from './npc-kick.js'
-import {golfFrame,playerGrip} from './golf.js'
+import {kickHeight,compression} from './npc-kick.js'
+import {golfFrame,rightGrip} from './golf.js'
 import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength} from './contact.js'
 const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const {damp,clamp,smoothstep:ss,lerp}=MathUtils
@@ -201,15 +201,22 @@ export function createPose({p,dist,state}){
  let landing=0
  if(me){
   if(air>0&&o.prevAir>0&&air>o.prevAir)o.offset=(o.lastLift||0)-lift
-  if(o.prevAir>0&&!air)o.land=.214
-  if(air)o.land=0
-  if(o.land){o.land=max(0,o.land-dt);landing=bell(.214-o.land,0,.064,.214)}
+  if(o.prevAir>0&&!air)o.land=o.roll?0:.214+min(dt,o.prevAir)
+  // Arrive with soft knees. Waiting until contact to bend an almost
+  // straight leg would produce an abrupt angular change on touchdown.
+  const brace=.02/.094
+  if(air){o.land=0;landing=brace*(1-ss(air,0,.102))}
+  if(o.land){
+   o.land=max(0,o.land-dt)
+   const age=.214-o.land
+   landing=lerp(brace,1,compression(age/.064,3.42*.064/.074))*(1-ss(age,.064,.214))
+  }
   o.prevAir=air
   if(air>0)lift+=(o.offset||0)*(1-ss(t,0,.384))
   else o.offset=0
   o.lastLift=lift
  }
- const w=pace(o,dt),gait=(o.stride||0)*(1-ss(down,0,.12))
+ const w=pace(o,dt),gait=(o.stride||0)*(1-ss(down,0,.12))*(1-ss(lift,0,.29))
  const walk=gait*C(w.phase+.394*w.run)
  const bob=gait*(.5-.5*C(2*w.phase+.68*w.run-.94*w.fast))
  const running=me&&(o.sprinting||o.moving&&w.run>.58)
@@ -336,6 +343,17 @@ export function createPose({p,dist,state}){
   torso.rotation.y-=side*.176*sprint
   head.rotation.x-=sprint*.108
  }
+ if(fly&&contact){
+  // Drive the hip just far enough for the ball of the shoe to meet a
+  // lower chest, including a seated person turned away from the player.
+  // A rigid leg cannot compensate for a high jump by stretching.
+  root.worldToLocal(goal.copy(aim))
+  q1.setFromAxisAngle(up,side*.122).multiply(q2.setFromAxisAngle(right,-1.41))
+  goal.sub(a.set(0,soleY,soleZ).applyQuaternion(q1))
+  goal.sub(a.set(side*.108,0,0).applyQuaternion(body.quaternion).add(body.position))
+  const d=goal.length()
+  if(d>.835)body.position.addScaledVector(goal,contact*min(d-.835,.218)/d)
+ }
  const sip=me&&!cup&&item?.label==='머그컵'&&o.sip>0?.94-o.sip:0
  if(sip){
   const weight=ss(sip,0,.336)*(1-ss(sip,.628,.94))
@@ -395,6 +413,10 @@ export function createPose({p,dist,state}){
   const heelLift=footPitch>0?.203*S(footPitch):-.076*S(footPitch)
   const plantStrike=sprint*(leg&&!active?1:leg?0:.78)
   let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast)+heelLift,.063,plantStrike)
+  // Solve the base stance in the same moving frame as the pelvis. A
+  // ground-level target would force both knees straight as soon as the
+  // feet leave the floor, just before the chamber pose folds them again.
+  y+=lift
   // Briefly take weight off the back heel as the hips drive the throw.
   // Keep the toe planted about 20 cm in front of the ankle.
   if(throwing&&j<0){
@@ -432,7 +454,7 @@ export function createPose({p,dist,state}){
    shoe.quaternion.slerp(q1.setFromAxisAngle(right,.42),tuck)
   }
   if(leg&&active){
-   const load=ss(t,0,.232)*(1-ss(t,.62,.976))
+   const load=ss(t,0,.232)*(1-(fly?ss(t,.546,leap?.864:.921):ss(t,.62,.976)))
    const fire=spin?ss(raw,.28,hitAt)*(1-ss(raw,hitAt,.842)):ss(t,.172,.43)*(1-ss(t,.46,.742))
    // Chamber first. Apply the extension once in the foot solver; doing
    // it in both spaces bends and straightens the same knee twice.
@@ -461,10 +483,11 @@ export function createPose({p,dist,state}){
      support(thigh,shin,shoe,body,goal.x,goal.y,goal.z,yaw,pitch,fire,spin?-.91:1)
     }
    }
-  }else if(leap){
+  }else if(fly){
    // The rear leg folds under the pelvis after take-off, then extends to
    // meet the floor before the trailing knee takes the landing load.
-   const fold=ss(raw,.154,.354)*(1-ss(raw,.564,.758))
+   const fold=leap?ss(raw,.154,.354)*(1-ss(raw,.564,.758)):
+    ss(t,.08,.342)*(1-ss(t,.558,.89))
    thigh.rotation.x=lerp(thigh.rotation.x,-.83,fold)
    shin.rotation.x=lerp(shin.rotation.x,1.97,fold)
    shoe.rotation.x=lerp(shoe.rotation.x,.418,fold)
@@ -574,24 +597,30 @@ export function createPose({p,dist,state}){
    knuckles(torso,arm,elbow,hand,goal,j,t,strike)
    fingers.rotation.z=lerp(fingers.rotation.z,-j*2.236,strike)
   }
-  if(club&&club.visible&&(!me||j===-1)){
-   // Only the practising employee uses both hands on the grip.
-   goal.set(0,me?playerGrip:j*.052,0).applyQuaternion(club.quaternion).add(club.position)
-   root.localToWorld(goal)
+  if(club&&club.visible&&me&&j===-1){
    const high=driving&&swing.style==='overhead'?bell(swing.t,0,.26,.505):0
-   palm(o,l,goal,1,me?.84+.52*high:.57,me?-.69+.4*high:-.86)
+   rightGrip(o,l,high)
+  }else if(club&&club.visible&&!me){
+   // Only the practising employee uses both hands on the grip.
+   goal.set(0,j*.052,0).applyQuaternion(club.quaternion).add(club.position)
+   root.localToWorld(goal)
+   palm(o,l,goal,1,.57,-.86)
    // Roll the wrist into the grip as the club crosses the body. Bound the
    // roll when the shaft is parallel to the forearm to avoid a 180° flip.
    a.copy(up).applyQuaternion(club.quaternion).applyQuaternion(root.quaternion)
     .applyQuaternion(elbow.getWorldQuaternion(q1).invert())
-   const twist=Math.atan2(a.x,max(.45,a.z))
-   hand.rotation.y=me?(l.clubRoll=damp(l.clubRoll??twist,twist,36,dt)):twist
+   hand.rotation.y=Math.atan2(a.x,max(.45,a.z))
    fingers.rotation.z=-j*2.06
   }else if(driving&&me&&j===1){
    // The empty hand measures the distance, then pulls clear of the arc.
    const phase=swing.t,reach=ss(phase,0,.166)*(1-ss(phase,.64,.913))
    const sweep=ss(phase,.169,.602)
-   if(swing.style==='overhead')goal.set(.28+.11*sweep,.412-.265*sweep,.402-.546*sweep)
+   if(swing.style==='overhead'){
+    // Reach with the free hand before the downswing; draw it beside the
+    // ribs as the elbow on the other side comes through.
+    const brace=bell(phase,.082,.262,.408)
+    goal.set(.277+.107*sweep,.408-.227*sweep+.078*brace,.371-.482*sweep+.09*brace)
+   }
    else if(swing.style==='outward')goal.set(.371-.134*sweep,.324+.124*sweep,-.24+.611*sweep)
    else goal.set(.22+.147*sweep,.481-.214*sweep,.392-.638*sweep)
    goal.x+=.134*S(PI*sweep)
