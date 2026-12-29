@@ -167,3 +167,30 @@ test('The grounded heel, including its shoe offset, touches the jacket at 56%',(
   assert.ok(strikePoint(p).distanceTo(heel)<.19)
  }
 })
+
+test('rolling out of a club stroke preserves knuckle alignment without spinning the shaft or wrist',()=>{
+ for(const [style,phase] of [['sweep',.62],['outward',.25],['overhead',.57]]){
+  const p=actor(),state={rise:0,air:0,elapsed:0,look:0,tilt:0}
+  const pose=createPose({p,dist:()=>1,state:()=>state})
+  equipClub(createGolfClub(),p)
+  const dt=.76/400
+  p.swing={type:'골프채',style,t:phase,club:true,side:-1}
+  pose(p,dt)
+  p.roll={windup:windup(p)}
+  p.swing=null
+  const {hand,fingers}=p.limbs[0]
+  const priorWrist=hand.quaternion.clone(),priorClub=p.club.quaternion.clone()
+  for(let i=0;i<=400;i++){
+   p.roll.t=i/400
+   state.elapsed+=dt
+   pose(p,dt);agilityPose(p)
+   const row=new T.Vector3(0,0,1).applyQuaternion(fingers.getWorldQuaternion(new T.Quaternion()))
+   const shaft=new T.Vector3(0,-1,0).applyQuaternion(p.club.quaternion)
+   assert.ok(row.dot(shaft)>.99999)
+   assert.ok(hand.localToWorld(playerSocket.clone()).distanceTo(point(p.club,0,playerGrip))<.0001)
+   assert.ok(priorWrist.angleTo(hand.quaternion)<.12&&priorClub.angleTo(p.club.quaternion)<.12)
+   assert.ok(point(p.club,.065,-.995).y>.06)
+   priorWrist.copy(hand.quaternion);priorClub.copy(p.club.quaternion)
+  }
+ }
+})

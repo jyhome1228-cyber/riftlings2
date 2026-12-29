@@ -100,7 +100,7 @@ export function conversation(){
   const {o,rank}=best
   if(active&&now<next&&rank<=active.rank)return
   if(active&&rank<active.rank&&(now<spokenUntil||now<active.end-.25))return
-  show(o,o.msg,now,Math.max(1.55,Math.min(2.5,o.time)),floor+'F  ·  지금',rank)
+  show(o,o.msg,now,Math.max(1.55,Math.min(2.5,o.time)),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)
  }
  return {unlock,mute,stop,update,pause:()=>synth?.stop(),get current(){return active},get enabled(){return enabled}}
 }

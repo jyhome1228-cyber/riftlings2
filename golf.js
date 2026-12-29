@@ -66,6 +66,7 @@ function detach(club){
  const prev=owner.get(club)
  if(prev?.club===club){
   prev.club=null
+  flights.delete(prev)
   for(const {hand,fingers} of prev.limbs||[])if(fingers){
    hand.rotation.reorder('XYZ')
    fingers.position.set(0,-.09,0)
@@ -157,8 +158,8 @@ export function golfFrame(o,t,elapsed,walk,leg,seat,stagger,player){
 // moving chest frame: phase, hand centre XYZ, shaft yaw and tilt. At impact
 // the hands are well ahead of the hips. The head carries on past the body.
 const forehand=[
- [.202,-.115,.509,.361,-.985,2.12],
- [.289,-.114,.486,.34,-1.15,2.045],
+ [.202,-.115,.541,.361,-.985,2.19],
+ [.289,-.114,.512,.34,-1.15,2.104],
  [.358,-.091,.431,.37,-.843,1.87],
  [.430,-.052,.392,.439,-.234,1.68],
  [.504, .04,.39,.397, .436,1.525],
@@ -168,9 +169,9 @@ const forehand=[
  [.934,-.038,.29,.341,-.38,2.24]
 ]
 const overhead=[
- [.16,-.115,.652,.321,-.723,2.55],
- [.268,-.044,.895,.209,-.091,3.71],
- [.307,-.029,.899,.238,-.051,3.56],
+ [.16,-.115,.698,.321,-.723,2.61],
+ [.268,-.044,.933,.197,-.091,3.81],
+ [.307,-.029,.928,.238,-.051,3.59],
  [.374,-.016,.694,.415,-.041,2.71],
  [.430,-.021,.509,.452,-.027,2.1],
  [.50,-.032,.348,.431, .033,1.31],
@@ -180,7 +181,7 @@ const overhead=[
 ]
 const outward=[
  [.181,.094,.341,.33, .593,1.66],
- [.267,.119,.426,.349,.786,1.975],
+ [.267,.119,.449,.349,.786,2.01],
  [.352,.072,.401,.403, .558,1.651],
  [.430,.046,.396,.444, .216,1.78],
  [.514,-.106,.434,.388,-.743,1.892],
@@ -245,13 +246,39 @@ export function clubHand(o,l){
  fingers.rotation.set(gripSlope,0,-j*1.61)
 }
 
+// Preserve the previous stroke in shoulder space. A return stroke can
+// reuse that finish directly, even if the actor turns or leaves the floor.
+const flights=new WeakMap()
+function newPose(){
+ return {body:new T.Quaternion(),torso:new T.Quaternion(),head:new T.Quaternion(),
+  hip:new T.Vector3(),grip:new T.Vector3()}
+}
 function swingFrame(o,t,walk,leg,seat,stagger){
  const {body,torso,head,club}=o
  const swinging=o.swing?.type==='골프채'
+ let flight=flights.get(o)
+ if(!flight){
+  flight={current:newPose(),prior:newPose()}
+  flights.set(o,flight)
+ }
+ if(flight.swing!==o.swing){
+  flight.join=flight.active&&!!o.swing&&flight.t<.97&&t<.15&&t<flight.t
+  if(flight.join){
+   const temp=flight.prior
+   flight.prior=flight.current
+   flight.current=temp
+  }
+  flight.swing=o.swing
+ }
+ const {current,prior}=flight
+ const startY=body.position.y
+ const join=flight.join?1-ss(t,0,swinging?.245:.23):0
+ flight.active=swinging
+ flight.t=t
  const top=swinging&&o.swing.style==='overhead',reverse=swinging&&o.swing.style==='outward'
  const path=top?overhead:reverse?outward:forehand
  const prepare=swinging?ss(t,0,top?.219:reverse?.246:.205):0
- const amount=prepare*(1-ss(t,.679,.97))
+ const amount=(flight.join&&swinging?1:prepare)*(1-ss(t,.679,.97))
  const direction=top?.21:reverse?-1:1
  // Hips start turning before the chest. Load onto the back knee, drive
  // forward through contact, and catch the momentum on the forward leg.
@@ -269,29 +296,52 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  torso.rotation.z=lerp(torso.rotation.z,.126*shoulder-.081*lift,amount)
  head.rotation.y=lerp(head.rotation.y,-.734*shoulder-.162*hip,amount)
  head.rotation.x+=.139*lift-.265*compress
+ if(join){
+  body.position.y-=startY
+  body.position.lerp(prior.hip,join)
+  body.position.y+=startY
+  body.quaternion.slerp(prior.body,join)
+  torso.quaternion.slerp(prior.torso,join)
+  head.quaternion.slerp(prior.head,join)
+ }
  const kick=leg?ss(t,0,.23)*(1-ss(t,.61,.95)):0
  const guard=Math.max(o.block||0,.35*(o.stance||0))
  const run=o.footwork?.run||0
- const carryX=-.049+.049*walk-.033*guard
- const carryY=.208+.148*guard+.125*run+.165*kick+.053*seat+.032*Math.abs(walk)
+ // Clear the rising knee by drawing the shaft towards the lead shoulder.
+ const airborne=o.swing?.type==='날아차기'?ss(t,.054,.298)*(1-ss(t,.55,.84)):0
+ const carryX=-.049+.049*walk-.033*guard+.119*airborne
+ const carryY=.208+.148*guard+.125*run+.165*kick+.053*seat+.032*Math.abs(walk)+.092*airborne
  const carryZ=.333+.047*guard+.028*walk
- const carryYaw=-1.04+.097*walk-.073*kick
+ const carryYaw=-1.04+.097*walk-.073*kick+.192*airborne
  const carryTilt=2.186+.299*guard+.128*run+.34*kick+.067*walk
  let i=0
  while(i<path.length-2&&t>path[i+1][0])i++
- const yaw=lerp(carryYaw,sample(path,t,i,4),amount)
- const tilt=lerp(carryTilt,sample(path,t,i,5),amount)
+ const yaw=lerp(lerp(carryYaw,sample(path,t,i,4),amount),prior.yaw??0,join)
+ const tilt=lerp(lerp(carryTilt,sample(path,t,i,5),amount),prior.tilt??0,join)
  local.copy(body.quaternion).multiply(torso.quaternion)
- club.position.set(lerp(carryX,sample(path,t,i,1),amount),lerp(carryY,sample(path,t,i,2),amount),
-  lerp(carryZ,sample(path,t,i,3),amount)).applyQuaternion(local).add(body.position)
+ club.position.set(carryX,carryY,carryZ)
+  .lerp(centre.set(sample(path,t,i,1),sample(path,t,i,2),sample(path,t,i,3)),amount)
+  .lerp(prior.grip,join).applyQuaternion(local).add(body.position)
  club.quaternion.copy(local).multiply(rot.setFromAxisAngle(up,yaw))
   .multiply(rot.setFromAxisAngle(right,-tilt)).multiply(rot.setFromAxisAngle(up,-PI/2))
  // Let the trail hand unwind as the lead wrist turns over. In an overhead
  // stroke the shaft passes vertical, so use the lift rather than yaw.
  const wristLift=top?ss(t,.163,.27)*(1-ss(t,.309,.459)):0
- rollR=lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,amount)
- rollL=lerp(1.58,PI+.687*yaw-.537*wristLift,amount)
+ rollR=lerp(lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,amount),prior.right??0,join)
+ rollL=lerp(lerp(1.58,PI+.687*yaw-.537*wristLift,amount),prior.left??0,join)
  fitGrip(o)
+ if(swinging){
+  current.hip.copy(body.position)
+  current.hip.y-=startY
+  current.body.copy(body.quaternion)
+  current.torso.copy(torso.quaternion)
+  current.head.copy(head.quaternion)
+  current.grip.copy(centre)
+  current.yaw=yaw
+  current.tilt=tilt
+  current.right=rollR
+  current.left=rollL
+ }
  club.visible=!o.down&&!stagger&&!o.gun
 }
 

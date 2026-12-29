@@ -242,20 +242,41 @@ function carry(o,t,w){
  if(!o.roll)return braceClub(o,t)
  // Keep one hand available to brace the body against the floor during
  // the roll. The lead hand closes on the butt again as the player rises.
- const hand=limbs.find(l=>l.j===-1).hand
+ const {arm,elbow,hand,fingers}=limbs.find(l=>l.j===-1)
  const tilt=1.725+.287*pulse(t,.156,.415,.756)
  q.setFromEuler(e.set(-tilt,-1.835,0,'YXZ'))
  q.multiply(joint.setFromAxisAngle(up,-PI/2))
- club.quaternion.slerp(q,w)
- const grip=playerGrip
- club.position.copy(point(o,hand,playerSocket.x,playerSocket.y,playerSocket.z))
- const axis=v.copy(down).applyQuaternion(club.quaternion)
- const floor=MathUtils.clamp((.082-club.position.y)/(.995+grip),-1,1)
- if(axis.y<floor){
-  pole.copy(axis).setY(0).setLength(Math.sqrt(1-floor*floor)).setY(floor)
-  club.quaternion.premultiply(q.setFromUnitVectors(axis,pole))
+ // Use the takeoff shaft as a fixed start for this interpolation.
+ // A moving start can change which side of a half-turn is shorter.
+ if(t<.19&&o.roll.windup?.club){
+  const start=o.roll.windup.club,u=ss(t,0,.19)
+  club.quaternion.copy(start)
+  if(v.copy(down).applyQuaternion(start).x>.25){
+   inv.setFromEuler(e.set(-2.382,.157,0,'YXZ')).multiply(joint.setFromAxisAngle(up,-PI/2))
+   club.quaternion.slerp(inv,u).slerp(inv.slerp(q,u),u)
+  }else club.quaternion.slerp(q,u)
+ }else club.quaternion.slerp(q,w)
+ // The shoulder rolls underneath the shaft. Turn the forearm to keep the
+ // whole row of curled knuckles parallel to the handle, then recompute
+ // the socket so that the grip follows the hand through the turn.
+ inv.copy(o.body.quaternion).multiply(o.torso.quaternion).multiply(arm.quaternion)
+  .multiply(elbow.quaternion).invert()
+ const floor=MathUtils.clamp((.162-point(o,hand,0,0,0).y)/(.995+playerGrip),-1,1)
+ pole.copy(down).applyQuaternion(club.quaternion)
+ if(pole.y<floor){
+  v.copy(pole).setY(0).setLength(Math.sqrt(1-floor*floor)).setY(floor)
+  club.quaternion.premultiply(q.setFromUnitVectors(pole,v))
+  pole.copy(v)
  }
- club.position.addScaledVector(v.copy(up).applyQuaternion(club.quaternion),-grip)
+ pole.applyQuaternion(inv)
+ v.set(0,0,1).applyQuaternion(fingers.quaternion).applyQuaternion(hand.quaternion)
+ hand.quaternion.premultiply(q.setFromUnitVectors(v,pole))
+ // Unwind the wrist around the handle as the shoulder bears weight.
+ v.copy(down).applyQuaternion(hand.quaternion)
+ const twist=Math.atan2(v.z*pole.x-v.x*pole.z,-v.y+v.dot(pole)*pole.y)
+ hand.quaternion.premultiply(q.setFromAxisAngle(pole,.61*twist*w))
+ club.position.copy(point(o,hand,playerSocket.x,playerSocket.y,playerSocket.z))
+ club.position.addScaledVector(v.copy(up).applyQuaternion(club.quaternion),-playerGrip)
 }
 
 // Preserve the live jump, kick and grip when transitioning into another
@@ -264,7 +285,7 @@ export function windup(o){
  const joints=[o.body,o.torso,o.head]
  for(const l of o.limbs)joints.push(l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand,l.fingers)
  if(o.club?.visible)joints.push(o.club)
- return {hip:o.body.position.clone(),rotations:joints.map(n=>[n,n.quaternion.clone(),n.quaternion.clone()])}
+ return {hip:o.body.position.clone(),club:o.club?.visible?o.club.quaternion.clone():null,rotations:joints.map(n=>[n,n.quaternion.clone(),n.quaternion.clone()])}
 }
 export function agilityPose(o){
  if(o.down||o.flight)return

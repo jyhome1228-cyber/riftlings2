@@ -11,6 +11,8 @@ export const offices = {
  5:{english:'MARKETING',bg:'#702c36',fabric:0xff9191,form:'캠페인 결과 보고서',
     tasks:['매체 선정','광고 집행','지표 분석','제품 촬영','카피 검토','성과 보고']},
  6:{english:'OPERATIONS',bg:'#514133',fabric:0xffce85,form:'월말 비용 정산서',
-    tasks:['예산 검토','입사 교육','비용 정산','면접 일정','품의 결재','실적 정리']}
+    tasks:['예산 검토','입사 교육','비용 정산','면접 일정','품의 결재','실적 정리']},
+ 7:{english:'EXECUTIVE OFFICE',bg:'#242732',fabric:0xdabc84,form:'이사회 의사록',
+    tasks:['경영 회의','안건 검토','인사 심의','신규 투자','실적 발표','이사회 소집']}
 }
 for(const [floor,office] of Object.entries(offices))office.name=departments[floor]

@@ -1,6 +1,6 @@
 import {nickname} from './nicknames.js'
 // Indexed by the number on the lift panel. Coordinates are in world metres.
-export const departments=['','로비','영업팀','디자인팀','개발팀','마케팅팀','경영지원팀']
+export const departments=['','로비','영업팀','디자인팀','개발팀','마케팅팀','경영지원팀','대표이사실']
 
 const jj='아~ 줴줴이야~', nope='예? 아뇨아뇨아뇨'
 // The desk rows match studio.js. Each seat is 95 cm behind its desk.
@@ -97,14 +97,27 @@ const people={
   desk('류 팀장',-4.25,2.1,100,0x5a687d,'급여 명세서 확인해 봐.'),
   desk('황 과장',2.17,-1.35,95,0x68544d,'법인카드 반납하셔야죠.'),
   desk('구 대리',-2.17,-1.35,80,0x445b66,'결재 아직도 안 났어요?')
+ ],
+ 7:[
+  ['차 대표이사',0,-1.82,150,0x301e2a,'소식 들었다. 덤벼라!'],
+  ['문 부사장',-1.72,-3.58,95,0x454354,'복도 쪽은 내가 맡지.'],
+  ['천 전무',1.72,-3.58,90,0x363f4c,'오늘 이사회 안건은 자네야.'],
+  ['배 상무',-3.5,-2.46,90,0x565044,'다들 자리에서 일어나!'],
+  ['기 이사',3.5,-2.46,85,0x3f534e,'대표님 앞에서 이게 무슨 짓이야!'],
+  ['맹 이사',-2.54,-.54,85,0x48414d,'자네, 사직서는 썼나?'],
+  ['황 이사',2.54,-.54,90,0x594036,'자네 인사 고과가 궁금한가?'],
+  ['차 이사',-3.68,1.3,80,0x51444a,'내 결재부터 받고 가!'],
+  ['문 이사',3.68,1.3,80,0x596374,'대표님 책상에서 손 떼!'],
+  ['조 이사',-1.48,2.48,90,0x352421,'이사회를 소집한 보람이 있군.'],
+  ['탁 이사',1.48,2.48,85,0x273346,'이런 식으로 퇴근하겠다고?']
  ]
 }
 
 export function roster(floor){
  return people[floor].map(([name,x,z,hp,coat,line,role,seat,responder=false],i)=>({
-  nickname:nickname(floor,i),voiceKey:name==='김 대리'?floor+'층 '+name:name,
+  nickname:nickname(floor,i),voiceKey:floor===7||name==='김 대리'?floor+'층 '+name:name,
   name,x,z:floor>1&&z< -19?-19.04:z,hp,coat,line,mz:role==='mz',security:role==='security',client:floor===1&&!role,
-  seat:seat?{...seat}:null,responder,golf:role==='golf'
+  seat:seat?{...seat}:null,responder,golf:role==='golf',director:floor===7,ceo:floor===7&&i===0
  }))
 }
 

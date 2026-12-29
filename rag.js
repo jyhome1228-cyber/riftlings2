@@ -12,6 +12,7 @@ function block(x,y,z,w,h,d){
 const doorBodies=[]
 export function prepare(blocks,solids,moving,items=[]){
  block(0,-.12,-17,8,.12,26)
+ block(0,-.12,-104,10,.12,46)
  for(const [x,z,w,d,height=1.08] of solids)block(x,height*.5,z,w,height*.5,d)
  for(const rect of moving){
   const [x,z,w,d,height]=rect

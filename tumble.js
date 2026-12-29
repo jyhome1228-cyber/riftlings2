@@ -59,30 +59,48 @@ function brace(l,o,t,w,trip,near,fall,up){
 
 // Layer over the ordinary locomotion pose. World displacement, collision,
 // damage, glass falls and ragdolls remain with their respective controllers.
+// Leave the first cross-body sweep within reach of a return stroke. A
+// strike from above folds at the knees, a kick carries the hips backwards.
+export function knockdown(o,type,style,bulk,now){
+ if(o.seatBlend)return null
+ if(type==='구르기')return 'roll'
+ if(type==='왼훅'&&now<o.hookUntil)return 'hook'
+ if(type==='골프채'){
+  if(style==='overhead')return 'fold'
+  if(style==='outward'||o.hp<=o.maxHP*.5)return 'sweep'
+ }
+ if(type==='날아차기'||type==='되돌려차기'||type==='뒤돌려차기'||bulk)return 'launch'
+ return null
+}
+
 export function tumblePose(o){
- if(!(o.down>0)||(o.tumble!=='hook'&&o.tumble!=='roll'))return
- const t=1.65-o.down,trip=o.tumble==='roll'
+ if(!(o.down>0)||!o.tumble)return
+ const fold=o.tumble==='fold',launch=o.tumble==='launch',sweep=o.tumble==='sweep'
+ const t=1.65-o.down,trip=fold||o.tumble==='roll'
  const w=ss(t,0,.126)*(1-ss(t,1.402,1.65))
  if(!w)return
  const {body,torso,head}=o
- const side=o.react==='왼훅'?-1:o.react==='오른훅'?1:o.i%2?1:-1
- const fall=ss(t,trip?.026:.079,.407)
+ const side=sweep?o.impactSide||1:o.react==='왼훅'?-1:o.react==='오른훅'?1:o.i%2?1:-1
+ const arc=pulse(t,.016,.157,.374)
+ const wrap=sweep?pulse(t,.014,.215,.622):0
+ const compress=fold?pulse(t,.01,.149,.326):0
+ const fall=ss(t,fold?.012:trip?.026:launch?.115:.079,.407)
  const bounce=pulse(t,.404,.478,.615)
  const settle=pulse(t,.267,.574,.905)
  const sit=ss(t,trip?.742:.805,1.238)
  const up=ss(t,1.115,1.594)
  const braceSide=pulse(t,.646,1.018,1.381)
  const twist=pulse(t,.021,.192,.426)
- const h=.901-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
+ const h=.901-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
  const pitch=trip
-  ?.244+1.281*fall-.123*bounce-.997*sit-.528*up
+  ?.244+.296*compress+1.281*fall-.123*bounce-.997*sit-.528*up
   :-.3-1.242*fall+.094*bounce+2.13*sit-.588*up
- body.position.set(lerp(body.position.x,side*(.064*settle+.083*braceSide),w),
+ body.position.set(lerp(body.position.x,side*(.089*wrap+.064*settle+.083*braceSide),w),
   lerp(body.position.y,h,w),lerp(body.position.z,(trip?.104:-.084)*fall*(1-up),w))
- body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
+ body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.235*wrap+.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
  torso.rotation.set(lerp(torso.rotation.x,pitch,w),
-  lerp(torso.rotation.y,side*(.443*twist+.189*settle-.21*braceSide),w),
-  lerp(torso.rotation.z,-side*(.214*twist+.106*settle+.187*braceSide),w))
+  lerp(torso.rotation.y,side*(.209*wrap+.443*twist+.189*settle-.21*braceSide),w),
+  lerp(torso.rotation.z,-side*(.135*wrap+.214*twist+.106*settle+.187*braceSide),w))
  head.rotation.set(lerp(head.rotation.x,(trip?-.27:.34)*fall*(1-up)-.24*twist,w),
   lerp(head.rotation.y,side*(.425*twist+.289*settle),w),lerp(head.rotation.z,.159*side*twist,w))
  inverse.copy(body.quaternion).multiply(torso.quaternion).invert()
@@ -93,7 +111,7 @@ export function tumblePose(o){
   const slide=extend*(1-tuck)
   const lift=pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
   const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck
-  const y=.069+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
+  const y=.069+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
   const spread=.036+.152*slide+.061*braceSide
   leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
   brace(l,o,t,w,trip,near,fall,up)

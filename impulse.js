@@ -82,6 +82,14 @@ export function thud(audio,type,amount=1){
    }
    phase+=6.283185*hz*(.54+.64*Math.exp(-29*t))/rate
    const rasp=(n-prev)*noise*.46*Math.exp(-t*95)
+   // Jacket catches first. Hips and shoulders settle against the floor
+   // on separate beats so a landing does not sound like another punch.
+   if(type==='land'){
+    const contact=Math.max(0,t-.069)
+    const slap=t>.069?Math.sin(390*contact)*Math.exp(-23*contact)+.44*slow*Math.exp(-13*contact):0
+    data[i]=Math.tanh(.64*Math.sin(phase)*Math.exp(-18*t)+.38*slap+rasp+slow*.49*Math.exp(-10*t))
+    prev=n;continue
+   }
    const a=rasp+
     body*(Math.sin(phase)+.32*Math.sin(phase*1.67))*Math.exp(-t*decay)+
     tail*slow*(Math.exp(-t*11)+1.6*Math.exp(-Math.abs(t-.045)*72))

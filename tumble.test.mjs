@@ -90,3 +90,22 @@ test('No changes to the glass reaction or expired states',()=>{
   assert.deepEqual(o.root.toJSON(),frozen)
  }
 })
+
+test('A descending blow folds the knees, a running kick lifts both shoes, a sweep twists to the struck side',async()=>{
+ const {knockdown}=await import('./tumble.js')
+ const fresh={hp:82,maxHP:120}
+ assert.equal(knockdown(fresh,'골프채','sweep'),null)
+ assert.equal(knockdown({...fresh,hp:36},'골프채','sweep'),'sweep')
+ assert.equal(knockdown(fresh,'골프채','overhead'),'fold')
+ assert.equal(knockdown(fresh,'날아차기'),'launch')
+ const fold=dummy('fold'),kick=dummy('launch'),sweep=dummy('sweep'),other=dummy('sweep')
+ sweep.impactSide=-1;other.impactSide=1
+ for(const o of [fold,kick,sweep,other])o.frame(.175)
+ assert.ok(kick.body.position.y-fold.body.position.y>.29)
+ assert.ok(kick.limbs.every(l=>y(l.shoe)>.13))
+ assert.ok(sweep.torso.rotation.y<-.45&&other.torso.rotation.y>.45)
+ for(const o of [fold,kick,sweep,other]){
+  o.frame(.408);assert.ok(o.body.position.y<.19)
+  o.frame(1.65);assert.ok(o.body.position.y>.88)
+ }
+})

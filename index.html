@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=12.0.1" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=12.1.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -384,6 +384,17 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
  @keyframes promptIn{from{transform:translateY(4px);opacity:.38}to{transform:translateY(0);opacity:1}}
  #actions button:not([hidden]),#drink:not([hidden]),#healed:not([hidden]){animation:promptIn .15s ease-out}
 }
+
+#landings button[data-level="7"]{grid-column:1/-1}
+#console{max-height:96dvh;overflow:auto;touch-action:pan-y}
+#landings button small{white-space:nowrap}
+#homecoming{position:fixed;inset:0;z-index:200;display:grid;align-items:center;justify-items:center;background:linear-gradient(#101b2a26,#0e1525d9);pointer-events:auto}
+#homecoming article{width:min(350px,90vw);padding:26px;background:#101c2bf5;color:#fff;border-top:2px solid var(--gold)}
+#homecoming small{color:var(--gold);font-weight:700;letter-spacing:.16em}
+#homecoming h2{margin:15px 0 9px;font-size:25px}
+#journey{color:#e6ebf3;font-size:14px}
+#replay{display:block;margin-top:24px;width:100%;height:46px;background:var(--gold);color:#101c2b;font-weight:800;pointer-events:auto}
+@media(max-height:380px){#landings button{min-height:38px;padding:3px 8px}#console #closeLift{margin-top:3px}#console h2{margin:0 0 5px}}
 </style>
 <body>
 <div id="boot" role="status" style="position:fixed;inset:0;z-index:998;background:#101b29;color:white;display:grid;place-content:center;text-align:center;gap:14px"><strong style="letter-spacing:.18em">RIFTLINGS</strong><span style="font-size:13px">사무실을 준비하고 있습니다</span><progress style="accent-color:#ffcf80;width:210px"></progress></div>
@@ -424,6 +435,7 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
 <section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>마신 뒤 장비 복귀</b></div><div><span>던지기</span><b>시선 방향으로 투척</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
 <section><h3>골프채</h3><div><span>채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>가로 스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>채 놓기</span><b>맨손으로 전환</b></div></section>
 </div>
+<p>7층 대표이사 책상에서 권총을 챙기세요. 1층 보안팀을 제압하면 로비 정문을 통해 집으로 갈 수 있습니다.</p>
 <p class="pcHelp">문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
 </div></dialog>
 
@@ -443,6 +455,9 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
  <button id="view" title="길게 눌러 측면 근접 모드 전환">가까이</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
  <button id="turn" hidden>뒤돌려차기</button><button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>
+<section id="homecoming" role="dialog" aria-labelledby="homeTitle" hidden>
+ <article><small>솔빛아파트 101동</small><h2 id="homeTitle">드디어 집에 왔다.</h2><p id="journey"></p><button id="replay">다시 출근하기</button></article>
+</section>
 <section id="liftPanel" role="dialog" aria-modal="true" aria-labelledby="liftTitle" hidden>
  <div id="console"><div class="display"><b class="brand">NINE TOWER</b><small>EV 01</small><strong id="levelReadout">3F</strong></div>
  <h2 id="liftTitle">이동할 층을 선택하세요</h2>
@@ -452,6 +467,6 @@ header i:after{background:repeating-linear-gradient(to left,transparent 0 calc(2
  <div><button id="draw"><kbd>G</kbd>총 꺼내기</button><button id="unarmed"><kbd>X</kbd>맨손 격투</button></div>
 </section>
 <button hidden id="sidearm">총 꺼내기</button>
-<script defer src="office.js?v=12.0.1" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=12.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

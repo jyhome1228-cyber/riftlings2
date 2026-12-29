@@ -4,8 +4,8 @@ import {departments,roster,insult,remark,liftReinforcements} from './tenants.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 test('Independent floor rosters, with the busiest sales floor at 2F',()=>{
- assert.deepEqual(departments.slice(1),['로비','영업팀','디자인팀','개발팀','마케팅팀','경영지원팀'])
- for(let floor=2;floor<=6;floor++){
+ assert.deepEqual(departments.slice(1),['로비','영업팀','디자인팀','개발팀','마케팅팀','경영지원팀','대표이사실'])
+ for(let floor=2;floor<=7;floor++){
   const team=roster(floor)
   assert.ok(team.length>=11&&team.length<=15)
   if(floor>2)assert.ok(roster(2).length>team.length)

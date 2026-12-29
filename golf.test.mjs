@@ -183,3 +183,28 @@ test('grip stays seated on a running jump and through the landing',()=>{
  assert.equal(runner.limbs[0].fingers.rotation.x,0)
  assert.equal(runner.limbs[0].fingers.position.x,0)
 })
+
+test('queued return, overhead and airborne kick inherit the live grip without a carry-pose snap',()=>{
+ const styles=['sweep','outward','overhead']
+ for(const first of styles)for(const next of [...styles,'날아차기']){
+  const fly=next==='날아차기'
+  const dt=(fly?.64:swings[next].duration)/200
+  equipClub(club,p)
+  state.air=0
+  p.moving=false;p.stride=0;p.stance=1;p.prevAir=0;p.land=0
+  p.swing={type:'골프채',style:first,t:.705,side:-1,club:true}
+  pose(p,dt)
+  let last=tip()
+  p.swing={type:fly?next:'골프채',style:next,t:0,side:-1,leg:fly,club:!fly,contact:fly?.46:.43}
+  for(let i=0;i<=50;i++){
+   p.swing.t=i/200
+   if(fly)state.air=.72-i*dt
+   state.elapsed+=dt
+   pose(p,dt)
+   checkBothHands()
+   const head=tip()
+   assert.ok(last.distanceTo(head)<(i===0?.003:50*dt),first+' into '+next+' frame '+i)
+   last=head
+  }
+ }
+})

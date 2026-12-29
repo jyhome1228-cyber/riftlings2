@@ -11,7 +11,7 @@ test('Panel activates inside only and can be reopened after dismissal',()=>{
  assert.equal(car.choosing,false)
  car.step(.02,0,-13.68)
  assert.equal(car.choosing,true)
- for(const n of [0,'2',2.5,3,7,NaN])assert.equal(car.choose(n),false)
+ for(const n of [0,'2',2.5,3,8,NaN])assert.equal(car.choose(n),false)
  car.dismiss()
  car.step(.04,0,-14.7)
  assert.equal(car.choosing,false)
@@ -22,9 +22,9 @@ test('Panel activates inside only and can be reopened after dismissal',()=>{
  assert.ok(car.choosing)
 })
 
-test('Return trips 3–2–1, 1–6, intermediate offices, lobby and back',()=>{
+test('Return trips 3–2–1, 1–7, intermediate offices, lobby and back',()=>{
  const car=elevator()
- for(const to of [2,1,6,4,5,3,1,3]){
+ for(const to of [2,1,7,6,4,5,3,1,3]){
    const from=car.floor,dir=Math.sign(to-from)
    car.step(.02,0,from===1?-25:-11)
    assert.ok(!car.inCab)

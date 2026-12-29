@@ -35,7 +35,7 @@ function session(mobile){
  scope.window=scope
  const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat})'
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat})'
  const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
@@ -534,6 +534,8 @@ test('Club input chains, direct overhead and right mouse backhand while on foot'
  assert.ok(state().cinema&&p.root.visible)
  tap('KeyB')
  until(()=>!p.swing)
+ assert.equal(kim.hp,34)
+ assert.equal(kim.tumble,'fold')
  kick();assert.equal(p.swing.style,'outward')
  until(()=>!p.swing)
  key('KeyQ');hit();up('KeyQ')
@@ -797,4 +799,105 @@ test('A real chair dropped in the track prevents closing until it is carried awa
  step(28)
  use();step(29)
  assert.ok(!door.open&&!door.moving&&state().holding===chair)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit, street encounters and homecoming',()=>{
+ const {byId,state,step,until,key,up,walk,stop,ride,use,headForLift}=session(mobile)
+ headForLift()
+ ride(1)
+ const {guards,p,damage}=state()
+ assert.equal(guards.length,3)
+ // Follow the aisle past the clients, then go around reception.
+ function rightTo(x){
+  if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:121,clientY:333})
+  else key('KeyD')
+  until(()=>p.pos.x>=x,60)
+  if(mobile)stop()
+  else up('KeyD')
+ }
+ walk(true);until(()=>p.pos.z< -27.2);stop()
+ rightTo(.96)
+ walk(true);until(()=>p.pos.z< -35.8);stop()
+ rightTo(3.59)
+ walk(true);until(()=>p.pos.z< -39.8);stop()
+ assert.notEqual(state().action,'street')
+ // Stage the final blows through the normal damage and ragdoll handlers.
+ for(const guard of guards){
+  guard.hp=1
+  damage(p,guard,'사격')
+ }
+ step(12)
+ const hp=p.hp
+ assert.equal(state().action,'street')
+ const prompt=()=>byId(mobile?'sit':'primaryLabel').textContent
+ assert.equal(prompt(),'건물 밖으로')
+ use();step(3)
+ assert.equal(p.pos.z,-64)
+ assert.equal(state().guards.length,0)
+ assert.equal(state().staff.length,6)
+ assert.equal(state().lobby.active,false)
+ assert.equal(p.hp,hp)
+ assert.match(byId('where').textContent,/가온로/)
+ assert.match(byId('tip').textContent,/101동/)
+ function run(){
+  if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:272})
+  else{key('ShiftLeft');walk(true)}
+ }
+ function pause(){stop();if(!mobile)up('ShiftLeft');step(2)}
+ run()
+ for(const person of state().staff){
+  until(s=>s.action==='talk',150)
+  pause()
+  assert.equal(person.msg,person.line)
+  assert.equal(prompt(),person.label)
+  use();step(3)
+  assert.equal(person.msg,person.answer)
+  assert.ok(person.answered)
+  run()
+ }
+ until(s=>s.action==='home')
+ pause()
+ assert.equal(prompt(),'공동현관 열기')
+ assert.equal(state().ended,false)
+ use();step(3)
+ assert.equal(state().ended,true)
+ assert.equal(byId('homecoming').hidden,false)
+ assert.match(byId('journey').textContent,/6명/)
+ assert.equal(p.hp,hp)
+})
+
+for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge and pocket pistol',()=>{
+ const {byId,state,step,until,walk,stop,use,ride,headForLift,key,jump}=session(mobile)
+ headForLift()
+ const panel=n=>byId('landings').children.find(b=>b.dataset.level===n).lastChild.textContent
+ assert.equal(panel(7),'11명')
+ ride(7)
+ assert.equal(state().staff.length,11)
+ assert.ok(state().board.root.visible)
+ assert.equal(state().items.length,0)
+ assert.ok(!state().blocks.some(b=>b.station||b.item))
+ walk(true);until(s=>s.floors.near(s.p.pos));use()
+ until(s=>s.staff[0].count>0)
+ assert.match(state().staff[0].msg,/소식 들었다/)
+ assert.ok(state().staff.every(o=>o.count))
+ until(s=>s.nearKit);stop()
+ assert.equal(state().action,'kit')
+ use();step(26)
+ assert.ok(state().lobby.found&&!state().gunMode&&!state().board.weapon.visible)
+ const canvas=state().canvas,e={pointerId:3,pointerType:mobile?'touch':'mouse',clientX:90,clientY:212}
+ canvas.onpointerdown(e)
+ canvas.onpointermove({...e,clientX:90+Math.PI/.007})
+ canvas.onpointerup(e)
+ if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:275})
+ else {key('ShiftLeft');walk(true)}
+ jump();step(2);jump();step(24)
+ until(s=>s.floors.choosing||!s.p.hp,180);stop()
+ assert.ok(state().p.hp,'health '+state().p.pos.toArray())
+ ride(2)
+ assert.equal(state().staff.length,15)
+ assert.ok(state().items.length>20)
+ assert.ok(state().blocks.some(b=>b.station))
+ walk(true);until(s=>s.p.pos.z> -21.95);stop()
+ walk(false);until(s=>s.floors.choosing);stop()
+ ride(1);assert.ok(state().lobby.found)
 })

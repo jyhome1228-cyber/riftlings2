@@ -85,12 +85,12 @@ export function storeys({items,blocks,floors,hideSlot,shards,propFX}){
   }
   const doors=floors.portals.map(d=>d.snapshot())
   shards.clear();propFX.clear()
-  saved.set(from,{panes,doors,props:from===1?null:unload()})
+  saved.set(from,{panes,doors,props:from===1||from===7?null:unload()})
   const state=saved.get(to)
   saved.delete(to)
   floors.portals.forEach((d,i)=>d.restore(state?.doors[i]))
   if(state)for(const [p,damage] of state.panes)restoreGlass(p,damage)
   syncPanels()
-  if(to!==1)load(state?.props)
+  if(to!==1&&to!==7)load(state?.props)
  }
 }

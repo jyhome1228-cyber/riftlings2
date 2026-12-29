@@ -8,7 +8,7 @@ const {lerp,smoothstep}=T.MathUtils
 export function deskAhead(tables,pos,dx,dz,range,clear){
  let found=null
  for(const desk of tables){
-  if(desk.level===2||abs(desk.x-pos.x)>range+1.04||abs(desk.z-pos.z)>range+.5)continue
+  if(desk.inactive||desk.level===2||abs(desk.x-pos.x)>range+1.04||abs(desk.z-pos.z)>range+.5)continue
   let entry=0,exit=range
   for(const [offset,dir,w] of [[pos.x-desk.x,dx,1.028],[pos.z-desk.z,dz,.49]]){
    if(abs(dir)<.00001){if(abs(offset)>w)exit=-1;continue}

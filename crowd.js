@@ -22,7 +22,15 @@ export function crowd(actor,p,uniform,style=()=>{}) {
   }
   return models[i]
  }
+ let active=3
+ // WC visitors and the cleaner are separate encounters, outside the
+ // workforce counter. Reinforcements join it once they actually arrive.
+ function remaining(floor){
+  const team=floor===active?npcs:records.get(floor)||roster(floor)
+  return team.filter(o=>!o.role&&o.hp>0).length
+ }
  function enter(floor) {
+  active=floor
   for(const [i,o] of npcs.entries()){
    const r=o.record
    r.hp=o.hp
@@ -64,5 +72,5 @@ export function crowd(actor,p,uniform,style=()=>{}) {
    return o
  }
  enter(3)
- return {npcs,guards,staff,all,enter,add}
+ return {npcs,guards,staff,all,enter,add,remaining}
 }

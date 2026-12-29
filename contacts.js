@@ -8,7 +8,7 @@ export function contacts(){
  const featured=['내 결혼식 때 3만 원 낸','카푸어','월세 사는데 자가라고 우기는','휴가 때 연락 졸라 하는','주말 아침에 등산 가자는','사내연애 4번째 중인','방귀 냄새 오지는','암내 지리는','화장실에서 야동 보는']
  const order=o=>featured.includes(o.nickname)?featured.indexOf(o.nickname):featured.length
  return [{name:'박 대리',nickname:myNote,line:intro,coat:0x243958,self:true,floor:3},
-  ...[3,2,4,5,6,1].flatMap(floor=>roster(floor).concat(visitors(floor)).map(o=>({...o,floor}))),
+  ...[3,2,4,5,6,7,1].flatMap(floor=>roster(floor).concat(visitors(floor)).map(o=>({...o,floor}))),
   ...liftReinforcements().map(o=>({...o,floor:0}))].sort((a,b)=>order(a)-order(b))
 }
 const group=n=>n?n+'F '+departments[n]:'승강기'
@@ -123,7 +123,7 @@ export function mountBook(container,getAudio,close){
   find('#list').append(button)
   return button
  })
- const filters=[-1,3,2,4,5,6,1,0].map(n=>{
+ const filters=[-1,3,2,4,5,6,7,1,0].map(n=>{
   const button=document.createElement('button')
   button.textContent=n===-1?'전체':group(n)
   button.onclick=()=>{floor=n;filter()}

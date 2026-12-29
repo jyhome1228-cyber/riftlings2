@@ -183,7 +183,7 @@ export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batc
  }
  b(metal,0,3.178,-8,2.65,.782,.228)
  b(chrome,0,3.489,-7.867,2.56,.018,.03)
- label('엘리베이터    ↑','E L E V A T O R     ·     1–6F',0,3.134,-7.877,2.29,.518)
+ label('엘리베이터    ↑','E L E V A T O R     ·     1–7F',0,3.134,-7.877,2.29,.518)
  label('{team}','{n}F     {en}',0,3.134,-8.126,2.17,.519,Math.PI)
  b(metal,-2.592,1.646,-7.753,1.39,.548,.085)
  label('{team}','{n}F     {en}',-2.592,1.646,-7.705,1.379,.54)
@@ -192,7 +192,7 @@ export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batc
  // Suspended wayfinding and a recessed line over the lift threshold.
  for(const i of [-1,1])b(metal,i*.76,3.261,-17.61,.019,.589,.019)
  b(metal,0,2.913,-17.61,2.207,.41,.114)
- label('↑   엘리베이터     1–6F','',0,2.916,-17.547,2.164,.394)
+ label('↑   엘리베이터     1–7F','',0,2.916,-17.547,2.164,.394)
  label('{team}     ↑','',0,2.916,-17.674,2.164,.394,Math.PI)
  b(metal,0,3.525,-20.47,13.61,.065,.168)
  b(glow,0,3.486,-20.47,13.54,.019,.11)

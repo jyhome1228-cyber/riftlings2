@@ -5,8 +5,8 @@ import {sip,setFull} from './coffee.js'
 import {frameShoulder} from './shoulder.js'
 import {PerspectiveCamera,Vector3} from 'three'
 test('Player notes are distinct, including all three colleagues named Kim',()=>{
- const employees=[1,2,3,4,5,6].flatMap(roster).concat(liftReinforcements())
- assert.equal(employees.length,78)
+ const employees=[1,2,3,4,5,6,7].flatMap(roster).concat(liftReinforcements())
+ assert.equal(employees.length,89)
  assert.equal(new Set(employees.filter(r=>r.name==='김 대리').map(r=>r.voiceKey)).size,3)
  assert.ok(employees.every(o=>o.nickname?.length))
  assert.equal(new Set(employees.map(r=>r.nickname)).size,employees.length)
@@ -42,9 +42,9 @@ test('Manual look survives wall clipping, shoulders, other screen aspects and cl
 import {contacts,matches} from './contacts.js'
 test('Contacts include the player, every floor and the lift with searchable voice identities',()=>{
  const directory=contacts()
- assert.equal(directory.length,109)
- assert.equal(new Set(directory.map(o=>o.nickname)).size,109)
- assert.equal(new Set(directory.map(o=>o.voiceKey||o.name)).size,109)
+ assert.equal(directory.length,120)
+ assert.equal(new Set(directory.map(o=>o.nickname)).size,120)
+ assert.equal(new Set(directory.map(o=>o.voiceKey||o.name)).size,120)
  assert.ok(directory.every(o=>o.line&&o.name&&o.nickname))
  assert.deepEqual(directory.filter(o=>matches(o,-1,'김대리')).map(o=>o.floor).sort(),[2,3,4])
  assert.equal(directory.find(o=>matches(o,6,'월세')).name,'임 부장')

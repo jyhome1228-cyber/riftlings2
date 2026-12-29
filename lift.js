@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Local coordinates of the two thresholds. Floor 1 opens towards the
-// street, floors 2–6 towards the common office corridor. The car does not
+// street, floors 2–7 towards the common office corridor. The car does not
 // commit to a landing until the doors have closed and the number has settled.
 export function elevator(){
  let floor=3,shown=3,target=3,origin=3
@@ -67,7 +67,7 @@ export function elevator(){
    if(t>=openingAt+doorTime){riding=false;armed=false;gap=1}
  }
  function choose(n){
-   if(dispatch||!inCab||riding||!Number.isInteger(n)||n<1||n>6||n===floor)return false
+   if(dispatch||!inCab||riding||!Number.isInteger(n)||n<1||n>7||n===floor)return false
    origin=floor;target=n;choosing=false;riding=true;armed=false
    openingAt=doorTime+.53+.43*Math.abs(target-origin)
    t=0
@@ -212,7 +212,7 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
      g.beginPath();g.arc(x,y,27,0,Math.PI*2);g.fillStyle='#161f24';g.fill()
      text(g,txt,x,y+2,txt.length>1?18:28,active?'#ffc16b':'#f2f1e4')
    }
-   for(let i=1;i<=6;i++)key(i%2?50:142,475-Math.floor((i-1)/2)*101,String(i))
+   for(let i=1;i<=7;i++)key(i===7?96:i%2?50:142,500-Math.floor((i-1)/2)*79,String(i))
    key(50,592,'◀ ▶');key(142,592,'▶ ◀')
    key(96,703,'비상',true)
  },true)
@@ -232,9 +232,9 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    text(g,busy?'IN TRANSIT':destination===1?'LOBBY':'OFFICE',254,81,21,'#d4d0be','left')
    indicator.map.needsUpdate=true
    const panel=ctrl.map.image.getContext('2d')
-   for(let i=1;i<=6;i++){
+   for(let i=1;i<=7;i++){
      panel.beginPath()
-     panel.arc(i%2?50:142,475-Math.floor((i-1)/2)*101,30,0,Math.PI*2)
+     panel.arc(i===7?96:i%2?50:142,500-Math.floor((i-1)/2)*79,30,0,Math.PI*2)
      panel.lineWidth=6
      panel.strokeStyle=destination===i?'#ffb242':'#b5b2a9'
      panel.stroke()
@@ -346,8 +346,8 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
    gradient(g,0,0,w,h,['#26373d','#14232b'],true)
    text(g,'N I N E   T O W E R',48,65,27,'#e6c894','left')
    text(g,'층별 안내',48,142,49,'#efecea','left')
-   for(let i=6;i>=1;i--){
-     const y=228+(6-i)*72
+   for(let i=7;i>=1;i--){
+     const y=214+(7-i)*63
      g.fillStyle='#937e62';g.fillRect(48,y-36,352,2)
      text(g,i+'F',48,y,39,'#e6c894','left')
      text(g,departments[i],153,y,Math.min(31,238/departments[i].length),'#f4efe0','left')

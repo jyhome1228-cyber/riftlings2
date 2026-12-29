@@ -231,3 +231,32 @@ test('chair clears the crown either way round and laptop rises on both palms bef
   }
  }
 })
+
+test('a light pitch steps with the opposite leg, leads with the elbow and finishes across the body',()=>{
+ const {p,state}=fixture()
+ const item=state.holding={label:'책',start:new V(0,.81,.63),rot:new Quaternion(),node:group()}
+ const pose=createPose({p,state:()=>state,dist:()=>1})
+ const [arm,lead]=p.limbs
+ let previous
+ for(let i=0;i<=270;i++){
+  state.throwTime=.54-i*.002
+  state.elapsed+=.002
+  if(i===156)state.holding=null
+  pose(p,.002)
+  const hand=arm.hand.localToWorld(new V(0,-.056,0))
+  if(i<=155){
+   const f=carryFrame(p,item)
+   assert.ok(hand.distanceTo(f.grip.clone().applyQuaternion(f.quaternion).add(f.position))<.002)
+  }
+  if(i===56)assert.ok(lead.shoe.getWorldPosition(new V()).y>.3&&p.body.position.x<-.06)
+  if(i===90)assert.ok(hand.z<-.28&&arm.elbow.getWorldPosition(new V()).z>hand.z+.04)
+  if(i===112)assert.ok(hand.y>1.8&&lead.shoe.getWorldPosition(new V()).z>.32)
+  if(i===155){
+   assert.ok(hand.z>.89&&hand.y>1.52&&Math.abs(arm.elbow.rotation.x)<.53)
+   assert.ok(lead.shoe.getWorldPosition(new V()).y<.066)
+  }
+  if(i===206)assert.ok(hand.x>.061&&hand.y<1.17&&arm.fingers.rotation.z<.22)
+  if(previous)assert.ok(hand.distanceTo(previous)<.031,'pitch frame '+i)
+  previous=hand
+ }
+})
