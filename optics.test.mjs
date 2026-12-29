@@ -98,3 +98,12 @@ test('Pressure drops samples without reallocating every frame, resize updates ma
  assert.deepEqual([c.mask.width,c.mask.height],[360,641])
  assert.deepEqual(c.post.uniforms.tanHalf.value.toArray(),[1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5]])
 })
+
+test('Bloom excludes ordinary white text in HDR and does not duplicate shapes in LDR',t=>{
+ const {frame}=pipeline(t)
+ const {gather,post}=frame()
+ assert.match(gather.fragmentShader,/hdr\*smoothstep\(1\.04,1\.60,y\)/)
+ assert.match(gather.fragmentShader,/\.40\*bright\(uv\)/)
+ assert.match(post.fragmentShader,/glow\/=glowWeight/)
+ assert.doesNotMatch(post.fragmentShader,/vUv[+-]span|outer\*\.25/)
+})

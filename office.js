@@ -4542,7 +4542,9 @@ strong{font-size:16px;font-weight:760}
  vec3 bright(vec2 uv){
   vec3 c=texture2D(image,uv).rgb;
   float y=dot(c,vec3(.2126,.7152,.0722));
-  return c*smoothstep(mix(.74,.93,hdr),mix(.99,1.59,hdr),y)/max(y,1.);
+  // LDR cannot distinguish clipped lamps from white ink. Do not bloom it.
+  // HDR paper, sign lettering and monitor labels stay at or below 1.0.
+  return c*hdr*smoothstep(1.04,1.60,y)/max(y,1.);
  }
  void main(){
   vec2 uv=(floor(vUv*size)+.5)/size;
@@ -4568,8 +4570,11 @@ strong{font-size:16px;font-weight:760}
    dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
   }
   float a=clamp(1.-sum*(3.39/float(count)),.24,1.);
-  vec2 tap=px*1.12;
-  vec3 bloom=.25*(bright(uv+tap)+bright(uv-tap)+bright(uv+vec2(tap.x,-tap.y))+bright(uv+vec2(-tap.x,tap.y)));
+  // Include the centre and adjacent pixels rather than four displaced
+  // copies of the original shape.
+  vec2 tap=px*.85;
+  vec3 bloom=.40*bright(uv)+.15*(bright(uv+vec2(tap.x,0.))+bright(uv-vec2(tap.x,0.))
+    +bright(uv+vec2(0.,tap.y))+bright(uv-vec2(0.,tap.y)));
   gl_FragColor=vec4(a,bloom);
  }
 `,WI=aw+`
@@ -4595,7 +4600,7 @@ strong{font-size:16px;font-weight:760}
    float amount=.43*smoothstep(.072,.4,edge/(center+.19));
    col=mix(col,min(mean,1.4*col+.32),amount);
   #endif
-  float sum=0.,weight=0.;
+  float sum=0.,weight=0.,glowWeight=0.;
   // Reuse the bright pass in the depth-aware upsample. Do not
   // propagate darkening across objects at different depths.
   vec3 glow=vec3(0.);
@@ -4607,16 +4612,14 @@ strong{font-size:16px;font-weight:760}
    float w=1./(1.+dot(offset,offset)+diff*diff*36000./max(1.,z*z));
    vec4 sampleLight=texture2D(mask,uv);
    sum+=sampleLight.r*w;
-   glow+=sampleLight.gba;
+   float soft=1./(1.+dot(offset,offset));
+   glow+=sampleLight.gba*soft;
+   glowWeight+=soft;
    weight+=w;
   }
-  glow/=economy>.5?5.:9.;
-  if(economy<.5){
-   vec2 span=px*clamp(size.y/122.,3.5,10.);
-   vec3 outer=texture2D(mask,vUv+span).gba+texture2D(mask,vUv-span).gba
-    +texture2D(mask,vUv+vec2(span.x,-span.y)).gba+texture2D(mask,vUv+vec2(-span.x,span.y)).gba;
-   glow=mix(glow,outer*.25,.56);
-  }
+  // The connected local kernel gives a soft lamp halo without a
+  // second set of glyphs offset by the old wide diagonal taps.
+  glow/=glowWeight;
   float peak=max(col.x,max(col.y,col.z));
   col*=mix(sum/weight,1.,.68*smoothstep(.62,1.4,peak));
   col+=glow*mix(.070,.111,hdr);
