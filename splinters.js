@@ -54,15 +54,25 @@ function fragmentMaterial(){
      }else{
       vec3 normalW=instanceMatrix[2].xyz;
       vec3 r=reflect(sight/max(d,.001),normalW);
-      float fresnel=pow(1.-min(1.,abs(dot(normalW,sight/max(d,.001)))),3.);
+      float incidence=1.-min(1.,abs(dot(normalW,sight/max(d,.001))));
+      float fresnel=incidence*incidence*incidence;
       vec2 hit=center.xz+(3.52-center.y)*r.xz/max(.08,r.y);
       vec2 strip=abs(mod(hit+vec2(1.,1.5),vec2(2.,3.))-vec2(1.,1.5));
-      float light=(1.-smoothstep(.11,.24,strip.x))*(1.-smoothstep(.64,.99,strip.y))*smoothstep(.09,.4,r.y);
-      float shine=pow(max(0.,dot(r,normalize(vec3(-.43,.74,.5)))),46.);
-      float sky=smoothstep(-.42,.84,r.y);
-      vec3 c=mix(vec3(.022,.082,.098),vec3(.56,.74,.78),sky)*film.y;
-      c+=vec3(.33,.41,.43)*fresnel+vec3(1.08,1.04,.94)*(light+shine+film.w);
-      tint=vec4(c,alpha*min(1.,.27+.37*fresnel+.38*light+.48*shine+.17*film.w));
+      float suite=smoothstep(-8.,-7.4,hit.y);
+      float panel=(1.-smoothstep(.52,.74,strip.x))*(1.-smoothstep(.05,.18,abs(strip.y-.116)));
+      float rail=(1.-smoothstep(.04,.22,abs(abs(hit.x)-1.25)))*(1.-smoothstep(1.,1.35,abs(mod(-hit.y-8.,3.)-1.5)));
+      float light=mix(rail,panel,suite)*smoothstep(.09,.4,r.y);
+      float shine=pow(max(0.,dot(r,normalize(vec3(-.43,.74,.5)))),56.);
+      vec2 windowPixel=center.xy+(7.93-center.z)*r.xy/max(.01,r.z);
+      float window=smoothstep(.42,.99,windowPixel.y)*(1.-smoothstep(3.35,3.6,windowPixel.y))*
+        (1.-smoothstep(6.8,7.13,abs(windowPixel.x)))*smoothstep(.29,.7,r.z);
+      float flash=light+shine+window*.77;
+      float sky=smoothstep(-.36,.77,r.y);
+      // Air/glass interfaces read almost clear head-on, with a deep
+      // blue-green edge and short, bright glints as they cross lamps.
+      vec3 c=mix(vec3(.021,.050,.052),vec3(.40,.49,.58),sky)*film.y;
+      c+=vec3(.34,.42,.45)*fresnel+vec3(1.21,1.15,1.04)*(flash+film.w);
+      tint=vec4(c,alpha*min(1.,.183+.53*fresnel+.61*flash+.15*film.w));
      }
      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,
@@ -70,9 +80,13 @@ function fragmentMaterial(){
     varying vec4 tint;
     varying float rim;
     void main(){
-     float line=smoothstep(.87,1.,rim);
-     vec3 edge=mix(vec3(.041,.17,.18),vec3(.85,1.,1.),smoothstep(.12,.47,tint.g));
-     gl_FragColor=vec4(mix(tint.rgb,edge,line),tint.a*(1.+.73*line));
+     float width=clamp(fwidth(rim),.022,.28);
+     float line=smoothstep(1.-width,1.,rim);
+     float bevel=smoothstep(1.-width*1.8,1.-width*.43,rim);
+     float glint=smoothstep(.11,.63,tint.g);
+     vec3 edge=mix(vec3(.026,.142,.131),vec3(.96,1.,1.),glint);
+     vec3 side=mix(tint.rgb,vec3(.008,.073,.067),bevel*.69);
+     gl_FragColor=vec4(mix(side,edge,line),min(1.,tint.a*(1.+1.52*line+.34*bevel)));
      #include <colorspace_fragment>
     }`
  })
@@ -80,20 +94,27 @@ function fragmentMaterial(){
 
 // Clip a pane against the perpendicular bisectors of nearby fracture seeds.
 // Jittered strata give compact safety-glass cells instead of uniform rectangles.
-function tessellate(w,h,rand,emit){
- const spacing=Math.max(.108,Math.sqrt(w*h/208))
+function tessellate(w,h,rand,emit,hitU,hitV){
+ const spacing=Math.max(.108,Math.sqrt(w*h/182))
  const nx=Math.max(1,Math.round(w/spacing)),ny=Math.max(1,Math.round(h/spacing))
  const sites=[]
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-  sites.push([w*((i+.09+.82*rand())/nx-.5),h*((j+.09+.82*rand())/ny-.5)])
+  sites.push([w*((i+.035+.93*rand())/nx-.5),h*((j+.035+.93*rand())/ny-.5)])
  }
- for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-  const [x,y]=sites[i+j*nx]
+ // The crushed core is made of smaller fragments. Cells gradually get
+ // wider towards the frame. All faces come from the same clipping pass.
+ for(let i=0;i<46;i++){
+  const radius=.017+.327*((i+rand()*.76)/46)**1.22,a=i*2.39996+rand()*.73
+  const u=hitU+Math.cos(a)*radius,v=hitV+Math.sin(a)*radius
+  if(Math.abs(u)<w*.5&&Math.abs(v)<h*.5)sites.push([u,v])
+ }
+ const span2=spacing*spacing*18
+ for(const [x,y] of sites){
   let poly=[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]]
-  for(let n=Math.max(0,j-2);n<=Math.min(ny-1,j+2);n++)
-   for(let m=Math.max(0,i-2);m<=Math.min(nx-1,i+2);m++){
-    if(n===j&&m===i)continue
-    const [u,v]=sites[m+n*nx],a=u-x,b=v-y,cut=.5*(u*u+v*v-x*x-y*y)
+  for(const site of sites){
+    const u=site[0],v=site[1],a=u-x,b=v-y
+    if(a*a+b*b>span2||(!a&&!b))continue
+    const cut=.5*(u*u+v*v-x*x-y*y)
     const next=[]
     let prev=poly[poly.length-1],d=a*prev[0]+b*prev[1]-cut
     for(const pt of poly){
@@ -153,13 +174,13 @@ export function createSplinters(scene){
    if(fine)q.multiply(spin.setFromAxisAngle(axis3,rand()*Math.PI))
    const radius=Math.max(...points.map(([a,b])=>Math.hypot(a,b)))
    chips.push({pos,vel,q,points,radius,axis3,age:-Math.min(.063,r*.034),
-    speed:(fine?21:6)*(1+rand())*(.57+intensity),tint:.51+rand()*.72,
-    thickness:fine?.0013:.003,life:fine?1.5+rand()*2:6+rand()*6,
+    speed:(fine?21:Math.min(11,.47/Math.max(.028,radius)))*(1+rand())*(.57+intensity),tint:.51+rand()*.72,
+    thickness:fine?.00084:.0028,life:fine?1.5+rand()*2:6+rand()*6,
     bounces:0,rest:null,asleep:false})
   }
-  tessellate(width,height,rand,spawn)
+  tessellate(width,height,rand,spawn,u0,v0)
   // A second, much finer spray originates only at the point of contact.
-  for(let k=0;k<84;k++){
+  for(let k=0;k<74;k++){
    const a=.006+rand()*.025,b=a*(.18+.64*rand())
    spawn(u0+.057*jitter(),v0+.057*jitter(),[[-a,-b],[a,-b*.42],[jitter()*a,b]],true)
   }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {offices} from './directory.js'
+import {screenGlass} from './props.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const {sin,cos,PI}=Math
@@ -256,7 +257,7 @@ function graphics(){
  function atlas(c,lit){
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  return lit?new T.MeshLambertMaterial({map}):new T.MeshBasicMaterial({map,color:0xecf2fc})
+  return lit?new T.MeshLambertMaterial({map}):screenGlass(map)
  }
  const art=atlas(sheet,true),display=atlas(screens,false)
  function repaint(office){
@@ -287,6 +288,20 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   owner=room
  }
  const enamel=new T.MeshPhongMaterial({vertexColors:true,specular:0x1b2026,shininess:28})
+ // Neutral enamel gets cooler light on upper-facing edges and subtle
+ // occlusion below the worksurface. This uses merged vertices and instances.
+ enamel.customProgramCacheKey=()=>'powdercoat'
+ enamel.onBeforeCompile=s=>{
+  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 ray=normalize(vViewPosition);
+   vec3 wallN=inverseTransformDirection(normal,viewMatrix);
+   float yWorld=cameraPosition.y-inverseTransformDirection(ray,viewMatrix).y*length(vViewPosition);
+   float rim=1.-clamp(abs(dot(normal,ray)),0.,1.);
+   float cavity=smoothstep(.08,.83,yWorld);
+   outgoingLight*=mix(vec3(.73,.716,.698),vec3(1.,1.007,1.018),cavity);
+   outgoingLight+=vec3(.025,.028,.032)*rim*rim*(.62+.38*wallN.y);
+   #include <opaque_fragment>`)
+ }
  const steel=0x303940,black=0x151b20,alu=0xa7b1b3,white=0xe9e8e2,slate=0x47555d
  const cube=new T.BoxGeometry,rod=new T.CylinderGeometry(.5,.5,1,10),wheel=new T.CylinderGeometry(.5,.5,1,8,1,false).rotateX(PI/2)
  const rim=new T.CylinderGeometry(.5,.5,1,32).rotateX(PI/2)
@@ -309,6 +324,19 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
  const glaze=new T.MeshPhongMaterial({vertexColors:true,bumpMap:tooth,bumpScale:.00059,shininess:68,specular:0x596062})
  // The same satin finish appears on drawer pulls, exposed shafts and leg extrusions.
  const satin=new T.MeshPhongMaterial({vertexColors:true,specular:0x98a2a7,shininess:59})
+ for(const [mat,gloss] of [[shell,.068],[glaze,.22]]){
+  mat.customProgramCacheKey=()=>'sealed-finish-'+gloss
+  mat.onBeforeCompile=s=>{
+   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+    float edge=1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.);
+    float white=(1.-smoothstep(.02,.32,abs(ray.y-.19)))*(1.-smoothstep(.31,.97,abs(ray.x)));
+    float shine=(1.-smoothstep(.01,.062,abs(ray.y-.728)));
+    outgoingLight+=vec3(.77,.86,1.)*(.42*white+shine*.54+edge*edge)*${gloss};
+    #include <opaque_fragment>`)
+  }
+ }
+
  satin.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
@@ -337,6 +365,18 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   art.repaint(office)
   cloth.color.setHex(office.fabric)
  }
+ // Upholstery has a fibre sheen at grazing angles and a softer,
+ // darker fade towards the welt. Partitions use the same tightly woven cloth.
+ cloth.customProgramCacheKey=()=>'upholstery'
+ cloth.onBeforeCompile=s=>{
+  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+   float edge=1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.);
+   vec2 st=abs(fract(vMapUv*.5)-.5);
+   float seam=max(st.x,st.y);
+   outgoingLight*=1.-.105*smoothstep(.448,.52,seam);
+   outgoingLight+=vec3(.045,.047,.05)*edge*edge;
+   #include <opaque_fragment>`)
+ }
  function solid(ink,x,y,z,w,h,d,shape=cube){
   if(ink.isMaterial)return mesh(owner,ink,x,y,z,w,h,d,shape)
   // Cache each shape/colour pair. The outer batch transforms a clone of the geometry.
@@ -346,9 +386,14 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
    const g=shape.clone(),n=g.attributes.position.count,values=new Float32Array(3*n)
    const tint=new T.Color(ink)
    const normal=g.attributes.normal
+   const foliage=shape===leaf||shape===underside
    for(let i=0;i<n;i++){
     // Slightly darken the underside and unexposed return edges.
-    const amount=.965+.035*normal.getY(i)-.13*Math.max(0,-normal.getY(i))
+    let amount=.965+.035*normal.getY(i)-.13*Math.max(0,-normal.getY(i))
+    if(foliage){
+     // Midrib and margin colours follow the curved leaf vertices.
+     amount*=(1.12-.71*g.attributes.uv.getY(i))*(i%3===1?1.22:.79)
+    }
     values[i*3]=tint.r*amount;values[i*3+1]=tint.g*amount;values[i*3+2]=tint.b*amount
    }
    g.setAttribute('color',new T.BufferAttribute(values,3))
@@ -473,6 +518,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
    solid(0xd4d6d2,x+.65,y,z+.439,.462,.2,.025)
    solid(slate,x+.65,y+.049,z+.453,.204,.027,.008)
    solid(alu,x+.65,y+.057,z+.46,.212,.014,.023)
+   solid(0x939da0,x+.65,y+.037,z+.456,.174,.0015,.003)
+   for(const sign of [-1,1])solid(steel,x+.65+sign*.085,y+.047,z+.461,.006,.006,.003,wheel)
   }
   solid(alu,x+.828,.619,z+.454,.023,.023,.009,wheel)
   solid(black,x+.828,.619,z+.462,.003,.013,.004)
@@ -526,6 +573,11 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   for(const key of keyRows)solid(key.ink,x+key.x,.81,z+key.z,key.width,.012,.022)
   solid(art.paper,x,0,z,1,1,1,keyFaces)
   solid(steel,x+.342,.799,z+.207,.071,.049,.123,mouse).rotation.y=-.12
+  solid(0x20272b,x+.344,.821,z+.189,.0025,.0018,.035).rotation.y=-.12
+  solid(0x1a2428,x+.337,.821,z+.236,.008,.003,.009,mouse)
+  solid(alu,x+.211,.804,z+.136,.011,.001,.003)
+  for(let k=0;k<3;k++)solid(k?0x364745:0x89c4ae,x+.132+k*.013,.806,z+.108,.005,.002,.003)
+
   solid(black,x+.345,.822,z+.192,.008,.007,.019)
   // Personal pin-ups, paper proofs and standing samples, clear of the loose books.
   const print=id%2?art.print:art.brief
@@ -581,7 +633,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   underside.index.setX(i+2,a)
  }
  underside.computeVertexNormals()
- const ceramic=new T.CylinderGeometry(.5,.397,1,24)
+ // Open the rim so the soil and gravel stay visible above the glazed foot.
+ const ceramic=new T.CylinderGeometry(.5,.397,1,24,1,true)
  const mouth=new T.TorusGeometry(.214,.013,6,28).rotateX(PI/2)
  const band=new T.CylinderGeometry(.5,.5,1,24)
  function plant(x,y,z,size,id){
@@ -594,7 +647,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room}){
   glazed(pot,x,y+.47*size,z,size,size,size,mouth)
   glazed(0x6c7169,x,y+.122*size,z,.37*size,.014*size,.37*size,band)
   glazed(0x6c7169,x,y+.164*size,z,.38*size,.005*size,.38*size,band)
-  solid(0x473729,x,y+.456*size,z,.42*size,.012*size,.42*size,band)
+  solid(0x473729,x,y+.456*size,z,.43*size,.012*size,.43*size,band)
   for(let j=0;j<15;j++){
    const a=j*2.4,u=size*(.13+.048*sin(j))
    solid([0x927862,0x655442,0xb99975][j%3],x+u*cos(a),y+.46*size,z+u*sin(a),.041*size,.029*size,.053*size,mouse)

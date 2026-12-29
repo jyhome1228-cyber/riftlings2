@@ -77,13 +77,15 @@ button.interact{color:#0d2132;background:#81e7c4}
 @media(max-height:500px){#notification{padding:7px 10px}#notification .chat{width:36px;height:36px}#storyLine{bottom:22%;top:auto;padding:7px 12px;font-size:13px}#mission{top:7px}#hit{font-size:18px}}
 #clubSwitch{font-size:12px;background:#244e5b;color:#fff;bottom:106px;right:180px;height:39px;width:75px}
 @media(max-width:530px){#clubSwitch{right:182px;bottom:201px;width:68px}.inLift #clubSwitch{display:none}}
+#stick.running{border-color:#ffbc50;box-shadow:0 0 0 2px #ffbc5040}
+#stick.running::before{content:'달리기';position:absolute;left:0;right:0;top:-24px;text-align:center;color:white;text-shadow:0 1px 3px black}
 </style>
 <div id="storyLine" hidden><span>박 대리</span><strong id="thought"></strong></div>
 <div id="notification" role="status" hidden><div class="chat"><span>TALK</span></div><div><div class="sender">김 부장<small>카카오톡　지금</small></div><p>박 대리, 이걸 시안이라고 보냈어?<br>지금 당장 내 자리로 와.</p></div></div>
 <div id="mission" hidden></div><div id="clubMarker" hidden>골프채</div>
 <section id="webglNotice" hidden role="alert"><b>RIFTLINGS</b><p>3D 화면을 열 수 없습니다. 브라우저에서 그래픽 가속을 켜거나 WebGL 2를 지원하는 브라우저로 열어 주세요.</p><button id="retry">다시 열기</button></section>
 <div id=damage></div><header><b>RIFTLINGS</b><br>박 대리　 <small id=hp>100 HP</small><i><em id=bar></em></i></header><aside><span id=where>3F 디자인팀</span><br><small id=score>직원 12명</small></aside>
-<footer>WASD 이동　 Shift 달리기　 클릭 후 마우스 시점 · Esc 해제　Q 가드　E 문·숨기·앉기　F 집기·던지기　R 물건 선택　V 근접 연출　 좌클릭 훅 연계　우클릭 발차기　Space 점프　공중 좌클릭 날아차기</footer>
+<footer>WASD 이동　Shift 달리기　C 앉기·일어서기　E 문·숨기·마시기　F 집기·던지기　R 물건 선택　Q 가드　좌클릭 훅　우클릭 발차기　Space 점프 후 공격　V 근접 연출　Esc 마우스 해제</footer>
 <div id=tip></div><div id=hit></div><div id=aim hidden style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none">＋</div><div id=pick hidden></div><nav><button hidden id=clubSwitch>골프채 넣기</button><button hidden id=next>바꾸기</button><button id=guard style="right:180px;bottom:24px;height:47px;width:56px">가드</button><button id="grab" style="bottom:154px;right:100px;height:40px">집기</button><button id="sit" style="bottom:106px;height:39px">앉기</button><button id="view" style="bottom:106px;right:100px;height:39px;font-size:12px">근접 OFF</button><div id=stick><div></div></div><button id=jump style="bottom:154px;height:40px">점프</button><button id=jab>훅</button><button id=special>발차기</button></nav><section id="liftPanel" role="dialog" aria-modal="true" aria-labelledby="liftTitle" hidden>
 <div id="console"><div class="display">NINE TOWER　·　EV 01 <small id="levelReadout">3F</small></div>
 <h2 id="liftTitle">이동할 층을 선택하세요</h2>
@@ -91,4 +93,4 @@ button.interact{color:#0d2132;background:#81e7c4}
 <section id="gunChoice" hidden><small>보안팀 접근 중</small><h2>품속의 총을 꺼내시겠습니까?</h2>
 <div><button id="draw"><kbd>G</kbd>총 꺼내기</button><button id="unarmed"><kbd>X</kbd>맨손 격투</button></div></section>
 <button hidden id="sidearm">총 꺼내기</button>
-<script src=office.js></script></html>
+<script src="office.js?v=6.0.1"></script></html>

@@ -1,4 +1,5 @@
 import {Vector3,Quaternion,MathUtils,Matrix4} from 'three'
+import {fistLength} from './contact.js'
 const {smoothstep:smooth,clamp}=MathUtils
 const hinge=new Vector3(1,0,0),up=new Vector3(0,1,0)
 const axis=new Vector3(),aim=new Vector3(),side=new Vector3(),normal=new Vector3(),upper=new Vector3()
@@ -40,7 +41,7 @@ export function knuckles(torso,arm,elbow,hand,goal,j,t,amount){
  const open=smooth(t,.08,.37)*(1-smooth(t,.55,.88))
  pole.set(j*(.47+.86*open),-.97+.79*open,-.27)
  torso.worldToLocal(contact.copy(goal))
- bend(arm,elbow,contact,pole,.31,.361,-1,amount)
+ bend(arm,elbow,contact,pole,.31,.29+fistLength,-1,amount)
  hand.rotation.y=-j*amount*.46
 }
 

@@ -15,7 +15,7 @@ function session(mobile){
  },{get:(target,key)=>key in target?target[key]:()=>{}})
  const elements={}
  function element(){
-  return {style:{},childNodes:[{}, {}, {}],children:[],dataset:{},classList:{toggle(){}},
+  return {style:{},childNodes:[{}, {}, {}],children:[],dataset:{},classList:{toggle(){},remove(){},add(){}},
    firstChild:{style:{}},lastChild:{firstChild:{style:{}}},getContext:()=>ctx,
    append(x){this.children.push(x)},prepend(){},addEventListener(){},removeEventListener(){},
    focus(){document.activeElement=this},click(){this.onclick?.()},
@@ -34,7 +34,7 @@ function session(mobile){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
- const probe='\nwindow.testState=()=>({p,canvas,guards,staff,story,kim,squad,club,floors,lobby,elapsed,rounds,nearKit:nearKit(),gunMode,ended})'
+ const probe='\nwindow.testState=()=>({p,canvas,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,nearKit:nearKit(),gunMode,ended})'
  const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
@@ -57,7 +57,7 @@ function session(mobile){
   if(mobile)byId('stick').releasePointerCapture()
   else{up('KeyW');up('KeyS')}
  }
- const use=()=>mobile?byId('sit').onpointerdown({preventDefault(){}}):tap('KeyE')
+ const use=()=>mobile?byId('sit').onpointerdown({preventDefault(){}}):tap(state().seated?'KeyC':'KeyE')
  const hit=()=>mobile?byId('jab').onpointerdown():state().canvas.onpointerdown({pointerType:'mouse',button:0})
  function ride(n){
   assert.ok(state().floors.choosing)
@@ -227,4 +227,29 @@ test('Golf: counter Kim, repel staff, walk through corridor and clear the unarme
  assert.equal(state().rounds,11)
  assert.ok(state().p.hp>0)
 
+})
+test('C stands, E stays contextual, both Shift keys drive forward strikes and stationary jumps spin',()=>{
+ const {state,step,until,key,up,tap,walk,stop,hit}=session(false)
+ tap('KeyE');step(2)
+ assert.equal(state().seated,true)
+ tap('KeyC');step(38)
+ assert.equal(state().seated,false)
+ walk(true);until(s=>s.story.phase==='confront');stop()
+ until(s=>s.story.phase==='counter');step(6)
+ const kick=()=>state().canvas.onpointerdown({pointerType:'mouse',button:2})
+ key('ShiftRight');walk(true);hit()
+ assert.ok(state().p.swing.running)
+ until(s=>s.kim.hp<120);stop();up('ShiftRight')
+ assert.equal(state().kim.hp,100)
+ until(s=>!s.p.swing)
+ key('ShiftLeft');walk(true);kick()
+ assert.equal(state().p.swing.type,'발차기')
+ assert.ok(state().p.swing.running)
+ until(s=>s.kim.hp<100);stop();up('ShiftLeft')
+ until(s=>!s.p.swing)
+ tap('Space');step(3);kick()
+ assert.equal(state().p.swing.type,'되돌려차기')
+ until(s=>!s.p.swing);step(6)
+ walk(true);tap('Space');step(2);kick()
+ assert.equal(state().p.swing.type,'날아차기')
 })

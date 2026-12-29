@@ -31,8 +31,88 @@ export function pane({parent,material,etch,x=0,y,z=0,width,height,angle=0,rect,a
  return item
 }
 
-// Each strike is projected into the pane's own space, including when a leaf
-// is travelling. A cracked pane therefore keeps its impact location on opening.
+// Both laminated panes and display covers develop radial cracks. The lines
+// share their endpoints with the curved arrest cracks, so tiny reflective
+// facets across a junction do not float away from it. Coordinates in metres.
+export function fractureWeb(g,seed,screen=false){
+ const tau=2*Math.PI
+ function r(){seed=Math.imul(seed,1664525)+1013904223|0;return (seed>>>0)/4294967296}
+ const point=(a,d)=>[Math.cos(a)*d,Math.sin(a)*d]
+ const paths=[],rays=[]
+ function segment(path,w,glint=1){
+  paths.push({path,w,glint})
+ }
+ // A central crush zone growing into large, sparse slivers.
+ const radii=[.011,.021,.035,.057,.086,.124,.176,.241,.328,.483,.694,1.05,1.62,2.47]
+ const n=screen?19:24,rotation=r()*tau
+ for(let i=0;i<n;i++){
+  const a=rotation+tau*(i+.16+.67*r())/n
+  let angle=a
+  const line=[[0,0]],length=i%4===0?radii.length:5+Math.floor(8*r())
+  const bias=.79+.43*r()
+  for(let k=0;k<length;k++){
+   const d=radii[k]*bias*(.93+r()*.13)
+   angle=.6*angle+.4*a+(r()-.5)*.077
+   const p=line.at(-1),q=point(angle,d)
+   const mag=Math.hypot(q[0]-p[0],q[1]-p[1])
+   const bend=(r()-.5)*mag*.108
+   const elbow=[.47*p[0]+.53*q[0]-bend*Math.sin(angle),.47*p[1]+.53*q[1]+bend*Math.cos(angle)]
+   const w=(.0016+.0055*Math.exp(-3.8*d))*(i%4===0?1.32:.83)*(.78+.46*r())
+   segment([p,elbow,q],w,.62+.38*r())
+   line.push(q)
+   if(k>3&&r()<.55){
+    const b=angle+(r()<.5?-1:1)*(.24+r()*.88)
+    const tip=point(b,(.029+.071*r())*(1+d*.33))
+    segment([elbow,[elbow[0]+tip[0]*.45,elbow[1]+tip[1]*.52],
+     [elbow[0]+tip[0],elbow[1]+tip[1]]],Math.max(.00155,w*.46),.44+r()*.46)
+   }
+  }
+  rays.push(line)
+ }
+ for(let i=0;i<n;i++){
+  const a=rays[i],b=rays[(i+1)%n]
+  for(let k=1;k<Math.min(a.length,b.length,11);k++){
+   if(k>2&&r()<k*.077)continue
+   const p=a[k],q=b[k]
+   const d=.443+r()*.087
+   const bridge=[d*(p[0]+q[0]),d*(p[1]+q[1])]
+   if(r()<.66){
+    g.beginPath()
+    for(const v of [p,bridge,q,b[k-1],a[k-1]])g.lineTo(...v)
+    g.closePath()
+    const opacity=(.061+r()*.32)*(1-.065*k)
+    g.fillStyle='rgba('+(r()<.32?'6,24,30,':'193,232,241,')+opacity+')'
+    g.fill()
+   }
+   segment([p,bridge,q],(.0043-.00025*k)*(.66+.7*r()),.56+r()*.42)
+  }
+ }
+ g.save()
+ g.lineJoin='bevel'
+ // Canvas paths are frozen as commands are added. Construct each stroke
+ // at its own offset so light and dark sides stay distinct at close range.
+ for(const bright of [false,true]){
+  for(const {path,w,glint} of paths){
+   const offset=(bright?-1:1)*w*.41
+   g.beginPath()
+   for(const [x,y] of path)g.lineTo(x+offset,y-offset*.65)
+   g.globalAlpha=glint
+   g.lineWidth=w*(bright?1:1.61)
+   g.strokeStyle=bright?'#f5ffff':screen?'#020610':'#112f39'
+   g.stroke()
+  }
+ }
+ for(let j=0;j<285;j++){
+  const a=r()*tau,d=.007+r()**2*.112,[x,y]=point(a,d)
+  const w=.001+r()**3*.0067
+  g.globalAlpha=.4+r()*.6
+  g.fillStyle=j%5===0?'#274552':'#f2ffff'
+  g.beginPath();g.moveTo(x,y);g.lineTo(x+w,y+w*.36);g.lineTo(x-1.36*w*Math.cos(a),y-1.7*w*Math.sin(a));g.fill()
+ }
+ g.restore()
+}
+
+// Keep the fracture on the moving leaf, in the strike's local coordinates.
 function fracture(item,at,seed){
  const width=item.width,height=item.height
  const cv=document.createElement('canvas')
@@ -40,61 +120,24 @@ function fracture(item,at,seed){
  const g=cv.getContext('2d')
  g.setTransform(cv.width/width,0,0,-cv.height/height,cv.width*.5,cv.height*.5)
  g.translate(at.x,at.y)
- const tau=2*Math.PI
- function r(){seed=Math.imul(seed,1664525)+1013904223|0;return (seed>>>0)/4294967296}
- const point=(ang,radius)=>[radius*Math.cos(ang),radius*Math.sin(ang)]
- // Dark refraction against highlights, paired with a narrow silver bevel.
- function fissure(points,w){
-  g.beginPath()
-  for(const pt of points)g.lineTo(...pt)
-  g.strokeStyle='rgba(15,38,49,.79)';g.lineWidth=w*2.15;g.stroke()
-  g.save();g.translate(-.002,.002)
-  g.lineWidth=w;g.strokeStyle='rgba(236,253,255,.98)';g.stroke()
-  g.restore()
- }
- const rays=[],n=17
- const dist=[.012,.036,.068,.13,.21,.31,.46,.65,.93,1.36,1.9,2.6]
- for(let i=0;i<n;i++){
-  let a=(i+r()*.6)*tau/n
-  const line=[[0,0]]
-  const count=(i%3===0?dist.length:5+Math.floor(r()*6))
-  for(let j=0;j<count;j++){
-   const radius=dist[j]*(.88+r()*.24)
-   a+=(r()-.5)*.095
-   const [x,y]=point(a,radius)
-   const [u,v]=line.at(-1)
-   const kink=[(x+u)*.5+(r()-.5)*.18*(radius-dist[Math.max(0,j-1)]), (y+v)*.5+(r()-.5)*.025]
-   const lineWidth=Math.max(.0035,.011-.00092*j)*(i%3===0?1.35:.95)
-   fissure([[u,v],kink,[x,y]],lineWidth)
-   if(j>2&&r()<.45){
-    const off=a+(r()<.5?-1:1)*(.31+r()*.74)
-    const [dx,dy]=point(off,.025+.138*r())
-    fissure([kink,[kink[0]+dx*.55,kink[1]+dy*.58],[kink[0]+dx,kink[1]+dy]],lineWidth*.57)
-   }
-   line.push([x,y])
-  }
-  rays.push(line)
- }
- for(let i=0;i<n;i++){
-  const a=rays[i],b=rays[(i+1)%n]
-  for(let j=1;j<Math.min(a.length,b.length,9);j++){
-   if(j>1&&r()<j*.092)continue
-   const u=a[j],v=b[j],q=[(u[0]+v[0])*(.46+r()*.09),(u[1]+v[1])*(.46+r()*.09)]
-   if(r()<.26){
-    g.beginPath();g.moveTo(...u);g.lineTo(...q);g.lineTo(...v);g.lineTo(...b[j-1]);g.lineTo(...a[j-1]);g.closePath()
-    g.fillStyle='rgba(191,224,231,'+(.052+r()*.24)+')';g.fill()
-   }
-   fissure([u,q,v],.004+r()*.003)
-  }
- }
- for(let j=0;j<95;j++){
-  const [x,y]=point(r()*tau,r()**2*.109)
-  g.fillStyle=j%4?'#e5f8fff2':'#325065bf';g.fillRect(x,y,.004+r()*.01,.004+r()*.011)
- }
+ fractureWeb(g,seed)
  const tex=new T.CanvasTexture(cv)
  tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4
  const mat=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide,depthWrite:false,transparent:true})
  mat.forceSinglePass=true
+ mat.customProgramCacheKey=()=>'laminate-crush-zone'
+ mat.onBeforeCompile=s=>{
+  s.vertexShader='varying vec3 eyeRay;\n'+s.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   eyeRay=-mvPosition.xyz;`)
+  s.fragmentShader='varying vec3 eyeRay;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+   float glint=abs(dot(normalize(eyeRay),normalize(vec3(.24,.57,.72))));
+   float band=fract(glint*5.8+.32*vMapUv.y);
+   float flash=1.-smoothstep(.013,.127,abs(band-.54));
+   outgoingLight*=.79+.46*glint+1.29*flash;
+   diffuseColor.a=min(1.,diffuseColor.a*(1.1+.43*flash));
+   #include <opaque_fragment>`)
+ }
  const cracks=new T.Mesh(plane,mat)
  cracks.scale.set(width,height,1)
  cracks.renderOrder=7
@@ -116,8 +159,10 @@ function fringe(width,height,seed){
    const b=Math.min(dim/2,a+.014+r()*.081)
    const reach=(.007+r()**3*.076)*(Math.abs(a)>dim*.41?1.84:1)
    if(r()<.79){
-    verts.push(...at(a,0),...at(b,0),...at((a+b)/2,reach))
-    colors.push(.05,.19,.23,.76,.96,1,.55,.78,.84)
+    const start=at(a,0),end=at(b,0),tip=at(a+(b-a)*(.19+.62*r()),reach)
+    const bevel=at(a+(b-a)*.08,reach*.36)
+    verts.push(...start,...end,...tip,...start,...tip,...bevel)
+    colors.push(.05,.19,.23,.53,.74,.8,.24,.46,.51,.08,.27,.25,.88,.99,1,.17,.37,.34)
    }
    a=b
   }

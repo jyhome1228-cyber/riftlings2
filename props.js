@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fractureWeb} from './glass.js'
 
 const {sin,cos,PI}=Math
 const V=T.Vector3,clamp=T.MathUtils.clamp
@@ -18,6 +19,44 @@ export function detailBook(b,mesh,i){
  mesh(b,0xb2996e,-.048,.0088,.145,.01,.0006,.0015)
 }
 
+// Share one coating on clean and damaged screens. Reflections stay in
+// studio coordinates even while a display rotates above the actor's hands.
+export function screenGlass(map,color=0xecf2fc){
+ const panel=new T.MeshBasicMaterial({map,color})
+ panel.customProgramCacheKey=()=>'coated-display'
+ panel.onBeforeCompile=s=>{
+  const vary='varying vec3 displayWorld; varying vec3 displayN;\n'
+  s.vertexShader=vary+s.vertexShader.replace('#include <project_vertex>',`
+   vec4 worldPixel=vec4(transformed,1.);
+   vec3 nPixel=normal;
+   #ifdef USE_INSTANCING
+    worldPixel=instanceMatrix*worldPixel;
+    nPixel=mat3(instanceMatrix)*nPixel;
+   #endif
+   displayWorld=(modelMatrix*worldPixel).xyz;
+   displayN=mat3(modelMatrix)*nPixel;
+   #include <project_vertex>`)
+  s.fragmentShader=vary+s.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 look=displayWorld-cameraPosition;
+   vec3 viewRay=normalize(look);
+   vec3 n=normalize(displayN);
+   vec3 ray=reflect(viewRay,n);
+   float grazing=1.-clamp(abs(dot(viewRay,n)),0.,1.);
+   vec2 lamp=displayWorld.xz+ray.xz*((3.48-displayWorld.y)/max(ray.y,.01));
+   lamp=abs(mod(lamp+vec2(1.,1.5),vec2(2.,3.))-vec2(1.,1.5));
+   float strip=(1.-smoothstep(.42,.72,lamp.x))*(1.-smoothstep(.02,.18,abs(lamp.y-.12)))*smoothstep(.12,.44,ray.y);
+   vec2 windowXY=displayWorld.xy+ray.xy*((7.98-displayWorld.z)/max(ray.z,.01));
+   float sky=smoothstep(.62,1.43,windowXY.y)*(1.-smoothstep(3.1,3.59,windowXY.y))*
+    (1.-smoothstep(6.6,7.,abs(windowXY.x)))*smoothstep(.2,.63,ray.z);
+   float mullion=smoothstep(.01,.15,abs(mod(windowXY.x+.7,1.4)-.7));
+   float reflectance=.027+.29*grazing*grazing;
+   outgoingLight*=1.-reflectance;
+   outgoingLight+=reflectance*(vec3(.10,.125,.145)+vec3(.69,.86,1.)*sky*(.16+.84*mullion)+vec3(1.,.93,.81)*strip*2.);
+   #include <opaque_fragment>`)
+ }
+ return panel
+}
+
 // Retain the artwork outside the failed LCD matrix. The fracture origin is
 // computed in screen space, so opposing shots tear the panel in different places.
 function deadPixels(item,at){
@@ -31,7 +70,11 @@ function deadPixels(item,at){
  const image=item.display.map.image
  const draw=(dx,dy)=>g.drawImage(image,...item.screen,dx,dy,w,h)
  draw(0,0)
- g.fillStyle='#07151d6a';g.fillRect(0,0,w,h)
+ g.fillStyle='#07151d76';g.fillRect(0,0,w,h)
+ // A damaged gate driver leaves stale, offset columns beside the black line.
+ const cut=clamp(x+(x>w/2?-1:1)*rand(135,234),0,w)
+ g.save();g.beginPath();g.rect(Math.min(cut,x),0,Math.abs(cut-x),h);g.clip()
+ draw(rand(-18,18),rand(-38,24));g.fillStyle='#3521406b';g.fillRect(0,0,w,h);g.restore()
  const start=Math.max(0,x-rand(45,100)),end=Math.min(w,x+rand(50,118))
  g.fillStyle='#070d14';g.fillRect(start,0,end-start,h)
  for(let j=0;j<27;j++){
@@ -52,41 +95,35 @@ function deadPixels(item,at){
  }
  g.globalAlpha=1
  g.save();g.translate(x,y)
- for(let i=0;i<20;i++){
-  const angle=2*PI*i/20+rand(-.11,.11)
-  let u=0,v=0,a=angle
-  g.beginPath();g.moveTo(0,0)
-  const length=i%3?rand(66,172):rand(215,439)
-  for(let r=1;r<length;){
-   const inc=rand(7,28)
-   a=angle+rand(-.29,.29)
-   u+=inc*cos(a);v+=inc*sin(a)
-   g.lineTo(u,v)
-   if(r<100&&rand(0,1)>.5){
-    g.lineTo(u+22*cos(a+.84),v+22*sin(a+.84));g.moveTo(u,v)
-   }
-   r+=inc
+ // The dead region spreads asymmetrically through the liquid-crystal film.
+ const scar=(cx,cy,a,b,phase)=>{
+  g.beginPath()
+  for(let k=0;k<85;k++){
+   const t=k*2*PI/85,m=1+.12*cos(t*3+phase)+.086*sin(t*7)+rand(-.045,.045)
+   g.lineTo(cx+a*cos(t)*m,cy+b*sin(t)*m)
   }
-  g.lineJoin='bevel'
-  g.lineWidth=3.8;g.strokeStyle='#050a16d9';g.stroke()
-  g.lineWidth=1.9;g.strokeStyle='#d4eff7e0';g.stroke()
+  g.closePath()
+  g.fillStyle='#040812';g.fill()
+  g.lineWidth=1.5;g.strokeStyle='#232340';g.stroke()
  }
- for(let k=0;k<36;k++){
-  const t=2*PI*k/36,r=rand(14,49)
-  g.beginPath();g.moveTo(0,0);g.lineTo(r*cos(t),r*sin(t))
-  g.lineTo(.86*r*cos(t+.31),.86*r*sin(t+.31));g.closePath()
-  g.fillStyle=k%5?'#070a13':'#172437';g.fill()
-  g.strokeStyle='#101927';g.lineWidth=1;g.stroke()
+ for(let k=0;k<16;k++){
+  const a=rand(0,2*PI),d=rand(33,97)
+  scar(cos(a)*d,sin(a)*d,rand(1.7,10),rand(1.8,7.8),a)
  }
- for(let i=0;i<175;i++){
-  const a=rand(0,2*PI),r=rand(1,1.29)**14
-  g.fillStyle=i%3?'#baddff':'#65808c'
-  g.fillRect(r*cos(a),r*sin(a),rand(.3,2.6),rand(.5,3))
+ scar(5,1,69,49,2.41);scar(-17,17,47,58,1.83)
+ g.save();g.scale(687,620)
+ fractureWeb(g,(x*2187+y*331)|0,true)
+ g.restore()
+ for(let k=0;k<8;k++){
+  const a=2*PI*k/8+rand(-.32,.31),r=rand(6,17)
+  g.beginPath();g.moveTo(0,0);g.lineTo(r*cos(a),r*sin(a))
+  g.lineTo(r*cos(a+.71)*.69,r*sin(a+.71)*.69);g.closePath()
+  g.fillStyle=k%3?'#18232c':'#a8b6c5';g.fill()
  }
  g.restore()
  const map=new T.CanvasTexture(c)
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- return new T.MeshBasicMaterial({map,color:0xe0e7f8})
+ return screenGlass(map,0xe0e7f8)
 }
 
 export function restoreScreen(item,local){
@@ -108,14 +145,20 @@ function damagePanel(item,local){
  const torn=new T.Mesh(new T.PlaneGeometry(.785,.448),face)
  torn.position.set(0,.093,.024)
  item.node.add(torn)
- // The broken trim hangs down on the side nearest the incoming blow.
+ // Pivot around the surviving upper clip rather than the centre of the strip.
  const s=local.x<0?-1:1
- const skew=new T.Mesh(new T.BoxGeometry(.013,.318,.015),
+ const skew=new T.Mesh(new T.BoxGeometry(.013,.318,.015).translate(0,-.159,0),
   new T.MeshPhongMaterial({color:0x253039,shininess:40,specular:0x4f667f}))
  skew.rotation.set(-.206,0,.094*s)
- skew.position.set(.414*s,.013,.052)
+ skew.position.set(.401*s,.172,.018)
+ // Exposed connector contacts at the sprung edge.
+ const pins=new T.Mesh(new T.BoxGeometry(.006,.117,.005),new T.MeshPhongMaterial({color:0xb89763,shininess:55}))
+ pins.position.set(.402*s,-.022,.022)
+ item.node.add(pins)
+ face.userData.trim=skew
+ face.userData.bias=s
  item.node.add(skew)
- item.screenHit=local.clone();item.damageParts=[torn,skew]
+ item.screenHit=local.clone();item.damageParts=[torn,skew,pins]
  return face
 }
 
@@ -218,7 +261,13 @@ export function createPropFX(scene,hideSlot){
    a.age+=dt
    const dim=a.age<.057?1.9:a.age<.099?.09:a.age<.142?1.1:.78
    a.face.color.setRGB(.95*dim,.97*dim,dim)
-   if(a.age>.19)flicker.splice(i,1)
+   const trim=a.face.userData.trim
+   if(trim){
+    const oscillation=Math.sin(a.age*33)*Math.exp(-a.age*8)
+    trim.rotation.x=-.206+.17*oscillation
+    trim.rotation.z=a.face.userData.bias*(.094+.066*oscillation)
+   }
+   if(a.age>.66)flicker.splice(i,1)
   }
   let active=0
   pieces.count=sparks.count=0

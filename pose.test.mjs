@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Group,Quaternion,Vector3 as V} from 'three'
+import {createPose,carryFrame} from './motion.js'
+import {contactGap,strikePoint} from './contact.js'
+
+// Use the game's joint hierarchy and lengths. Only texture drawing and
+// decorative ovals are stubbed so this can run without a browser or GPU.
+const ctx=new Proxy({createImageData:()=>({data:{set(){}}}),createRadialGradient:()=>ctx},
+ {get:(o,k)=>o[k]??(()=>{})})
+globalThis.document={createElement:()=>({getContext:()=>ctx})}
+const {dressActor}=await import('./tailor.js')
+delete globalThis.document
+
+function group(parent,x=0,y=0,z=0){
+ const n=new Group()
+ n.position.set(x,y,z)
+ parent?.add(n)
+ return n
+}
+function actor(i){
+ const root=group(),body=group(root),torso=group(body),head=group(torso,0,.58)
+ const rig=dressActor({body,torso,head,group,oval:(parent,mat,...v)=>group(parent,...v),coat:0x334455,i})
+ return {...rig,i,root,body,torso,head,pos:root.position,hit:0,floor:group()}
+}
+function fixture(){
+ const p=actor(0),state={elapsed:0,air:0,look:0,tilt:0,rise:0}
+ const pose=createPose({p,state:()=>state,dist:o=>p.pos.distanceTo(o.pos)})
+ return {p,state,tick(o=p){state.elapsed+=1/60;pose(o,1/60)}}
+}
+
+test('the hitting knuckles, sole, knee and spinning heel reach the target on the damage frame',()=>{
+ const {p,state,tick}=fixture(),target=actor(1)
+ target.root.rotation.y=Math.PI
+ for(const [type,d,running] of [['오른훅',.695],['왼훅',.695],['니킥',.55],['발차기',.995],
+  ['오른훅',.695,true],['발차기',.995,true],['날아차기',.98],['되돌려차기',.985]]){
+  target.pos.z=d;tick(target)
+  const spin=type==='되돌려차기',contact=spin?.58:.43
+  const swing=p.swing={type,leg:!type.endsWith('훅'),target,side:type==='왼훅'?1:-1,running,contact}
+  p.stride=running?1:0
+  for(let i=0;i<=20;i++){
+   swing.t=contact*i/20
+   state.air=spin||type==='날아차기'?.72-.66*swing.t:0
+   tick()
+  }
+  assert.ok(contactGap(p)<.002,type)
+  if(spin){
+   const heel=strikePoint(p)
+   assert.ok(Math.abs(Math.abs(p.body.rotation.y)-Math.PI)<.01)
+   assert.equal(p.root.rotation.y,0)
+   swing.t+=.05;tick()
+   assert.ok(strikePoint(p).x>heel.x+.09)
+  }
+ }
+})
+
+test('palms stay on the object when lifting, running, turning, drinking and throwing',()=>{
+ const {p,state,tick}=fixture()
+ for(const [label,kind,y,x] of [['모니터','monitor',1.114,.395],['의자','chair',.558,.279],
+  ['화분','pot',.618,.209],['책',null,.81,-.088],['다이어리',null,.81,-.088],['서류철',null,.81,-.14],['머그컵',null,.86,.093]]){
+  p.pos.set(0,0,0);p.root.rotation.y=0
+  const item=state.holding={kind,label,bulky:!!kind,start:new V(0,y,.82),rot:new Quaternion(),node:group()}
+  for(let i=0;i<=155;i++){
+   state.reachTime=Math.max(0,.78-i/60)
+   state.throwTime=i>=136?.54-(i-136)/60:0
+   p.sip=label==='머그컵'&&i>=78?Math.max(0,.94-(i-78)/60):0
+   p.moving=i>=48&&i<78;p.stride=+p.moving
+   if(p.moving){p.pos.z+=.07;p.root.rotation.y+=.04}
+   tick()
+   if(i<18)continue
+   const f=carryFrame(p,item)
+   assert.ok(Math.abs(f.grip.x-x)<.001,label)
+   for(const l of p.limbs){
+    if(!kind&&l.j===1)continue
+    const point=f.grip.clone()
+    if(kind)point.x*=l.j
+    point.applyQuaternion(f.quaternion).add(f.position)
+    const palm=l.hand.localToWorld(new V(0,-.056,0))
+    assert.ok(palm.distanceTo(point)<.002,label+' frame '+i)
+   }
+   if(p.sip>.32&&p.sip<.59){
+    const rim=new V(0,.078,.069).applyQuaternion(f.quaternion).add(f.position)
+    assert.ok(rim.distanceTo(p.head.localToWorld(new V(0,.08,.117)))<.002)
+   }
+  }
+ }
+})
+
+test('running plants shoes on the floor without skating through stance',()=>{
+ const {p,tick}=fixture()
+ p.moving=true;p.stride=1
+ let last,frames=0,slide=0
+ for(let i=0;i<180;i++){
+  p.pos.z+=4.4/60;tick()
+  const ankle=p.limbs[0].shoe.getWorldPosition(new V())
+  assert.ok(ankle.y>.059)
+  if(i>35&&ankle.y<.08&&last.y<.08){slide+=Math.abs(last.z-ankle.z);frames++}
+  last=ankle
+ }
+ assert.ok(frames>20&&slide/frames<.002)
+})

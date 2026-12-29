@@ -19,6 +19,15 @@ function mask(size,draw){
 // differences, so grazing highlights and fine pores need no extra sampler.
 function packSurface(ctx,type){
  const n=512
+ if(type===0){
+  // Fine pores in the open grain and a few breaks in the satin seal.
+  const rand=randomSequence(112)
+  for(let k=0;k<1300;k++){
+   const x=n*rand(),y=n*rand(),length=.47+13*rand()**3
+   ctx.fillStyle=k%3?'#1b1a142b':'#f1e3c436'
+   ctx.fillRect(x,y,.41+.41*rand(),length)
+  }
+ }
  if(type===2){
   const rand=randomSequence(741)
   for(let k=0;k<2150;k++){
@@ -86,13 +95,16 @@ function relief(shader,mat){
    if(horizontal&&!meeting){U=zAxis;V=xAxis;}
    vMapUv=vec2(dot(buildingPos,U),dot(buildingPos,V))*vec2(1.13,.52);
    vMapUv.x+=dot(buildingPos,cross(U,V))*.74;
+   if(horizontal&&buildingPos.z> -7.8){
+    vMapUv+=uv*.055;
+   }
   `:`
    vMapUv=uv*finishRepeat;
   `}
   grainU=mat3(viewMatrix)*U;
   grainV=mat3(viewMatrix)*V;
   #include <project_vertex>`)
- const strength=[.19,.25,.12][type]
+ const strength=[.294,.225,.164][type]
  shader.fragmentShader=axis+shader.fragmentShader
   .replace('#include <map_fragment>',`
    vec3 detail=texture2D(map,vMapUv).rgb;
@@ -148,12 +160,31 @@ export function interior(mat,kind='solid'){
       if(wp.z< -22.70&&wp.z> -23.&&ax>4.35)reliefDepth=1.-smoothstep(-22.83,-22.745,wp.z);
       outgoingLight*=1.-.39*reliefDepth;
       float lacquer=1.-abs(dot(normal,normalize(vViewPosition)));
-      outgoingLight+=vec3(.056,.059,.056)*lacquer*lacquer*(1.-reliefDepth);
+      outgoingLight+=vec3(.088,.084,.079)*lacquer*lacquer*(1.-reliefDepth);
+      if(wp.z> -7.8&&wp.y>.719&&wp.y<.79&&ax<5.45){
+       // The seal on a desktop produces a broad anisotropic reflection
+       // underneath each bank of fluorescent lamps.
+       vec2 reflectedXZ=wp.xz+delta.xz*(2.71/max(.22,-delta.y));
+       vec2 lamp=abs(mod(reflectedXZ+vec2(1.,1.5),vec2(2.,3.))-vec2(1.,1.5));
+       float spec=(1.-smoothstep(.32,.98,lamp.x))*(1.-smoothstep(.04,.64,lamp.y));
+       // Contact under the desk divider and a warm bounce beyond its edge.
+       float dz=mod(wp.z+4.8+1.725,3.45)-1.725;
+       float base=1.-smoothstep(0.,.148,abs(dz+.453));
+       float pores=clamp(.36+detail.r-1.8*abs(detail.b-.5),.16,1.0);
+       // Fixed cable grommets and input devices cast a narrow, diffuse shadow.
+       float dx=wp.x-sign(wp.x)*mix(2.17,4.25,step(3.21,ax));
+       float wire=1.-smoothstep(.041,.086,length(vec2(dx+.184,dz+.35)));
+       vec2 key=abs(vec2(dx,dz-.186))-vec2(.222,.07);
+       float keys=1.-smoothstep(.003,.034,max(key.x,key.y));
+       float mouse=1.-smoothstep(.031,.058,length(vec2(dx-.342,(dz-.207)*.57)));
+       outgoingLight*=1.-.41*base-.32*wire-.43*keys-.35*mouse;
+       outgoingLight+=vec3(.101,.092,.083)*spec*pores*(.74+lacquer);
+      }
     `:''}
     ${kind==='tile'?`
       vec2 re=wp.xz+delta.xz*(3.46/max(.2,-delta.y));
       float dist=length(delta);
-      float spread=min(.69,.09+.034*dist);
+      float spread=min(.72,.086+.034*dist+.105*abs(detail.b-.5));
       float u=abs(abs(re.x)-1.25);
       float line=(1.-smoothstep(.01,spread,u))*(1.-smoothstep(1.,1.38,abs(mod(-re.y-8.,3.)-1.5)));
       float crossbar=1.-smoothstep(.0,spread,abs(re.y+20.47));
@@ -169,6 +200,10 @@ export function interior(mat,kind='solid'){
       float slopeX=delta.x/max(.05,-delta.y);
       float reflectedRail=1.-smoothstep(.01,.12+.028*dist,abs(abs(wp.x+slopeX*.10)-2.06));
       outgoingLight*=1.-.16*reflectedRail*bay;
+      vec2 joint=abs(mod(wp.xz+.5,1.)-.5);
+      float grout=1.-smoothstep(.002,.009+.0012*dist,min(joint.x,joint.y));
+      float bevel=1.-smoothstep(.001,.011+.001*dist,abs(min(joint.x,joint.y)-.011));
+      outgoingLight*=1.-.136*grout+.062*bevel;
       outgoingLight+=mask*speckle*(vec3(.73,.87,1.)*line+vec3(1.,.72,.4)*crossbar)*(.087+.12*glaze);
       outgoingLight+=vec3(.046,.056,.065)*glaze*speckle;
     `:''}
@@ -236,12 +271,28 @@ export function glazing(frost=false){
    ${frost?'outgoingLight=mix(outgoingLight,vec3(.52,.61,.62),.27);':`
     float fade=1.-smoothstep(1.4,5.8,length(vViewPosition));
     float wipe=texture2D(wipes,paneUv).r*fade;
+    // Reflect the actual rear window grid at z=7.98 on the studio doors.
+    // Two displaced layers suggest the thickness of the laminated sheet.
+    vec2 rear=wp.xy+r.xy*((7.98-wp.z)/max(r.z,.025));
+    float outside=smoothstep(.5,.89,rear.y)*(1.-smoothstep(3.33,3.57,rear.y))*
+       smoothstep(.16,.36,r.z)*(1.-smoothstep(6.84,7.04,abs(rear.x)));
+    float mull=abs(mod(rear.x+.7,1.4)-.7);
+    float bars=smoothstep(.024,.064,mull);
+    float horizonLight=outside*bars*smoothstep(.94,2.66,rear.y);
+    float paneEdge=outside*(1.-smoothstep(.015,.14,mull));
+    float ghost=outside*(1.-smoothstep(.01,.033,abs(mull-.069)));
+    outgoingLight+=vec3(.17,.235,.285)*horizonLight+vec3(.2,.31,.32)*ghost;
+    outgoingLight*=1.-.62*paneEdge;
+    diffuseColor.a+=.086*horizonLight+.064*paneEdge;
+
     vec2 margins=min(paneUv,1.-paneUv);
     float edge=1.-smoothstep(.001,.013,min(margins.x,margins.y*2.));
     float horizon=1.-smoothstep(.03,.37,abs(r.y-.084));
-    outgoingLight+=vec3(.63,.67,.69)*wipe+vec3(.095,.13,.16)*horizon;
+    outgoingLight+=vec3(.68,.72,.74)*wipe+vec3(.095,.13,.16)*horizon;
     outgoingLight=mix(outgoingLight,vec3(.052,.205,.19),.41*edge);
-    diffuseColor.a+=wipe*.27+.19*edge+.038*horizon;
+    float bevel=1.-smoothstep(.0006,.0039,abs(min(margins.x,margins.y*2.)-.01));
+    outgoingLight+=vec3(.47,.63,.61)*bevel;
+    diffuseColor.a+=wipe*.37+.22*edge+.039*horizon+.064*bevel;
    `}
    diffuseColor.a=min(.94,diffuseColor.a);
    #include <opaque_fragment>`)
