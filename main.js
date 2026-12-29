@@ -725,10 +725,19 @@ function stand(){
 }
 function move(o,x,z){
  const v=o.pos
+ // Downed actors are passable. A pair sharing a landing spot must be
+ // able to step apart after standing, even before full clearance returns.
+ function crowded(x,z){
+  return all.some(k=>{
+   if(k===o||!k.hp||k.down)return false
+   const after=(x-k.pos.x)**2+(z-k.pos.z)**2
+   return after<.48**2&&after<=(v.x-k.pos.x)**2+(v.z-k.pos.z)**2
+  })
+ }
  function valid(x,z){
-  if(walkHome.active)return walkHome.valid(x,z)&&!all.some(k=>k!==o&&k.hp&&!k.down&&hypot(x-k.pos.x,z-k.pos.z)<.48)
+  if(walkHome.active)return walkHome.valid(x,z)&&!crowded(x,z)
   return !(o===p&&story.locked&&z< -2.8)&&floors.valid(x,z)&&
- !(o!==p&&lockers.active&&hypot(x-lockers.current.x,z-lockers.current.z)<.95)&&(o===p||(current===1?z<liftZ-16.7:o.reinforcement||z>liftZ-12.7))&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.21&&abs(z-b)<h+.2)&&!all.some(k=>k!==o&&k.hp&&!k.down&&hypot(x-k.pos.x,z-k.pos.z)<.48)}
+ !(o!==p&&lockers.active&&hypot(x-lockers.current.x,z-lockers.current.z)<.95)&&(o===p||(current===1?z<liftZ-16.7:o.reinforcement||z>liftZ-12.7))&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.21&&abs(z-b)<h+.2)&&!crowded(x,z)}
  // Test short substeps, including sprint starts and lunges at low frame rates.
  const slices=max(1,Math.ceil(hypot(x,z)/.092))
  x/=slices;z/=slices

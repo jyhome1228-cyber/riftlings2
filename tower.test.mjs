@@ -34,7 +34,7 @@ function session(mobile){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
-  .replace('const draw=makeLens(renderer,camera)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
+  .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
  const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat})'
  const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
