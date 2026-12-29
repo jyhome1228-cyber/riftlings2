@@ -42,12 +42,15 @@ aside{right:var(--right);text-align:right;justify-content:center;gap:5px;min-wid
 #pick{width:8px;height:8px;border:1.5px solid #152339;background:var(--gold);box-shadow:0 0 0 1px #ffffffad;transform:translate(-50%,-50%) rotate(45deg)}
 footer,#tip,#hit,#notification,#mission,#storyLine{left:50%;transform:translateX(-50%);width:max-content;text-align:center}
 footer{bottom:var(--bottom);display:flex;align-items:center;gap:clamp(12px,1.25vw,25px);padding:10px 15px;background:#0e1827e0;font-size:13px;color:#dbe4ef}
+footer{flex-direction:column;gap:6px}
+footer>div{display:flex;justify-content:center;align-items:center;gap:clamp(9px,1vw,20px)}
+footer .clubKeys{color:var(--gold);padding-left:12px;border-left:1px solid var(--line)}
 footer span{display:flex;align-items:center;white-space:nowrap}
 footer kbd{border-bottom-width:2px}
 #tip,#hit,#mission,#storyLine{padding:10px 16px;max-width:78vw}
-#tip{bottom:calc(var(--bottom) + 54px);cursor:pointer;pointer-events:auto;border-left:3px solid var(--gold);line-height:1.45}
+#tip{bottom:calc(var(--bottom) + 81px);cursor:pointer;pointer-events:auto;border-left:3px solid var(--gold);line-height:1.45}
 #hit{top:var(--top)!important;font-size:17px;letter-spacing:-.03em;color:var(--gold);padding:7px 13px}
-#storyLine{bottom:calc(var(--bottom) + 112px);font-size:17px;padding:12px 19px}
+#storyLine{bottom:calc(var(--bottom) + 139px);font-size:17px;padding:12px 19px}
 #storyLine span{color:var(--gold);font-size:14px;display:inline-block;padding-right:12px;margin-right:12px;border-right:1px solid #ffffff4f;vertical-align:1px}
 #mission{top:var(--top);max-width:42vw;color:var(--gold)}
 #mission:not([hidden])~#hit{top:calc(var(--top) + 48px)!important}
@@ -74,8 +77,8 @@ footer kbd{border-bottom-width:2px}
 nav{display:none;right:var(--right);bottom:var(--bottom);grid-template-columns:repeat(3,72px);grid-template-rows:44px 44px 62px;gap:6px;z-index:4}
 nav button,#sidearm{pointer-events:auto;background:#0f1d30de;border:1px solid #e1edff47;box-shadow:0 2px 6px #040c1930;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;line-height:1.15;font-size:13px}
 nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);transform:scale(.96)}
-#next{grid-area:1/1}#grab{grid-area:1/2}#jump{grid-area:1/3}
-#clubSwitch{grid-area:2/1;font-size:12px}#view{grid-area:2/2;font-size:12px}#sit{grid-area:2/3}
+#next{grid-area:1/1}#evade{grid-area:1/2}#jump{grid-area:1/3}
+#crouch{grid-area:2/1;font-size:12px}#view{grid-area:2/2;font-size:12px}#sit{grid-area:2/3}
 #guard{grid-area:3/1}#jab{grid-area:3/2}#special{grid-area:3/3;background:var(--gold);color:var(--ink);font-weight:800}
 #special:active{background:var(--paper)}
 #guard:before,#jab:before,#special:before{content:'';width:22px;height:21px;background:currentColor;mask:var(--icon) no-repeat center/contain;-webkit-mask:var(--icon) no-repeat center/contain}
@@ -83,7 +86,7 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #jab{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M7 18l-3-4V6l4-1 4-2 4 1 4 1v9l-3 4v3H7Z M8 5v5m4-7v7m4-6v6m4 1h-7l-1 3h4M7 18h10'/%3E%3C/svg%3E")}
 #special{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M2 13l10-3 4-4 5 1 1 5-6 3-6 6-3-3 2-4-7 3ZM3 8l8-2'/%3E%3C/svg%3E")}
 #sidearm{right:var(--right);bottom:calc(var(--bottom) + 169px);width:108px;height:44px;color:var(--gold);z-index:4}
-#sit.interact,#clubSwitch{background:var(--paper);color:var(--ink)}
+#sit.interact{background:var(--paper);color:var(--ink)}
 #stick{left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:106px;height:106px;pointer-events:auto;display:grid;place-items:center;border:1px solid #fffc;background:#111c3080;border-radius:50%;box-shadow:0 2px 8px #0002}
 #stick div{width:42px;height:42px;border-radius:50%;background:var(--paper);box-shadow:0 2px 9px #0003;z-index:1}
 #stick:after{content:'';position:absolute;inset:6px;background:linear-gradient(#fff9,#fff9) center/1px 100% no-repeat,linear-gradient(#fff9,#fff9) center/100% 1px no-repeat;opacity:.42}
@@ -119,8 +122,8 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 #webglNotice p{font-size:15px;font-weight:500;line-height:1.65;color:var(--soft);max-width:430px}
 #retry{width:120px;height:44px}
 /* Compact layouts keep the central action area clear. */
-@media(max-width:1350px){footer{font-size:12px;gap:10px;padding:8px 12px}footer kbd{font-size:11px;margin-right:4px}}
-@media(max-width:1080px){footer{display:none}#tip{bottom:var(--bottom)}#storyLine{bottom:calc(var(--bottom) + 55px)}}
+@media(max-width:1350px){footer{font-size:12px;gap:5px;padding:8px 12px}footer>div{gap:9px}footer kbd{font-size:11px;margin-right:4px}}
+@media(max-width:1080px),(max-height:540px){footer{display:none}#tip{bottom:var(--bottom)}#storyLine{bottom:calc(var(--bottom) + 55px)}}
 @media(pointer:coarse),(max-width:720px){
  :root{--edge:12px}
  nav{display:grid}
@@ -159,7 +162,7 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 @media(max-width:390px){
  :root{--edge:9px}
  nav{grid-template-columns:repeat(3,clamp(52px,17vw,64px));gap:4px}
- nav button,#clubSwitch{font-size:12px}
+ nav button,#crouch{font-size:12px}
  #stick{left:10px;bottom:18px}
  #sidearm{bottom:calc(var(--bottom) + 161px)}
  #console{padding:13px}
@@ -179,13 +182,18 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  nav{grid-template-columns:repeat(3,clamp(59px,8.4vw,74px));gap:5px;grid-template-rows:42px 42px 58px}
  #sidearm{bottom:calc(var(--bottom) + 157px);left:auto}
  body:has(#sidearm:not([hidden])) #tip{bottom:var(--bottom)}
- #tip,#storyLine{left:45%;max-width:calc(100vw - 397px);min-width:116px;font-size:12px;padding:7px 10px}
+ :root{--gameKeys:calc(3 * clamp(59px,8.4vw,74px) + 10px + var(--right) + 8px);--stickEdge:calc(max(24px,env(safe-area-inset-left)) + 114px)}
+ #tip,#storyLine{left:calc((100vw + var(--stickEdge) - var(--gameKeys)) / 2);max-width:calc(100vw - var(--stickEdge) - var(--gameKeys));font-size:12px;padding:7px 10px}
  #tip{bottom:var(--bottom)}
  #storyLine{bottom:calc(var(--bottom) + 53px);font-size:13px}
  #storyLine span{font-size:12px}
  #notification,#mission{top:var(--top)!important;max-width:42vw}
  #hit{top:var(--top)!important}
  #mission:not([hidden])~#hit{top:calc(var(--top) + 40px)!important}
+}
+@media(max-width:320px){
+ #stick{width:84px;height:84px;left:8px}
+ nav{grid-template-columns:repeat(3,min(17vw,54px))}
 }
 @media(prefers-reduced-motion:reduce){#notification{animation:none}#bar{transition:none}}
 </style>
@@ -198,15 +206,18 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 <header><b class="brand">RIFTLINGS</b><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i></header>
 <aside><span id="where">3F · 디자인팀</span><small id="score">직원 12 / 12</small></aside>
 <footer aria-label="조작 안내">
- <span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기</span><span><kbd>C</kbd>앉기·일어서기</span>
- <span><kbd>E</kbd>문·숨기·마시기</span><span><kbd>F</kbd>집기·던지기</span><span><kbd>R</kbd>물건 선택</span>
- <span><kbd>Q</kbd>가드</span><span><kbd>좌클릭</kbd>훅</span><span><kbd>우클릭</kbd>발차기</span>
- <span><kbd>Space</kbd>점프 후 공격</span><span><kbd>V</kbd>근접 연출</span><span><kbd>Esc</kbd>마우스 해제</span>
+ <div><span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기</span><span><kbd>C</kbd>앉기·일어서기</span>
+ <span><kbd>E</kbd>문·집기·놓기·숨기·마시기</span><span><kbd>R</kbd>물건 선택</span>
+ <span><kbd>A 또는 D ×2</kbd>옆으로 회피</span><span><kbd>Space</kbd>점프</span><span><kbd>W + Space ×2</kbd>구르기</span>
+ <span><kbd>V</kbd>근접</span><span><kbd>Esc</kbd>마우스 해제</span></div>
+ <div><span><kbd>Q</kbd>가드</span><span><kbd>좌클릭</kbd>훅·던지기</span><span><kbd>우클릭</kbd>발차기</span>
+ <span><kbd>우클릭 ×2</kbd>뒤돌려차기</span><span><kbd>공중 우클릭</kbd>날아차기</span>
+ <span class="clubKeys">골프채</span><span><kbd>좌클릭 ×2</kbd>스윙 후 내려찍기</span><span><kbd>Q + 좌클릭</kbd>내려찍기</span><span><kbd>우클릭</kbd>바깥 스윙</span></div>
 </footer>
 <div id="tip"></div><div id="hit"></div><div id="aim" hidden>＋</div><div id="pick" hidden></div>
 <nav aria-label="터치 조작">
- <button hidden id="clubSwitch">골프채 넣기</button><button hidden id="next">바꾸기</button>
- <button id="guard">가드</button><button id="grab">집기</button><button id="sit">앉기</button>
+ <button id="crouch">앉기</button><button hidden id="next">바꾸기</button>
+ <button id="guard">가드</button><button id="evade">회피</button><button id="sit">사용</button>
  <button id="view">근접 OFF</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
  <button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>

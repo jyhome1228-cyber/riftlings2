@@ -1,0 +1,131 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {createPose} from './motion.js'
+import {createGolfClub,equipClub} from './golf.js'
+import {agilityPose} from './agility.js'
+import {contactGap,contactPoint,strikePoint,palmLength} from './contact.js'
+function node(parent,x=0,y=0,z=0){
+ const n=new T.Group()
+ n.position.set(x,y,z)
+ parent.add(n)
+ return n
+}
+function actor(){
+ const root=new T.Group(),body=node(root),torso=node(body),head=node(torso,0,.58)
+ const limbs=[-1,1].map(j=>{
+  const arm=node(torso,j*.218,.505),elbow=node(arm,0,-.31),hand=node(elbow,0,-.29)
+  const thigh=node(body,j*.108),knee=node(thigh,0,-.432)
+  return {j,arm,elbow,hand,fingers:node(hand,0,-.09),thigh,knee,shoe:node(knee,0,-.417)}
+ })
+ return {i:0,root,body,torso,head,limbs,pos:root.position,hit:0,block:0,stride:0,floor:new T.Group(),expression(){},stance:1,combatUntil:20}
+}
+const point=(n,x=0,y=0,z=0)=>n.localToWorld(new T.Vector3(x,y,z))
+function setup(move,side=1,club=false){
+ const p=actor(),state={rise:0,air:0,elapsed:0,look:0,tilt:0}
+ if(club)equipClub(createGolfClub(),p)
+ const pose=createPose({p,dist:()=>.77,state:()=>state})
+ return (t)=>{
+   if(move==='spin')p.swing={type:'뒤돌려차기',leg:true,side:-1,t}
+   else p[move]={t,side}
+   state.elapsed=t
+   pose(p,.007)
+   agilityPose(p)
+   return p
+ }
+}
+
+test('Forward roll takes the weight on an arm and an outer shoulder, then unfolds',()=>{
+ const frame=setup('roll')
+ const forearm=frame(.288)
+ assert.ok(point(forearm.limbs[1].hand,0,-.055).y<.082)
+ const curl=frame(.43)
+ assert.ok(point(curl.limbs[1].arm).y<.123)
+ assert.ok(point(curl.limbs[0].arm).y>.315)
+ assert.ok(point(curl.head,0,.17).y<point(curl.body).y)
+ assert.ok(curl.limbs.every(l=>l.knee.rotation.x>2))
+ const tucked=frame(.61)
+ assert.ok(point(tucked.body).y<.17)
+ const standing=frame(.86)
+ assert.ok(standing.limbs.every(l=>point(l.shoe).y<.085))
+ assert.ok(point(frame(1).head,0,.17).y>1.49)
+})
+
+test('Both dodge directions push off the trailing foot and catch on the lead foot',()=>{
+ for(const side of [-1,1]){
+  const frame=setup('dodge',side)
+  for(const t of [.16,.19,.23,.72,.77,.837]){
+   const o=frame(t),j=t<.5?side:-side
+   const planted=point(o.limbs.find(l=>l.j===j).shoe)
+   const lifted=point(o.limbs.find(l=>l.j!==j).shoe)
+   const world=planted.x-side*1.28*T.MathUtils.smoothstep(t,0,1)
+   assert.ok(Math.abs(world-j*.17+(t<.5?0:side*1.28))<.004)
+   assert.ok(planted.y<.065&&lifted.y>.115)
+  }
+ }
+})
+
+test('Spinning heel arrives at 56% while the ball of the pivot foot stays planted',()=>{
+ const frame=setup('spin')
+ for(const t of [.2,.34,.51,.56,.642,.816]){
+  const o=frame(t),[r,l]=o.limbs
+  const heel=point(r.shoe),pivot=point(l.shoe,0,0,.075)
+  assert.ok(Math.hypot(pivot.x-.181,pivot.z-.187)<.008)
+  if(t===.56)assert.ok(heel.z>.991&&Math.abs(heel.x)<.051&&heel.y>1.08)
+  if(t===.51)assert.ok(heel.x>.27)
+  if(t===.642)assert.ok(heel.x<-.27)
+ }
+})
+
+test('No pose changes camera heading, flips a joint or separates the one-handed grip',()=>{
+ for(const [move,side] of [['dodge',-1],['dodge',1],['spin',1],['roll',1]]){
+  const frame=setup(move,side,true)
+  let previous
+  for(let i=0;i<=200;i++){
+   const o=frame(i/200)
+   assert.equal(o.root.quaternion.w,1)
+   assert.equal(o.root.position.lengthSq(),0)
+   const palm=point(o.limbs[0].hand,0,-palmLength)
+   const grip=o.club.worldToLocal(palm.clone())
+   assert.ok(Math.hypot(grip.x,grip.z)<.002&&Math.abs(grip.y)<.11)
+   assert.ok(point(o.club,.065,-.995).y>.061)
+   assert.ok(point(o.head,0,.17).y>.117)
+   const rotations=[o.body,o.torso,o.head,o.club]
+   for(const l of o.limbs){
+    rotations.push(l.arm,l.elbow,l.thigh,l.knee,l.shoe)
+    assert.ok(point(l.shoe,0,0,.145).y>.058)
+    assert.ok(point(l.hand,0,-.055).y>.053)
+   }
+   if(previous)rotations.forEach((part,i)=>assert.ok(previous[i].angleTo(part.quaternion)<.28))
+   previous=rotations.map(part=>part.quaternion.clone())
+  }
+ }
+})
+
+test('The grounded heel, including its shoe offset, touches the jacket at 56%',()=>{
+ const state={rise:0,air:0,elapsed:0,look:0,tilt:0}
+ const p=actor(),target=actor()
+ target.i=1
+ const pose=createPose({p,dist:()=>.995,state:()=>state})
+ for(const yaw of [0,-1.58,.732,2.95]){
+  p.pos.set(.3,0,-1.83)
+  p.root.rotation.y=yaw
+  target.pos.copy(point(p.root,0,0,.995))
+  target.root.rotation.y=yaw+Math.PI
+  const s=p.swing={type:'뒤돌려차기',side:-1,t:0,leg:true,contact:.56,target}
+  for(let i=0;i<=28;i++){
+   state.elapsed+=.015
+   s.t=i===28?.56:i*.02
+   pose(target,.015);pose(p,.015);agilityPose(p)
+  }
+  const heel=strikePoint(p)
+  assert.ok(contactGap(p)<.002,'heel gap '+contactGap(p))
+  assert.ok(contactPoint(p).distanceTo(heel)<.002)
+  assert.ok(heel.y>1.2&&heel.y<1.32)
+  assert.equal(p.root.rotation.y,yaw)
+  target.pos.z+=1.2
+  s.t=.575
+  pose(p,.015);agilityPose(p)
+  assert.ok(strikePoint(p).distanceTo(heel)<.19)
+ }
+})

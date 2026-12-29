@@ -1,7 +1,8 @@
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
+import {kickHeight} from './npc-kick.js'
+import {golfFrame,playerGrip} from './golf.js'
 import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength} from './contact.js'
-import {golfFrame} from './golf.js'
 const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const {damp,clamp,smoothstep:ss,lerp}=MathUtils
 const right=new V(1,0,0),up=new V(0,1,0),forward=new V(0,0,1)
@@ -151,9 +152,11 @@ export function createPose({p,dist,state}){
  const club=!loaded&&!o.gun&&o.club,driving=club&&swing?.type==='골프채'
  const spin=swing?.type==='되돌려차기',raw=driving?0:swing?.t||0,hitAt=swing?.contact||(spin?.58:.43)
  const t=raw<hitAt?.43*raw/hitAt:.43+.57*(raw-hitAt)/(1-hitAt),knee=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
+ const leap=!me&&fly&&swing.airborne
+ const height=leap?kickHeight(raw):0
  // Extending an existing jump for an air attack must not pop the hips
  // back to takeoff height. Blend the offset out before the strike.
- let lift=me?max(0,air*(.72-air)*4.75):0
+ let lift=me?max(0,air*(.72-air)*4.75):max(0,height)
  let landing=0
  if(me){
   if(air>0&&o.prevAir>0&&air>o.prevAir)o.offset=(o.lastLift||0)-lift
@@ -204,7 +207,8 @@ export function createPose({p,dist,state}){
  body.position.set(.022*gait*S(w.phase)+.081*weight+.015*wave+.039*windThrow-.053*launch,
   .903-.284*squat-.355*seat-(.056+.056*w.run)*gait+(.041+.069*w.run)*bob+.004*S(elapsed*3+o.i)+lift
    -base*(.055+.023*wind+.008*wave)-.037*r-.244*dip*depth+.112*stagger-.074*loadThrow-.034*launch-.094*landing,
-  (knee?.033:leg?-.007:.065)*hip-.039*wind-.044*r+.101*dip+.071*launch-.059*windThrow+.053*dash)
+  (knee?.033:leap?.107:leg?-.007:.065)*hip-.039*wind-.044*r+.101*dip+.071*launch-.059*windThrow+.053*dash)
+ if(leap)body.position.y+=min(0,height)
  body.rotation.set(0,-walk*.092-side*(leg?.18:.28)*hip+side*.154*wind,.029*gait*S(w.phase)-.059*weight,'XYZ')
  torso.rotation.set(.35*squat+.064*seat+(bodyBlow?.51:-.21)*r+(leg?(knee?-.07:-.32):.124)*effort+(.052+.145*w.run)*gait,
   -side*((leg?.21:.481)*effort-.31*wind+.075*follow)+walk*.15,-.102*side*effort,'XYZ')
@@ -282,7 +286,7 @@ export function createPose({p,dist,state}){
   head.rotation.x+=seat*(.043+.067*S(elapsed*1.2+o.i))
   head.rotation.y+=seat*.115*S(elapsed+o.i)
  }
- if(club)golfFrame(o,swing?.t||0,elapsed,walk,leg,seat,stagger)
+ if(club)golfFrame(o,swing?.t||0,elapsed,walk,leg,seat,stagger,me)
  o.expression(elapsed,driving?timing(swing.t):effort,max(r,ss(down,0,.27)),o.time>0)
  for(const l of limbs){
   const {shoe,j,arm,elbow,hand,fingers,thigh,knee:shin}=l
@@ -371,6 +375,13 @@ export function createPose({p,dist,state}){
      support(thigh,shin,shoe,body,goal.x,goal.y,goal.z,yaw,pitch,fire,spin?-.91:1)
     }
    }
+  }else if(leap){
+   // The rear leg folds under the pelvis after take-off, then extends to
+   // meet the floor before the trailing knee takes the landing load.
+   const fold=ss(raw,.154,.354)*(1-ss(raw,.564,.758))
+   thigh.rotation.x=lerp(thigh.rotation.x,-.83,fold)
+   shin.rotation.x=lerp(shin.rotation.x,1.97,fold)
+   shoe.rotation.x=lerp(shoe.rotation.x,.418,fold)
   }
   if(spin&&!active){
    thigh.quaternion.slerp(q1.setFromAxisAngle(right,-1.352).multiply(q2.setFromAxisAngle(forward,j*.13)),rotate)
@@ -436,17 +447,31 @@ export function createPose({p,dist,state}){
    knuckles(torso,arm,elbow,hand,goal,j,t,strike)
    fingers.rotation.z=-j*2.236
   }
-  if(club&&club.visible){
-   // Club coordinates are shared by both palms, even during a kick or block.
-   goal.set(0,j*.052,0).applyQuaternion(club.quaternion).add(club.position)
+  if(club&&club.visible&&(!me||j===-1)){
+   // Only the practising employee uses both hands on the grip.
+   goal.set(0,me?playerGrip:j*.052,0).applyQuaternion(club.quaternion).add(club.position)
    root.localToWorld(goal)
-   palm(o,l,goal,1,.57,-.86)
+   const high=driving&&swing.style==='overhead'?bell(swing.t,0,.26,.505):0
+   palm(o,l,goal,1,me?.84+.52*high:.57,me?-.69+.4*high:-.86)
    // Roll the wrist into the grip as the club crosses the body. Bound the
    // roll when the shaft is parallel to the forearm to avoid a 180° flip.
    a.copy(up).applyQuaternion(club.quaternion).applyQuaternion(root.quaternion)
     .applyQuaternion(elbow.getWorldQuaternion(q1).invert())
-   hand.rotation.y=Math.atan2(a.x,max(.45,a.z))
+   const twist=Math.atan2(a.x,max(.45,a.z))
+   hand.rotation.y=me?(l.clubRoll=damp(l.clubRoll??twist,twist,36,dt)):twist
    fingers.rotation.z=-j*2.06
+  }else if(driving&&me&&j===1){
+   // The empty hand measures the distance, then pulls clear of the arc.
+   const phase=swing.t,reach=ss(phase,0,.166)*(1-ss(phase,.64,.913))
+   const sweep=ss(phase,.169,.602)
+   if(swing.style==='overhead')goal.set(.28+.11*sweep,.412-.265*sweep,.402-.546*sweep)
+   else if(swing.style==='outward')goal.set(.371-.134*sweep,.324+.124*sweep,-.24+.611*sweep)
+   else goal.set(.22+.147*sweep,.481-.214*sweep,.392-.638*sweep)
+   goal.x+=.134*S(PI*sweep)
+   pole.set(.69,-.85,-1.21)
+   bend(arm,elbow,goal,pole,.31,.345,-1,reach)
+   fingers.rotation.z=lerp(fingers.rotation.z,-.35-.62*sweep,reach)
+   hand.rotation.y=reach*.33
   }else if(seat&&!me){
    const tap=elapsed*11+o.i*1.7+j*2.1
    goal.set(j*(.149+.027*S(tap*.15)),.862+.012*S(tap),.586+.02*C(tap*.23))
@@ -474,7 +499,7 @@ export function createPose({p,dist,state}){
   }
   l.curl?.()
  }
- if(down)knockdown(o,1.65-down)
+ if(down&&!o.tumble)knockdown(o,1.65-down)
  o.floor.position.set(o.pos.x,.009,o.pos.z)
  }
 }

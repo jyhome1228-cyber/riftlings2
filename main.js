@@ -1,3 +1,9 @@
+import {officeReactions} from './office-reactions.js'
+import {tryFlyingKick} from './npc-kick.js'
+import {swings,nextSwing,swingVictims} from './club-combat.js'
+import {gestures,advanceMove,inLane,evading} from './gestures.js'
+import {agilityPose,windup} from './agility.js'
+import {tumblePose} from './tumble.js'
 import {opening,callColleagues,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub,unequipClub} from './golf.js'
 import {departments,remark,insult,liftReinforcements} from './tenants.js'
@@ -292,25 +298,41 @@ const switchFixtures=storeys({items,blocks,floors,hideSlot,shards,propFX})
 let current=3,securityNotice=0,guarded=false,gunMode=false,fireWait=0,chainKick=false,rounds=12,reload=0
 setDepartment(current)
 scene.add(sun.target)
+const reactions=officeReactions()
+let speaker=null
+function remarkFrom(o){
+ if(o)speaker=o
+}
 const story=opening(),club=createGolfClub(),clubSpot=new V(.88,0,1.92)
-let ownClub=false,clubQueued=false,squad=[],fightTime=0,showMessage=0
+let clubFloor=3,clubQueued=false,overheadUntil=0,squad=[],fightTime=0,showMessage=0
 const kim=staff.find(o=>o.golf)
 kim.practice=true
 equipClub(club,kim)
-const clubNear=()=>current===3&&!ownClub&&!story.locked&&p.pos.distanceTo(clubSpot)<2.2
+const clubNear=()=>current===clubFloor&&!p.club&&!story.locked&&p.pos.distanceTo(clubSpot)<2.2&&canSee(p.pos,clubSpot)
 function takeOffClub(){
- unequipClub(club,scene);club.visible=false;clubQueued=false
+ if(!p.club)return
+ unequipClub(club,scene)
+ clubQueued=false;overheadUntil=0;clubFloor=current
+ // Lay the shaft along clear floor beside the shoes. Keep the grip in
+ // reach even when the player has stopped right up against a wall.
+ let heading=PI-yaw
+ const free=(x,z)=>floors.valid(x,z)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.045&&abs(z-b)<h+.045)
+ for(const turn of [0,.76,-.76,1.57,-1.57,2.36,-2.36,PI]){
+  const a=PI-yaw+turn
+  if([.26,.56,.86,1.12].every(d=>free(p.pos.x+S(a)*d,p.pos.z+C(a)*d))){heading=a;break}
+ }
+ clubSpot.copy(p.pos).addScaledVector(new V(S(heading),0,C(heading)),.54)
+ club.rotation.set(-PI/2,heading,0,'YXZ')
+ club.position.set(p.pos.x+.1*S(heading),.036,p.pos.z+.1*C(heading))
+ thud(audio,'metal',.29)
 }
 function takeClub(){
- if(!p.hp||gunMode||seated||rise||holding||lockers.active||p.swing||floors.riding||floors.choosing||!ownClub&&!clubNear())return
- if(p.club)takeOffClub()
- else{
-  ownClub=true
-  club.visible=true
-  equipClub(club,p)
-  thud(audio,'metal',.48)
-  notice=1.08;$('hit').textContent='골프채 장착'
- }
+ if(p.club)return takeOffClub()
+ if(!clubNear())return
+ selected=null;combo=0
+ equipClub(club,p)
+ thud(audio,'metal',.48)
+ notice=1.08;$('hit').textContent='골프채 장착'
 }
 function occupied(x,z){
  return npcs.some(o=>o.hp&&o.seatBlend&&abs(o.seat.x-x)<.06&&abs(o.seat.z-z)<.06)
@@ -365,18 +387,7 @@ function notifyStory(touch){
  if(active){
   if(phase==='message')$('tip').textContent=seated?(touch?'터치해서 일어나기':'C  의자에서 일어나기'):'골프 연습 중인 김 부장에게 다가가세요'
   if(story.waiting)$('tip').textContent='김 부장'
-  if(phase==='counter'&&story.time<5&&!clubNear()&&!holding&&!nearestItem())$('tip').textContent=touch?'훅  ·  발차기':'좌클릭  훅    우클릭  발차기'
-  if(!story.locked&&!ownClub&&p.pos.distanceTo(clubSpot)<5){
-   const q=clubSpot.clone().setY(1.13).project(camera)
-   if(q.z>0&&q.z<1&&abs(q.x)<.9&&abs(q.y)<.85){
-    const marker=$('clubMarker')
-    marker.hidden=false;marker.style.left=(50+q.x*50)+'%';marker.style.top=(50-q.y*50)+'%'
-   }
-  }
-  if(clubNear()&&!holding&&!selected){
-   $('grab').textContent='골프채'
-   $('tip').textContent=touch?'골프채 집기  ·  휘두르기':'F  골프채 집기    좌클릭  휘두르기'
-  }
+  if(phase==='counter'&&story.time<5&&!interaction())$('tip').textContent=touch?'훅  ·  발차기':'좌클릭  훅    우클릭  발차기'
   if(floors.ascending)title='승강기 접근 중   '+floors.level+'  ↑  3F'
   else if(floors.locked&&squad.length)title='승강기 앞  ·  '+squad.filter(o=>o.hp).length+'명 남음'
   else if(showMessage>0)title='승강기 이용 가능'
@@ -384,13 +395,11 @@ function notifyStory(touch){
  }
  $('mission').hidden=!title
  $('mission').textContent=title
- $('clubSwitch').hidden=!ownClub||gunMode||!!holding||!!ended||floors.inCab||floors.riding
- $('clubSwitch').textContent=p.club?'골프채 넣기':'골프채 들기'
- if(p.club){
-  $('jab').textContent='스윙'
-  if(!ended&&!floors.inCab&&!nearKit()&&!floors.riding&&!floors.near(p.pos)&&!lockers.active&&!lobby.active){
-   if(closest()||current===3&&squad.length&&floors.locked||current===1&&lobby.active)$('tip').textContent=touch?'골프채 휘두르기':'좌클릭  스윙    B  골프채 넣기'
-   else if(nearestItem())$('tip').textContent=touch?'골프채 넣기':'B  골프채 넣기'
+ if(current===clubFloor&&!story.locked&&!p.club&&!ended&&!floors.riding&&p.pos.distanceTo(clubSpot)<5&&canSee(p.pos,clubSpot)){
+  const q=clubSpot.clone().setY(club.position.y>.5?1.13:.29).project(camera)
+  if(q.z>0&&q.z<1&&abs(q.x)<.9&&abs(q.y)<.85){
+   const marker=$('clubMarker')
+   marker.hidden=false;marker.style.left=(50+q.x*50)+'%';marker.style.top=(50-q.y*50)+'%'
   }
  }
 }
@@ -411,7 +420,7 @@ function orient(){
  pitch=.16;look=tilt=0
 }
 function resetInput(){
- keys.clear();guarded=false;joyX=joyY=0;touchRun=false;stick.classList.remove('running');drag=null
+ taps.clear();keys.clear();guarded=false;joyX=joyY=0;touchRun=false;stick.classList.remove('running');drag=null
  stick.firstChild.style.transform=''
  if(stickControl!==null&&stick.hasPointerCapture(stickControl))stick.releasePointerCapture(stickControl)
  stickControl=null
@@ -420,12 +429,12 @@ function travel(n){
  if(!floors.choosing||!floors.choose(n))return
  resetInput()
  if(holding)release(p,true)
- clubQueued=false
+ clubQueued=false;overheadUntil=0
  for(const o of npcs){
   if(o.holding)release(o,true)
   o.swing=null
  }
- p.swing=p.recoil=kneeLock=null
+ p.roll=p.dodge=p.swing=p.recoil=kneeLock=null;spinQueued=false
  combo=air=duel=notice=glassFocus=0
  crouch=chainKick=queueHook=false
  p.pos.set(0,0,liftZ-14.7)
@@ -440,8 +449,8 @@ function arrive(floor){
  const index=blocks.indexOf(supply.block)
  if(index!==-1)blocks.splice(index,1)
  if(floor===2)blocks.push(supply.block)
- occupants.enter(floor)
- if(!ownClub)club.visible=floor===3
+ occupants.enter(floor);speaker=null
+ if(!p.club)club.visible=floor===clubFloor
  squad=[]
  pursue.invalidate()
  current=floor
@@ -464,6 +473,7 @@ function chooseFists(){
  lobby.decline()
 }
 function toggleGun(){
+ if(p.roll||p.dodge)return
  if(current!==1||floors.riding||floors.choosing||!p.hp||ended||!gunMode&&!guards.some(g=>g.hp)||!lobby.toggle(elapsed))return
  gunMode=lobby.drawn;guarded=false
  if(gunMode){
@@ -487,7 +497,7 @@ let glassFocus=0,glassFraming=0,runLens=0
 function hitPane(hit,power){
  if(!strikeGlass(hit,power,shards,audio))return false
  const broken=hit.pane.broken
- if(broken)pursue.invalidate()
+ if(broken){pursue.invalidate();officeNoise()}
  const close=hit.point.distanceTo(p.pos)<3.4
  if(close){
   shake=Math.max(shake,broken?.045:.024)
@@ -588,43 +598,53 @@ function updateSip(dt){
   if(gain){$('hit').textContent='커피  +'+gain+' HP';notice=1.2}
  }
 }
-function sitKey(mode='auto'){
- if(p.sip||queuedSip||floors.riding||floors.choosing)return
- if(mode==='seat'){
-  if(seated||ended)return stand()
-  if(story.waiting||lockers.active||air||rise||p.swing||throwTime||holding||!p.hp||gunMode||p.pocket)return
-  return chairAction()
- }
- if(mode==='use'&&seated&&!ended)return
- if(holding?.coffee&&!holding.empty)return sip()
- if(!ended&&story.locked&&!seated)return
- if(floors.inCab&&!ended)return floors.request()
- if(nearKit()&&!holding)return holster()
- if(!gunMode&&!ended&&!seated&&!rise&&!p.swing&&!air&&(lockers.active||lockers.near(p.pos))){
-  if(p.club)takeOffClub()
-  if(holding){$('hit').textContent='먼저 손에 든 물건을 던지세요';notice=1;return}
-  if(!lockers.toggle(p,audio,(x,z)=>!staff.some(o=>o.hp&&hypot(x-o.pos.x,z-o.pos.z)<.58)))return
-  crouch=false;guarded=false;combo=0;chainKick=false;queueHook=false
-  return
- }
- if(seated||ended)return stand()
- if(air||rise||p.swing||throwTime||!p.hp)return
- const door=floors.near(p.pos)
- if(door){
-  if(!door.toggle(p.pos,mechanism)){
+// Resolve the prompt and the actual action in the same priority order.
+// Doors and the lift remain usable without dropping what is in your hand.
+function interaction(){
+ if(ended)return 'retry'
+ if(seated)return 'stand'
+ if(story.locked||!p.hp||rise||floors.riding||floors.choosing)return ''
+ if(lockers.active)return 'exit'
+ if(floors.inCab&&!floors.locked)return 'lift'
+ if(floors.near(p.pos))return 'door'
+ if(holding?.coffee&&!holding.empty&&p.hp<p.maxHP)return 'sip'
+ if(holding)return 'drop'
+ if(nearKit())return 'kit'
+ if(p.club)return 'putClub'
+ if(gunMode)return ''
+ if(clubNear()&&!selected)return 'club'
+ if(current!==1&&lockers.near(p.pos))return 'hide'
+ if(nearestItem())return 'pick'
+ return ''
+}
+function interact(){
+ if(floors.choosing||floors.riding)return
+ if(ended||seated)return stand()
+ if(p.sip||queuedSip||p.roll||p.dodge||air||rise||p.swing||throwTime||!p.hp||p.drawTime||p.pocket)return
+ choices=nearbyItems()
+ const action=interaction()
+ if(action==='lift')return floors.request()
+ if(action==='sip')return sip()
+ if(action==='kit')return holster()
+ if(action==='exit'||action==='hide'){
+  if(lockers.toggle(p,audio,(x,z)=>!staff.some(o=>o.hp&&hypot(x-o.pos.x,z-o.pos.z)<.58))){
+   crouch=false;guarded=false;combo=0;chainKick=queueHook=false
+  }
+ }else if(action==='door'){
+  if(!floors.near(p.pos).toggle(p.pos,mechanism)){
    $('hit').textContent='문에서 한 걸음 물러나세요';notice=1
   }
-  return
- }
- if(holding||mode==='use')return
- chairAction()
+ }else if(action==='drop')release(p,true)
+ else if(action==='putClub'||action==='club')takeClub()
+ else if(action==='pick')pick(p,nearestItem())
 }
-function chairAction(){
+function sitKey(){
+ if(ended||seated)return stand()
+ if(story.locked||floors.riding||floors.choosing||lockers.active||p.roll||p.dodge||air||rise||p.swing||throwTime||!p.hp||holding||p.pocket)return
  if(crouch){crouch=false;return}
- let near=blocks.filter(b=>b[2]===.25&&!occupied(b[0],b[1])).find(([x,z])=>hypot(x-p.pos.x,z-p.pos.z)<1.18)
- if(!near){crouch=!crouch;return}
- if(p.club)takeOffClub()
- ;[seatX,seatZ]=near;exitX=p.pos.x
+ const near=blocks.find(([x,z,w])=>w===.25&&!occupied(x,z)&&hypot(x-p.pos.x,z-p.pos.z)<1.18)
+ if(!near||p.club||gunMode){crouch=!crouch;return}
+ ;[seatX,seatZ]=near
  exitX=seatX+Math.sign(seatX)*(abs(seatX)<3?-1.54:1.54)
  p.pos.set(seatX,0,seatZ);p.root.rotation.y=PI;seated=true;crouch=false;yaw=0
 }
@@ -655,12 +675,83 @@ function intent(){
 }
 const WALK_SPEED=2.52,RUN_SPEED=6.65
 const sprintKey=()=>touchRun||keys.has('ShiftLeft')||keys.has('ShiftRight')
+const taps=gestures()
+const clock=()=>max(last,performance.now())
+let nextEvade=0,spinQueued=false
+const advancing=()=>intent().y>.38
+function canManeuver(){
+ return !story.locked&&!ended&&p.hp&&!rise&&!seated&&!holding&&!p.sip&&!queuedSip&&!throwTime&&!p.pocket&&!p.drawTime&&
+  !lockers.active&&!floors.riding&&!floors.choosing&&!p.roll&&!p.dodge
+}
+function evade(side){
+ const rolling=!side
+ if(!canManeuver()||elapsed<nextEvade||air&&!rolling||p.swing&&!p.swing.done&&!rolling)return
+ const heading=PI-yaw
+ p.root.rotation.y=heading
+ const action={t:0,side,heading,duration:rolling?.76:.36,length:rolling?3.25:1.28}
+ if(rolling){
+  action.hits=new Set()
+  action.lift=max(0,air*(.72-air)*4.75)
+  p.roll=action
+ }else p.dodge=action
+ taps.clear()
+ p.swing=null;p.recoil=air=combo=0
+ cancelCombo()
+ nextEvade=elapsed+(rolling?1.02:.57)
+ thud(audio,'swish',.43)
+}
+function cancelCombo(){
+ guarded=crouch=queueHook=chainKick=spinQueued=clubQueued=false
+}
+function advanceEvade(dt){
+ const a=p.roll||p.dodge
+ p.root.rotation.y=a.heading
+ const dx=a.side?-a.side*C(a.heading):S(a.heading)
+ const dz=a.side?a.side*S(a.heading):C(a.heading)
+ const step=advanceMove(a,dt)
+ if(p.roll){
+  for(const k of npcs){
+   if(!k.hp||k.down||k.seatBlend||k.riseAt||a.hits.has(k)||!inLane(p.pos,k.pos,dx,dz,step)||!canSee(p.pos,k.pos))continue
+   // A desk, intact door or partition between the feet blocks a trip.
+   const x=(p.pos.x+k.pos.x)/2,z=(p.pos.z+k.pos.z)/2
+   if(blocks.some(([u,v,w,h])=>abs(x-u)<w&&abs(z-v)<h))continue
+   a.hits.add(k)
+   damage(p,k,'구르기')
+  }
+ }
+ move(p,dx*step,dz*step)
+ if(a.t>=1)p.roll=p.dodge=null
+}
 function jump(){
- if(lockers.active||holding||floors.riding||floors.choosing)return
  if(seated)return stand()
- if(!story.locked&&!air&&!rise&&p.hp&&!p.swing){
-  p.stationaryJump=!intent().moving
-  air=.72;queueHook=false;crouch=false;combo=0}
+ if(!canManeuver())return
+ const forward=advancing()
+ if(forward&&taps.double('forward',clock())&&air&&elapsed>=nextEvade)return evade(0)
+ if(!forward)taps.clear()
+ if(!air){p.stationaryJump=!intent().moving;air=.72;queueHook=false;crouch=false;combo=0}
+}
+function strike(right){
+ if(p.club&&!air){
+  taps.clear()
+  return attack(right)
+ }
+ if(right&&!air&&canManeuver()){
+  const spin=taps.double('kick',clock())
+  if(spin&&p.swing?.leg&&p.swing.type!=='뒤돌려차기'&&!p.swing.done){
+   // Promote the first wind-up before contact. No second damage event.
+   const from=windup(p)
+   p.swing=null
+   attack(true,true)
+   if(p.swing)p.swing.windup=from
+   return
+  }else if(spin&&p.swing){
+   spinQueued=true;chainKick=false
+   return
+  }
+  return attack(true,spin)
+ }
+ taps.clear()
+ attack(right)
 }
 // Keep the displayed move through a short recoil so touch and mouse agree.
 let kneeLock=null,kneeUntil=0
@@ -669,34 +760,45 @@ function kneeAvailable(target){
  if(dist(target)<.75){kneeLock=target;kneeUntil=elapsed+.24;return true}
  return target===kneeLock&&dist(target)<.86&&elapsed<kneeUntil
 }
-function attack(kick){
+function clubStyle(right){
+ return nextSwing(right,guarded,p.swing?.style||(elapsed<overheadUntil?'sweep':null))
+}
+function swingClub(style){
+ if(p.swing){clubQueued=style;return}
+ const fx=S(yaw),fz=-C(yaw)
+ const pane=floors.glassAt(p.pos,fx,fz,1.88,1.31,.085)
+ const item=breakableAhead(items,p.pos,fx,fz,1.88,canSee,.18)
+ const surface=item&&(!pane||item.distance<pane.distance)?item:pane
+ const forward=o=>(o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz
+ const arc=npcs.filter(o=>o.hp&&!o.down&&dist(o)<2.1&&canSee(o.pos,p.pos)&&
+  (!surface||forward(o)>dist(o)*.77&&dist(o)<surface.distance-.13))
+ const score=o=>dist(o)-.51*forward(o)
+ const target=arc.sort((a,b)=>score(a)-score(b))[0]
+ if(target)face(p,target)
+ else p.root.rotation.y=PI-yaw
+ crouch=false;combo=overheadUntil=0
+ p.swing={type:'골프채',style,target,glassAim:target?null:surface,t:0,duration:swings[style].duration,leg:false,side:-1,club:true}
+}
+function attack(kick,turnKick=false,queuedStyle=null){
+ if(p.roll||p.dodge)return
  if(lockers.active||floors.choosing||floors.riding||p.drawTime||p.pocket)return
  if(seated||ended)return stand()
  if(!p.hp||rise||throwTime||floors.riding||story.locked||p.sip||queuedSip)return
  p.combatUntil=elapsed+2.2
  if(gunMode&&!kick&&!air)return shoot()
- if(holding){grab();return}
- if(p.club&&!kick&&!air){
-  if(p.swing){clubQueued=true;return}
-  const arc=npcs.filter(o=>o.hp&&!o.down&&dist(o)<2.1&&canSee(o.pos,p.pos))
-  const score=o=>dist(o)-.51*((o.pos.x-p.pos.x)*S(yaw)-(o.pos.z-p.pos.z)*C(yaw))
-  const target=arc.sort((a,b)=>score(a)-score(b))[0]
-  if(target)face(p,target)
-  else p.root.rotation.y=PI-yaw
-  crouch=false;combo=0
-  p.swing={type:'골프채',target,t:0,duration:.70,leg:false,side:-1,club:true}
-  return
- }
+ if(holding)return throwItem()
+ if(p.club&&!air)return swingClub(queuedStyle||clubStyle(kick))
+ if(p.swing&&air&&!p.swing.airborne){p.swing=null;cancelCombo()}
  if(p.swing){if(kick&&!p.swing.leg)chainKick=true;else if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
  crouch=false
- const input=intent(),running=!air&&input.moving&&sprintKey(),spin=!!air&&p.stationaryJump
+ const input=intent(),running=!air&&!turnKick&&input.moving&&sprintKey(),spin=!!air&&!kick&&p.stationaryJump
  const heading=yaw+(running?Math.atan2(input.x,input.y):0)
  const fx=S(heading),fz=-C(heading)
  const reach=spin?1.24:air?2.05:running?(kick?2.06:1.67):kick?1.5:1.24
  let windowHit=floors.glassAt(p.pos,fx,fz,reach,air?1.49:kick?1.14:1.42,.084)
  const surface=!gunMode&&breakableAhead(items,p.pos,fx,fz,max(reach,1.4),canSee,.155)
  if(surface&&(!windowHit||surface.distance<windowHit.distance))windowHit=surface
- const type=spin?'되돌려차기':air?'날아차기':kick?(!running&&!windowHit&&kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
+ const type=spin?'되돌려차기':air?'날아차기':turnKick?'뒤돌려차기':kick?(!running&&!windowHit&&kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
  const leg=type.endsWith('차기')||type==='니킥'
  const range=spin?1.33:air?2.18:running?(leg?2.4:1.94):leg?1.64:1.35
  const target=npcs.filter(o=>{
@@ -718,7 +820,7 @@ function attack(kick){
  }else p.root.rotation.y=PI-heading
  if(air)air=max(air,spin?.67:.56)
  combo=0
- p.swing={type,target,glassAim,t:0,contact:spin?.58:.43,duration:spin?.66:leg?.56:running?.42:.39,leg,running,side:type==='왼훅'?1:-1}
+ p.swing={type,target,glassAim,airborne:!!air,spin:turnKick&&!air,t:0,contact:spin?.58:turnKick?.56:.43,duration:spin?.66:turnKick?.76:leg?.56:running?.42:.39,leg,running,side:type==='왼훅'?1:-1}
 }
 let selected=null,choices=[],selectionOrigin=null
 function nearbyItems(){
@@ -733,7 +835,8 @@ function nearestItem(){
 function cycleItem(){
  choices=nearbyItems()
  if(!choices.length)return
- selected=choices[(choices.indexOf(nearestItem())+1)%choices.length]
+ const options=clubNear()?[null,...choices]:choices
+ selected=options[(options.indexOf(clubNear()?selected:nearestItem())+1)%options.length]
  selectionOrigin=p.pos.clone()
 }
 function canSee(a,b){
@@ -759,22 +862,18 @@ function pick(o,it){
  thud(audio,'swish',.33)
  return true
 }
-function grab(){
- if(floors.choosing||story.locked||p.sip||queuedSip)return
- if(nearKit()&&!holding)return holster()
- if(seated||rise||p.swing||throwTime||!p.hp||gunMode||ended||lockers.active||floors.riding||air)return
- if(holding){
-  if(reachTime>0){pendingThrow=true;return}
-  throwTime=.54
-  return
- }
- if(p.club||clubNear()&&!selected)return takeClub()
- choices=nearbyItems()
- if(!pick(p,nearestItem())){$('hit').textContent='물건에 더 가까이 가세요';notice=.85}
+function throwItem(){
+ if(reachTime>0){pendingThrow=true;return}
+ throwTime=.54
 }
-function smash(it,point,velocity){
+function officeNoise(){
+ if(current!==1&&!story.locked&&!floors.riding&&!lockers.active)remarkFrom(reactions.noise(staff,p,elapsed,canSee))
+}
+function smash(it,point,velocity,source=p){
  if(!it||it.broken||it.owner||!['monitor','pot'].includes(it.kind))return false
  if(!propFX.breakProp(it,point,velocity,audio))return false
+ if(source===p&&it.kind==='monitor'&&!story.locked)remarkFrom(reactions.broken(it,staff,elapsed))
+ officeNoise()
  if(it.mount&&it.kind==='pot'){retrieve(it.mount);it.mount=null}
  if(it.kind==='pot'){retrieve(it.b);it.b=null}
  it.live=false
@@ -864,16 +963,16 @@ function updateItems(dt){
     // glazing before the rigid-body rebound can reverse the throw.
     const hit=floors.glassAt(pos,loc.x,loc.z,dt*span+(it.bulky?.37:.14),pos.y,.046,v.y/span)
     if(hit?.pane.exterior&&hitPane(hit,1.37)){
-     it.live=false;smash(it,hit.point,loc)
+     it.live=false;smash(it,hit.point,loc,it.thrower)
     }
    }
    for(const c of it.contacts){
     if(!it.live)break
     const {panel,prop,point,speed}=c
-    if(prop&&speed>2.15&&!it.dropped)smash(prop,point,loc)
+    if(prop&&speed>2.15&&!it.dropped)smash(prop,point,loc,it.thrower)
     if(panel&&!panel.broken&&!panel.recessed&&speed>2.85&&!it.dropped)
      hitPane({pane:panel,point,dx:loc.x/span,dz:loc.z/span},min(1.52,speed/(it.bulky?3.4:5.5)))
-    if(speed>2.03&&(!it.dropped||speed>4.1))smash(it,point,loc)
+    if(speed>2.03&&!it.dropped)smash(it,point,loc,it.thrower)
     if(!it.impactPlayed&&speed>2.18){
      thud(audio,it.kind==='chair'?'metal':'wood',min(.75,speed*.074));it.impactPlayed=true
     }
@@ -885,7 +984,7 @@ function updateItems(dt){
     for(const k of it.thrower===p?npcs:[p]){
      if(!k.hp||k.down>0||k===p&&(lockers.active||floors.riding)||!bodyContact(pos,to,k.pos,it.bulky)||!canSee(k.pos,to))continue
      damage(it.thrower,k,'던지기',it)
-     it.live=false;v.scale(-.17,v);smash(it,to,loc)
+     it.live=false;v.scale(-.17,v);smash(it,to,loc,it.thrower)
      break
     }
    }
@@ -899,15 +998,15 @@ function updateItems(dt){
   }
  }
  choices=nearbyItems()
- $('grab').textContent=p.club?'넣기':holding?'던지기':nearestItem()?.label||'집기'
- $('next').hidden=choices.length<2
+ $('next').hidden=choices.length<(clubNear()?1:2)
 }
 function impact(){thud(audio,'shot',.8)}
 function damage(o,k,type,prop=null){
- if(!k.hp||k===p&&(lockers.active||floors.riding))return
+ if(!k.hp||k===p&&(lockers.active||floors.riding||evading(p,type)))return
  const defended=k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
  const blocked=defended||type!=='사격'&&k===p&&guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting
- const amount=blocked?1:prop?.bulky?(o===p?30:13):o===p?({'오른훅':16,'왼훅':19,'골프채':38,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.security?(type==='사격'?9:7):o.join?4:5+(o.i%5)
+ const swing=type==='골프채'?swings[o.swing.style]:null
+ const amount=blocked?1:prop?.bulky?(o===p?30:13):o===p?({'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.security?(type==='사격'?9:7):o.join?4:5+(o.i%5)
  k.hp=max(0,k.hp-amount);k.hit=blocked?.12:.34;k.react=type;k.count++;k.time=2.3
  if(o===kim&&k===p&&story.phase==='strike'){
   story.struck()
@@ -922,14 +1021,21 @@ function damage(o,k,type,prop=null){
   if(!k.security)provoke(k,elapsed,insult)
   if(o===p)witness(k)
  }
- const a=prop?Math.atan2(prop.velocity.x,prop.velocity.z):o.root.rotation.y
+ const a=prop?Math.atan2(prop.velocity.x,prop.velocity.z):o.root.rotation.y+(swing?.deflection||0)
  const heavy=type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
  k.pushAngle=a;k.lost=false;k.search=null
- const kinetic=k!==p&&!k.security&&!k.seatBlend&&type!=='사격'&&!blocked
+ // Only a clean second punch on the same target finishes the combination.
+ const fall=o===p&&!blocked&&!k.seatBlend&&(type==='구르기'?'roll':
+  type==='왼훅'&&elapsed<k.hookUntil?'hook':null)
+ if(o===p)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
+ const kinetic=k!==p&&(!k.security||fall)&&!k.seatBlend&&type!=='사격'&&!blocked
  if(kinetic){
   duel=dist(k)<2.55?(heavy?1.08:.58):0
   if(k.holding)release(k,true)
   k.swing=null;k.cd=max(k.cd,heavy?.53:.32);k.nextThrow=max(k.nextThrow||0,elapsed+.38)
+  if(fall&&k.hp){
+   k.down=1.65;k.tumble=fall;k.block=0;k.cd=1.96;k.recoil=0
+  }
   const flight=launch(k,type,a,!!prop?.bulky)
   if(o.swing?.running&&!prop)flight.range+=.55
   k.root.rotation.y=a+PI
@@ -940,12 +1046,31 @@ function damage(o,k,type,prop=null){
  thud(audio,blocked?'tap':heavy?'leg':'hook',blocked?.69:.95)
  $('hit').textContent=(k===p?'피격':o.swing?.running&&!prop?'러닝 '+type:type)+'  −'+amount;notice=.53
  if(blocked)$('hit').textContent='가드  −1'
- if(type==='골프채')thud(audio,'metal',.52)
+ if(swing){
+  thud(audio,'metal',swing.limit===1?.76:.52)
+  $('hit').textContent=swing.label+'  −'+amount
+ }
+ if(o===p&&!blocked)officeNoise()
  if(k.security||k.unarmedGuard)k.msg='뒤로 물러나세요!'
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
  if(!k.hp){k.swing=null;if(!kinetic)collapse(k,a)}
 }
-const pose=createPose({p,dist,state:()=>({seated,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime})})
+const basePose=createPose({p,dist,state:()=>({seated,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime})})
+function pose(o,dt){
+ basePose(o,dt)
+ if(o.tumble&&o.down){
+  tumblePose(o)
+  for(const limb of o.limbs)limb.curl?.()
+ }
+ if(o===p){
+  agilityPose(o)
+  if(o.roll?.lift){
+   const lift=o.roll.lift*(1-T.MathUtils.smoothstep(o.roll.t,0,.245))
+   o.body.position.y+=lift
+   if(o.club)o.club.position.y+=lift
+  }
+ }
+}
 function navigate(o,target,dt,speed){
  const d=o.pos.distanceTo(target)
  if(d<.19)return
@@ -1040,6 +1165,7 @@ function chase(o,dt){
   }
   return
  }
+ if(sight&&d<2.2&&!npcs.some(k=>k!==o&&k.swing?.target===p&&k.swing.t<.55)&&tryFlyingKick(o,p,elapsed,d)){remarkFrom(o);return}
  if(o.time<=0&&elapsed>(o.nextShout||0)){
   o.shouts=(o.shouts||0)+1;o.msg=o.client?insult(o):insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.56;o.nextShout=elapsed+3.74
  }
@@ -1072,7 +1198,7 @@ const flightRules={
  move,glassAt:floors.glassAt,
  crash(o,hit,f){
   if(!hitPane(hit,1.4))return false
-  o.down=1.65;o.swing=null;o.hit=0;o.time=0;o.block=0;o.cd=2.02
+  o.down=1.65;o.tumble=null;o.swing=null;o.hit=0;o.time=0;o.block=0;o.cd=2.02
   o.root.rotation.y=f.angle+PI
   duel=1.17;crashTime=.46;shake=.091;freeze=.057
   $('hit').textContent='유리 파손 · 다운';notice=.86
@@ -1089,6 +1215,7 @@ function react(o,dt){
  if(o.down){
   const was=o.down
   o.down=max(0,o.down-dt)
+  if(!o.down)o.tumble=null
   if(was>1.25&&o.down<=1.25)thud(audio,'land',.72)
  }
  if(o.flight)advanceFlight(o,dt,flightRules)
@@ -1106,7 +1233,9 @@ function update(dt){
  if(!p.hp&&floors.choosing)floors.dismiss()
  if(floors.choosing)return
  updateSip(dt)
- intro(dt);showMessage=max(0,showMessage-dt)
+ intro(dt)
+ if(current!==1&&!story.locked&&p.hp&&!seated&&!rise&&!lockers.active&&!floors.riding)remarkFrom(reactions.ambient(staff,p,elapsed,canSee))
+ showMessage=max(0,showMessage-dt)
  crashTime=max(0,crashTime-dt);combatPulse=max(0,combatPulse-dt)
  duel=max(0,duel-dt)
  runLens=T.MathUtils.damp(runLens,p.sprinting&&!p.swing&&!holding?1:0,8,dt)
@@ -1151,17 +1280,18 @@ function update(dt){
  const delta=Math.atan2(S(goal-p.root.rotation.y),C(goal-p.root.rotation.y))
  look=T.MathUtils.damp(look,T.MathUtils.clamp(delta,-1.18,1.18),18,dt)
  tilt=T.MathUtils.damp(tilt,pitch-.15,15,dt)
- if(!seated&&!p.swing&&p.hp&&!lockers.active)p.root.rotation.y+=delta*(1-Math.exp(-dt*(sprint?18:reachTime?12:9)))
+ if(!seated&&!p.swing&&!p.roll&&!p.dodge&&p.hp&&!lockers.active)p.root.rotation.y+=delta*(1-Math.exp(-dt*(sprint?18:reachTime?12:9)))
  p.moving=false
  p.pace=T.MathUtils.damp(p.pace||0,sprint?1:0,sprint?23:25,dt)
- if(canMove&&(x||y)){
+ if((p.roll||p.dodge)&&canMove)advanceEvade(dt)
+ else if(canMove&&(x||y)){
   const a=yaw+Math.atan2(x,y),s=p.swing
   const ox=p.pos.x,oz=p.pos.z
   let speed=(WALK_SPEED+(RUN_SPEED-WALK_SPEED)*p.pace)*dt*min(1,hypot(x,y))
   if(reachTime)speed*=.12
   else if(s){
    if(!s.done&&(s.target||s.glassAim||s.type==='날아차기'))speed=0
-   else if(s.type==='되돌려차기')speed=0
+   else if(s.spin||s.type==='되돌려차기')speed=0
    else speed*=s.running?(s.done?.52:.94):.51
   }else if(holding?.bulky)speed*=.69
   else if(crouch)speed*=.44
@@ -1188,7 +1318,7 @@ function update(dt){
  if(s.glassAim&&s.t<contact){
   const aim=s.glassAim,forward=o.root.rotation.y
   const space=(aim.point.x-o.pos.x)*S(forward)+(aim.point.z-o.pos.z)*C(forward)
-  const reach=s.type==='되돌려차기'?.85:s.leg?.89:.595
+  const reach=s.club?1.47:s.type==='되돌려차기'?.85:s.leg?.89:.595
   const step=T.MathUtils.clamp(space-reach,-dt*2.1,dt*(s.running?6.4:s.leg?5.4:4.6))
   move(o,S(forward)*step,C(forward)*step)
  }
@@ -1206,12 +1336,10 @@ function update(dt){
  s.t=min(1,s.t+dt/s.duration)
  if(!s.done&&s.t>=contact){
  s.done=true;s.t=contact
- if(!s.club){pose(o,dt);posed=true}
+ pose(o,dt);posed=true
  if(s.club){
   const a=o.root.rotation.y
-  const victims=npcs.filter(k=>k.hp&&!k.down&&dist(k)<1.93&&canSee(o.pos,k.pos)&&
-    (k.pos.x-o.pos.x)*S(a)+(k.pos.z-o.pos.z)*C(a)>.17*dist(k))
-    .sort((a,b)=>dist(a)-dist(b)).slice(0,3)
+  const victims=s.glassAim?[]:swingVictims(o,npcs,s.style,canSee)
   for(const victim of victims)damage(p,victim,'골프채')
   if(!victims.length){
    const hit=floors.glassAt(o.pos,S(a),C(a),1.88,1.31,.085)
@@ -1239,9 +1367,16 @@ function update(dt){
   // continuing the story instead of advancing on a missed swing.
   if(s.t>=1){face(o,p);s.t=0;s.done=false;s.whoosh=false}
  }
- if(s.t>=1||o===p&&s.done&&s.t>(s.club?.915:.72)&&(chainKick||queueHook||clubQueued)){
+ if(s.t>=1||o===p&&s.done&&s.t>(s.club?.915:.72)&&(chainKick||queueHook||clubQueued||spinQueued)){
  o.swing=null
- if(o===p&&clubQueued){clubQueued=false;attack(false)}else if(o===p&&queueHook&&s.type==='오른훅'){queueHook=false;combo=.5;attack(false)}else if(o===p&&chainKick){chainKick=false;attack(true)}else if(o===p&&s.type==='오른훅')combo=.5
+ if(o===p){
+  if(s.club&&s.style==='sweep')overheadUntil=elapsed+.49
+  if(spinQueued){spinQueued=chainKick=clubQueued=queueHook=false;attack(true,true)}
+  else if(clubQueued){const style=clubQueued;clubQueued=false;attack(false,false,style)}
+  else if(queueHook&&s.type==='오른훅'){queueHook=false;combo=.5;attack(false)}
+  else if(chainKick){chainKick=false;attack(true)}
+  else if(s.type==='오른훅')combo=.5
+ }
  }
  }
  if(!posed)pose(o,dt)
@@ -1253,14 +1388,67 @@ function update(dt){
  $('score').textContent=(lobby.active?'보안팀':current===1?'클라이언트':'직원')+' '+(count.length-down)+' / '+count.length+
    (gunMode?'  ·  '+(reload?'재장전':rounds+'발'):lobby.found?'  ·  권총 소지':'')
  ended=p.fall===1
- if(ended&&document.pointerLockElement)document.exitPointerLock();let target=closest(),touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
- const running=sprintKey()&&intent().moving
- $('special').textContent=air?(p.stationaryJump?'되돌려차기':'날아차기'):running?'러닝 킥':kneeAvailable(target)?'니킥':'발차기'
- $('tip').textContent=ended?(p.hp?'전원 다운':'체력 소진')+' · 다시 출근하기':seated?(touch?'터치':'C')+'　의자에서 일어나기':rise?'일어나는 중':holding?itemName(holding,staff)+' · '+(touch?'던지기':'F 던지기'):target?target.name+'　'+(air?(p.stationaryJump?'되돌려차기':'날아차기'):combo?'왼훅':'오른훅'):nearestItem()?(touch?'집기':'F')+'　'+itemName(nearestItem(),staff):'직원에게 다가가세요'
+ if(ended&&document.pointerLockElement)document.exitPointerLock()
+}
+function controls(touch,area,glazing){
+ const action=interaction(),target=closest(),item=nearestItem(),door=floors.near(p.pos)
+ const label={retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:'권총 집기',
+  lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:'채 놓기',club:'채 집기',pick:'집기'}[action]
+ $('sit').textContent=label||'사용'
+ $('sit').classList.toggle('interact',!!action)
+ $('crouch').textContent=crouch||seated?'일어서기':'앉기'
+ $('jab').textContent=holding?'던지기':air?(p.stationaryJump?'되돌려차기':'날아차기'):gunMode?'사격':p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):combo?'왼훅':'훅'
+ $('special').textContent=air?'날아차기':p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':kneeAvailable(target)?'니킥':'발차기'
+ $('jump').textContent=air&&advancing()&&elapsed>=nextEvade?'구르기':'점프'
+ $('aim').hidden=!gunMode||ended
+ const prefix=touch?'':'E  '
+ function prompt(){
+  if(ended)return '체력 소진 · 다시 출근하기'
+  if(seated)return (touch?'':'C  ')+'의자에서 일어나기'
+  if(rise)return '일어나는 중'
+  if(floors.riding)return floors.destination+'층 '+departments[floors.destination]+' 이동 중'
+  if(action==='exit'||action==='hide')return prefix+lockers.prompt
+  if(action==='lift')return '직진해서 내리기  ·  '+prefix+'층 선택'
+  if(action==='door'){
+   if(door.obstructed(p.pos)&&(door.open||door.damaged))return '문에서 한 걸음 물러나세요'
+   return prefix+door.name+' · '+door.label+(glazing&&!door.open?'   |   공격으로 깨기':'')
+  }
+  if(action==='kit')return '보안 장비함  ·  '+prefix+'권총 집기'
+  if(p.sip||queuedSip)return '커피 마시는 중'
+  if(action==='sip')return itemName(holding,staff)+' · '+prefix+'마시기 +'+min(refill,p.maxHP-p.hp)+' HP'
+  if(action==='drop')return itemName(holding,staff)+' · '+(touch?'놓기  /  던지기':'E 놓기　좌클릭 던지기')
+  if(floors.inCab&&floors.locked)return '승강기 앞 지원 인력을 제압하세요'
+  if(action==='club')return prefix+'골프채 집기'
+  if(action==='putClub')return touch?'스윙 두 번 · 내려찍기':'E 골프채 놓기　좌클릭 연타 내려찍기　우클릭 바깥 스윙'
+  if(action==='pick')return itemName(item,staff)+' · '+prefix+'집기'+(!touch&&!$('next').hidden?'　R 바꾸기':'')
+  if(current===1){
+   if(!lobby.active)return target?target.name+'  ·  훅':'안내 데스크 앞에 고객이 기다립니다'
+   if(securityNotice)return '보안팀 접근 중  ·  맨손 격투'
+   if(!guards.some(g=>g.hp))return '보안팀 제압  ·  엘리베이터로 복귀 가능'
+   if(gunMode)return reload?'재장전 중':touch?'사격  ·  총 넣기':'사격  ·  G 총 넣기'
+   return lobby.found?(touch?'맨손 격투  ·  총 꺼내기':'맨손 격투  ·  G 총 꺼내기'):(touch?'맨손 격투  ·  가드':'맨손 격투  ·  Q 가드')
+  }
+  if(glazing?.pane.damage>0)return '한 번 더 쳐서 유리 깨기'
+  if(glazing)return '유리 · 훅 두 번 또는 발차기'
+  if(target)return target.name+'　'+(air?'날아차기':combo?'왼훅':'오른훅')
+  if(area==='회의실'||area==='탕비실')return '복도로 돌아가세요'
+  if(p.pos.z< -7.65)return area==='승강기 홀'?
+   current===2&&!lobby.found?'승강기 홀의 보안 장비함을 확인하세요':C(yaw)<0?'복도 끝 '+departments[current]:'엘리베이터에 탑승하세요'
+   :C(yaw)<0?'직진 · '+departments[current]:'직진 · 엘리베이터'
+  return '정면 유리문에 다가가세요'
+ }
+ $('tip').textContent=prompt()
+ notifyStory(touch)
+ if(!ended&&p.hp){
+  if(p.roll)$('tip').textContent='앞구르기'+(p.roll.hits.size?'  ·  '+p.roll.hits.size+'명 다운':'')
+  else if(p.dodge)$('tip').textContent=p.dodge.side<0?'왼쪽 회피':'오른쪽 회피'
+  else if(p.swing?.club)$('tip').textContent=swings[p.swing.style].label+(clubQueued?'　→　'+swings[clubQueued].label:'')
+  else if(p.swing?.spin||p.swing?.type==='날아차기')$('tip').textContent=p.swing.type
+ }
+ return action
 }
 function view(){
  const z=p.pos.z,carZ=z-liftZ,touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
- const nearDoor=!seated&&!ended&&!gunMode&&floors.near(p.pos)
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
  const area=floors.zone(p.pos)
  const officeInView=current!==1&&(z> -11.5||C(yaw)<.75||lockers.active)
@@ -1270,61 +1458,11 @@ function view(){
  supply.kit.visible=!lobby.found
  supply.led.material.color.set(lobby.found?0x506474:0xffbc58)
  $('where').textContent=floors.riding?floors.level+' · 이동 중':floors.floor+'F · '+area
- $('sit').textContent=nearDoor?nearDoor.label:seated?'일어나기':crouch?'일어서기':'앉기'
- const hiding=current!==1&&!seated&&!rise&&(lockers.active||lockers.near(p.pos))
- if(hiding)$('sit').textContent=lockers.active?'나오기':'숨기'
- if(floors.inCab)$('sit').textContent=floors.locked?'교전 중':'층 선택'
- if(nearKit()&&!holding)$('sit').textContent=$('grab').textContent='권총 집기'
- $('sit').classList.toggle('interact',!!(nearDoor||hiding||floors.inCab||nearKit()))
- $('jab').textContent=gunMode?'사격':sprintKey()&&intent().moving?'러닝 훅':'훅'
- $('aim').hidden=!gunMode||ended
- if(!ended){
- if(hiding)$('tip').textContent=holding?'먼저 물건을 던지세요':(matchMedia('(pointer:coarse)').matches?'':'E  ')+lockers.prompt
- else if(holding)$('tip').textContent=itemName(holding,staff)+' · '+(matchMedia('(pointer:coarse)').matches?'던지기':'F 던지기')
- else if(floors.riding)$('tip').textContent=floors.destination+'층 '+departments[floors.destination]+' 이동 중'
- else if(floors.inCab&&floors.locked)$('tip').textContent='승강기 앞 지원 인력을 제압하세요'
- else if(floors.inCab)$('tip').textContent=touch?'직진해서 내리기  ·  층 선택':'직진해서 내리기  ·  E 층 선택'
- else if(nearKit())$('tip').textContent='보안 장비함  ·  '+(matchMedia('(pointer:coarse)').matches?'권총 집기':'F 권총 집기')
- else if(current===1){
-  if(!lobby.active)$('tip').textContent=closest()?closest().name+(p.club?'  ·  스윙':'  ·  훅'):'안내 데스크 앞에 고객이 기다립니다'
-  else if(securityNotice)$('tip').textContent='보안팀 접근 중  ·  맨손 격투'
-  else if(!guards.some(g=>g.hp))$('tip').textContent='보안팀 제압  ·  엘리베이터로 복귀 가능'
-  else if(gunMode)$('tip').textContent=reload?'재장전 중':touch?'사격  ·  총 넣기':'사격  ·  G 총 넣기'
-  else if(p.club)$('tip').textContent=touch?'골프채 휘두르기':'좌클릭  스윙    B  골프채 넣기'
-  else $('tip').textContent=lobby.found?(touch?'맨손 격투  ·  총 꺼내기':'맨손 격투  ·  G 총 꺼내기'):(touch?'맨손 격투  ·  가드':'맨손 격투  ·  Q 가드')
- }
- else if(selected&&choices.includes(selected))$('tip').textContent=itemName(selected,staff)+' · '+(matchMedia('(pointer:coarse)').matches?'집기':'F 집기　R 바꾸기')
- else if(glazingAhead&&glazingAhead.pane.damage>0)$('tip').textContent='한 번 더 쳐서 유리 깨기'
- else if(nearDoor){
-  const prefix=matchMedia('(pointer:coarse),(max-width:720px)').matches?'':'E   '
-  $('tip').textContent=nearDoor.obstructed(p.pos)&&(nearDoor.open||nearDoor.damaged)?'한 걸음 더 이동하세요':nearDoor.damaged&&!nearDoor.open&&!glazingAhead?'깨진 쪽 통과 · '+prefix+nearDoor.label:prefix+nearDoor.name+' · '+nearDoor.label+(glazingAhead&&!nearDoor.open?'   |   공격으로 깨기':'')
- }
- else if(glazingAhead)$('tip').textContent=holding?'던져서 유리 깨기':'유리 · 훅 두 번 또는 발차기'
- else if(area==='회의실'||area==='탕비실')$('tip').textContent='복도로 돌아가세요'
- else if(z< -7.65&&!closest())$('tip').textContent=area==='승강기 홀'?
-   current===2&&!lobby.found?'승강기 홀의 보안 장비함을 확인하세요':C(yaw)<0?'복도 끝 '+departments[current]:'엘리베이터에 탑승하세요'
-   :C(yaw)<0?'직진 · '+departments[current]:'직진 · 엘리베이터'
- else if(!seated&&!rise&&!closest()&&!nearestItem()&&!holding)$('tip').textContent='정면 유리문에 다가가세요'
- }
- notifyStory(touch)
- if(!ended&&p.sip){
-  $('sit').textContent='마시는 중'
-  $('tip').textContent='커피 마시는 중'
- }else if(!ended&&holding?.coffee&&!holding.empty){
-  $('sit').textContent='마시기'
-  $('sit').classList.add('interact')
-  const gain=min(refill,p.maxHP-p.hp)
-  $('tip').textContent=itemName(holding,staff)+'  ·  '+(gain?(touch?'':'E ')+'마시기 +'+gain+' HP':'체력 가득')+(touch?'':'  ·  F 던지기')
- }else if(!ended&&holding){
-  $('tip').textContent=itemName(holding,staff)+'  ·  '+(touch?'던지기':'F 던지기')
- }else if(!ended&&selected&&choices.includes(selected)){
-  $('grab').textContent=selected.label
-  $('tip').textContent=itemName(selected,staff)+'  ·  '+(touch?'집기':'F 집기　R 바꾸기')
- }
- // Keep the view of the feet clear during a rush or an airborne strike.
- const attacking=p.sprinting||p.swing||air>0
- if(!ended&&!story.locked&&attacking&&!holding&&!gunMode&&!nearDoor&&!floors.inCab&&!hiding&&!selected){
-  $('tip').textContent=''
+ const action=controls(touch,area,glazingAhead)
+ const attacking=p.sprinting||p.swing||p.roll||p.dodge||air>0
+ if(!ended&&!story.locked&&attacking&&!holding&&!gunMode&&!floors.inCab&&!selected){
+  if(!p.roll&&!p.dodge&&!p.swing?.club&&!p.swing?.spin&&p.swing?.type!=='날아차기'&&
+     (!action||action==='pick'||action==='club'||action==='putClub'))$('tip').textContent=''
   $('clubMarker').hidden=true
  }
  const active=lobby.active&&guards.some(g=>g.hp)&&p.hp&&!ended
@@ -1377,7 +1515,7 @@ function view(){
  lockers.view(camera,p,yaw,pitch)
  const sel=nearestItem(),mark=$('pick')
  mark.hidden=true
- if(sel&&!attacking&&!holding&&!lockers.active&&!ended&&!gunMode&& !seated){
+ if(sel&&!attacking&&action==='pick'){
   const q=sel.node.position.clone().project(camera)
   if(q.z>0&&q.z<1&&abs(q.x)<.95&&abs(q.y)<.85){
    mark.style.left=(50+q.x*50)+'%';mark.style.top=(50-q.y*50)+'%';mark.hidden=false
@@ -1409,6 +1547,12 @@ function view(){
  o.tag.lastChild.firstChild.style.width=o.hp/o.maxHP*100+'%'
  o.tag.childNodes[1].nodeValue=o.name+'  '+o.hp
  }
+ // Keep an off-camera complaint or warning readable without turning the camera.
+ if(speaker&&(!speaker.hp||speaker.down||speaker.time<=0))speaker=null
+ if(speaker?.tag.hidden&&$('mission').hidden&&!ended&&!lockers.active&&!floors.riding&&dist(speaker)<7){
+  $('mission').hidden=false
+  $('mission').textContent=speaker.name+'  ·  '+speaker.msg
+ }
  renderer.render(scene,camera)
 }
 addEventListener('pointerdown',startAudio)
@@ -1418,21 +1562,26 @@ $('guard').onlostpointercapture=()=>guarded=false
 const ui=towerUI(floors,{travel,reset:resetInput,orient,draw:toggleGun,decline:chooseFists,hasKit:()=>lobby.found})
 onkeydown=e=>{
  if(ui.key(e)||floors.riding)return
- if(!e.repeat&&e.code==='KeyB')takeClub()
- if(!e.repeat&&e.code==='KeyG')toggleGun()
- if(!e.repeat&&e.code==='KeyX')chooseFists()
- keys.add(e.code)
- if(e.code==='KeyQ')guarded=true
- if(e.repeat)return
- if(e.code==='KeyR')cycleItem()
- if(e.code==='KeyF')grab()
- if(e.code==='KeyE')sitKey('use')
- if(e.code==='KeyC')sitKey('seat')
- if(e.code==='KeyV')cinema=!cinema
- if(e.code==='Space'){e.preventDefault();jump()}
+ const code=e.code
+ if(code==='Space')e.preventDefault()
+ if(e.repeat||keys.has(code))return
+ keys.add(code)
+ switch(code){
+  case 'KeyG':toggleGun();break
+  case 'KeyX':chooseFists();break
+  case 'KeyR':cycleItem();break
+  case 'KeyQ':guarded=true;break
+  case 'KeyE':if(!seated||ended)interact();break
+  case 'KeyC':sitKey();break
+  case 'KeyV':cinema=!cinema;break
+  case 'Space':jump();break
+  case 'KeyA':case 'KeyD':
+   if(taps.double(code,clock()))evade(code==='KeyA'?-1:1)
+   break
+ }
 }
 onkeyup=e=>{if(e.code==="KeyQ")guarded=false;keys.delete(e.code)}
-onblur=()=>{guarded=false;keys.clear();joyX=joyY=0;touchRun=false;stick.classList.remove('running');stick.firstChild.style.transform=''}
+onblur=resetInput
 let lockStarted=-Infinity
 document.addEventListener('pointerlockchange',()=>{
  lockStarted=performance.now()
@@ -1448,18 +1597,18 @@ document.addEventListener('mousemove',e=>{
 canvas.oncontextmenu=e=>e.preventDefault()
 let drag
 canvas.onpointerdown=e=>{if(e.pointerType==='mouse'&&!document.pointerLockElement){canvas.requestPointerLock?.()?.catch(()=>{})}
- if(e.pointerType==='mouse'&&canvas.requestPointerLock){attack(e.button===2);return}else canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0}}
+ if(e.pointerType==='mouse'&&canvas.requestPointerLock){strike(e.button===2);return}else canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0}}
 canvas.onpointermove=e=>{
  if(document.pointerLockElement||floors.riding||floors.choosing)return
  if(drag?.id!==e.pointerId)return
  let x=e.clientX-drag.x,y=e.clientY-drag.y;drag.m+=abs(x)+abs(y)
  drag.x=e.clientX;drag.y=e.clientY;yaw+=x*.007;pitch=max(-.57,min(.6,pitch+y*.004))
 }
-canvas.onpointerup=e=>{if(drag?.id===e.pointerId&&(document.pointerLockElement||drag.m<7))attack(drag.b===2);drag=null}
+canvas.onpointerup=e=>{if(drag?.id===e.pointerId&&(document.pointerLockElement||drag.m<7))strike(drag.b===2);drag=null}
 canvas.onpointercancel=()=>drag=null
 // Act on contact so holding the movement stick cannot suppress a synthetic tap.
-$('sit').onpointerdown=e=>{e.preventDefault();sitKey()}
-$('sit').onclick=e=>{if(e.detail===0)sitKey()}
+$('sit').onpointerdown=e=>{e.preventDefault();interact()}
+$('sit').onclick=e=>{if(e.detail===0)interact()}
 $('view').onclick=()=>{cinema=!cinema;$('view').textContent=cinema?'근접 ON':'근접 OFF'}
 let stickControl=null
 const stick=$('stick')
@@ -1473,24 +1622,17 @@ stick.onpointerdown=e=>{stickControl=e.pointerId;stick.setPointerCapture(e.point
 stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))joystick(e)}
 stick.onlostpointercapture=()=>{stickControl=null;joyX=joyY=0;touchRun=false;stick.classList.remove('running');stick.firstChild.style.transform=''}
 $('tip').onclick=()=>{
- if(holding?.coffee&&!holding.empty)return sip()
- if(selected&&choices.includes(selected))return grab()
- if(ended)return stand()
- if(floors.inCab&&!floors.locked||nearKit()&&!holding)return sitKey()
- if(clubNear()&&!holding)return takeClub()
- if(p.club&&!floors.near(p.pos))return attack(false)
+ if(interaction())return interact()
  if(lobby.active&&lobby.found&&!floors.riding&&!lobby.offer(elapsed))return toggleGun()
- if(lockers.active||!seated&&lockers.near(p.pos)&&!holding)return sitKey()
- if(holding)return grab()
- if(!seated&&!ended&&!holding&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)?.pane.damage)return attack(false)
- if(seated||ended||floors.near(p.pos))return sitKey()
- if(!closest()&&nearestItem())return grab()
- if(floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076))return attack(false)
- if(closest())attack(!!air?false:kneeAvailable(closest()))
+ if(floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076))return strike(false)
+ if(closest())strike(!air&&kneeAvailable(closest()))
 }
-$('clubSwitch').onclick=takeClub
+$('crouch').onpointerdown=sitKey
 $('next').onpointerdown=cycleItem
-$('grab').onpointerdown=grab;$('jump').onpointerdown=jump;$('jab').onpointerdown=()=>attack(false);$('special').onpointerdown=()=>attack(true)
+$('evade').onpointerdown=()=>evade(joyX<-.18?-1:1)
+$('jump').onpointerdown=jump
+$('jab').onpointerdown=()=>strike(false)
+$('special').onpointerdown=()=>strike(true)
 let last=performance.now()
 function frame(t){
  if(!screenLoop.begin()){requestAnimationFrame(frame);return}

@@ -11,7 +11,7 @@ export const palmLength=.056,heelY=-.043,heelZ=-.067
 export function strikePoint(o,s=o.swing,out=new V()){
  const l=lead(o,s)
  if(!s.leg)return l.hand.localToWorld(out.set(0,-fistLength,0))
- if(s.type==='되돌려차기')return l.shoe.localToWorld(out.set(0,heelY,heelZ))
+ if(s.type==='되돌려차기'||s.type==='뒤돌려차기')return l.shoe.localToWorld(out.set(0,heelY,heelZ))
  if(s.type==='니킥')return l.knee.localToWorld(out.set(0,0,kneeZ))
  return l.shoe.localToWorld(out.set(0,soleY,soleZ))
 }

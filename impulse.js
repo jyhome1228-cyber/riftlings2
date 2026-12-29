@@ -2,7 +2,7 @@ import {MathUtils} from 'three'
 
 // Travel in metres. Deceleration is integrated analytically before the
 // collision sweep so frame rate never sets the distance of a kick.
-const strength={'골프채':2.58,'오른훅':.54,'왼훅':.92,'발차기':2.72,'날아차기':3.66,'되돌려차기':3.44,'니킥':1.54,'사격':.12}
+const strength={'구르기':.65,'뒤돌려차기':3.21,'골프채':2.58,'오른훅':.54,'왼훅':.92,'발차기':2.72,'날아차기':3.66,'되돌려차기':3.44,'니킥':1.54,'사격':.12}
 export function launch(actor,type,angle,bulk=false,blocked=false){
  const range=blocked?.07:type==='던지기'?(bulk?2.37:.92):(strength[type]||.55)
  const duration=.15+Math.sqrt(range)*.198

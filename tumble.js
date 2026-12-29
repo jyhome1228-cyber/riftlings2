@@ -1,0 +1,101 @@
+import {Vector3,Quaternion,Euler,MathUtils} from 'three'
+import {bend} from './combat.js'
+
+const {cos,acos,atan2,hypot}=Math
+const {smoothstep:ss,clamp,lerp}=MathUtils
+const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
+const aim=new Vector3(),pole=new Vector3(),axis=new Vector3()
+const inverse=new Quaternion(),q=new Quaternion(),el=new Euler()
+
+// Solve in the vertical plane through each hip. The planted toe and heel
+// have different offsets from the ankle. Keep a tripped knee above the floor
+// even when the boot is still sliding behind the hips.
+function leg(l,h,z,y,shoePitch,spread,w,trip){
+ const {thigh,knee,shoe,j}=l,a=.432,b=.417
+ const u=clamp(hypot(h-y,z),.225,a+b-.0007)
+ let hip=atan2(-z,h-y)-acos(clamp((a*a+u*u-b*b)/(2*a*u),-1,1))
+ let flex=acos(clamp((u*u-a*a-b*b)/(2*a*b),-1,1))
+ if(h-a*cos(hip)<.091){
+  hip=(trip?1:-1)*acos(clamp((h-.091)/a,-1,1))
+  flex=acos(clamp((.091-y)/b,-1,1))-hip
+ }
+ thigh.quaternion.slerp(q.setFromEuler(el.set(hip,j*spread*.5,j*spread,'ZXY')),w)
+ knee.rotation.x=lerp(knee.rotation.x,clamp(flex,.025,2.54),w)
+ shoe.quaternion.slerp(q.setFromEuler(el.set(shoePitch-hip-flex,j*.119,0)),w)
+}
+
+// Keep the catching hand near the ground while the shoulder passes over it.
+// All targets are in the actor frame, independent of the direction of travel.
+function brace(l,o,t,w,trip,near,fall,up){
+ const {arm,elbow,hand,fingers,j}=l
+ const reach=ss(t,.084,near?.355:.427)
+ const catchHand=near||trip
+ const plant=catchHand?reach*(1-ss(t,near?1.065:.87,near?1.395:1.29)):0
+ const flail=pulse(t,.02,near?.141:.217,.49)
+ const fold=ss(t,.83,1.26)
+ const height=(trip?1.04:1.22)+.29*flail
+ const y=lerp(height,catchHand?.053:.247,reach)+up*.944+(catchHand?0:.43*fold*(1-up))
+ const z=trip?.32+.365*fall-.424*fold:.213-.443*fall+.3*fold
+ aim.set(j*(.33+.316*flail+.142*fall-.194*fold),y,z)
+ aim.sub(o.body.position).applyQuaternion(inverse)
+ // Soften the last few centimetres of reach at full elbow extension.
+ aim.sub(arm.position)
+ const d=aim.length()
+ if(d>.51)aim.setLength(.51+.079*Math.tanh((d-.51)/.079))
+ aim.add(arm.position)
+ pole.set(j*.89,-.08+.31*plant,-.81).applyQuaternion(inverse)
+ bend(arm,elbow,aim,pole,.31,.29,-1,w)
+
+ // Extend the palm, leaving the wrist free during the first flinch.
+ q.copy(o.body.quaternion).multiply(o.torso.quaternion).multiply(arm.quaternion).multiply(elbow.quaternion)
+ axis.set(0,-1,0).applyQuaternion(q)
+ if(axis.y<0&&plant>0){
+  const angle=Math.asin(clamp(-axis.y,0,1))
+  axis.set(-axis.z,0,axis.x).normalize().applyQuaternion(q.invert())
+  if(axis.lengthSq()>.5)hand.quaternion.slerp(q.setFromAxisAngle(axis,angle),plant*w)
+ }
+ fingers.rotation.z=lerp(fingers.rotation.z,-j*(.213+.77*flail),w)
+}
+
+// Layer over the ordinary locomotion pose. World displacement, collision,
+// damage, glass falls and ragdolls remain with their respective controllers.
+export function tumblePose(o){
+ if(!(o.down>0)||(o.tumble!=='hook'&&o.tumble!=='roll'))return
+ const t=1.65-o.down,trip=o.tumble==='roll'
+ const w=ss(t,0,.126)*(1-ss(t,1.402,1.65))
+ if(!w)return
+ const {body,torso,head}=o
+ const side=o.react==='왼훅'?-1:o.react==='오른훅'?1:o.i%2?1:-1
+ const fall=ss(t,trip?.026:.079,.407)
+ const bounce=pulse(t,.404,.478,.615)
+ const settle=pulse(t,.267,.574,.905)
+ const sit=ss(t,trip?.742:.805,1.238)
+ const up=ss(t,1.115,1.594)
+ const braceSide=pulse(t,.646,1.018,1.381)
+ const twist=pulse(t,.021,.192,.426)
+ const h=.901-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
+ const pitch=trip
+  ?.244+1.281*fall-.123*bounce-.997*sit-.528*up
+  :-.3-1.242*fall+.094*bounce+2.13*sit-.588*up
+ body.position.set(lerp(body.position.x,side*(.064*settle+.083*braceSide),w),
+  lerp(body.position.y,h,w),lerp(body.position.z,(trip?.104:-.084)*fall*(1-up),w))
+ body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
+ torso.rotation.set(lerp(torso.rotation.x,pitch,w),
+  lerp(torso.rotation.y,side*(.443*twist+.189*settle-.21*braceSide),w),
+  lerp(torso.rotation.z,-side*(.214*twist+.106*settle+.187*braceSide),w))
+ head.rotation.set(lerp(head.rotation.x,(trip?-.27:.34)*fall*(1-up)-.24*twist,w),
+  lerp(head.rotation.y,side*(.425*twist+.289*settle),w),lerp(head.rotation.z,.159*side*twist,w))
+ inverse.copy(body.quaternion).multiply(torso.quaternion).invert()
+ for(const l of o.limbs){
+  const near=l.j===side
+  const extend=trip?ss(t,near?0:.043,near?.302:.338):ss(t,near?.019:.093,near?.39:.458)
+  const tuck=trip?ss(t,near?1.169:1.214,near?1.469:1.486):ss(t,near?.86:.955,near?1.23:1.337)
+  const slide=extend*(1-tuck)
+  const lift=pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
+  const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck
+  const y=.069+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
+  const spread=.036+.152*slide+.061*braceSide
+  leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
+  brace(l,o,t,w,trip,near,fall,up)
+ }
+}

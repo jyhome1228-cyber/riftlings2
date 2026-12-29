@@ -1,0 +1,92 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Group,Vector3} from 'three'
+import {tumblePose} from './tumble.js'
+import {createPose} from './motion.js'
+
+function joint(parent,x,y){
+ const n=new Group()
+ parent.add(n)
+ n.position.set(x,y,0)
+ return n
+}
+function dummy(tumble,react='오른훅',angle=0){
+ const root=new Group(),body=joint(root,0,.91),torso=joint(body,0,0),head=joint(torso,0,.58)
+ const limbs=[-1,1].map(j=>{
+  const thigh=joint(body,.108*j,0),knee=joint(thigh,0,-.432),shoe=joint(knee,0,-.417)
+  const arm=joint(torso,.218*j,.505),elbow=joint(arm,0,-.31),hand=joint(elbow,0,-.29),fingers=joint(hand,0,-.09)
+  return {j,thigh,knee,shoe,arm,elbow,hand,fingers}
+ })
+ root.position.set(1.86,0,-5.17)
+ root.rotation.y=angle+Math.PI
+ const o={i:2,root,pos:root.position,body,torso,head,limbs,tumble,react,pushAngle:angle,
+  hit:0,block:0,stance:0,floor:new Group(),expression(){}}
+ const pose=createPose({p:{},dist:()=>3,state:()=>({elapsed:1.65-o.down})})
+ o.frame=t=>{
+  o.down=1.65-t;pose(o,1/120);tumblePose(o)
+  o.root.updateMatrixWorld(true)
+ }
+ return o
+}
+const y=(joint,dy=0,z=0)=>new Vector3(0,dy,z).applyMatrix4(joint.matrixWorld).y
+
+test('A hook lands on the back, a trip lands on hands and knees, then both rise',()=>{
+ for(const action of ['hook','roll']){
+  const o=dummy(action,'오른훅',1.2),origin=o.pos.clone(),yaw=o.root.rotation.y
+  o.frame(.4)
+  assert.ok(o.body.position.y<.19)
+  const first=o.body.position.y
+  o.frame(.48)
+  assert.ok(o.body.position.y>first)
+  o.frame(.7)
+  const head=o.root.worldToLocal(o.head.getWorldPosition(new Vector3()))
+  assert.ok(action==='hook'?head.z<-.5:head.z>.5)
+  assert.equal(o.limbs.filter(l=>y(l.hand)<.1).length,action==='hook'?1:2)
+  if(action==='roll')assert.ok(o.limbs.every(l=>y(l.knee)<.11))
+  o.frame(1.25)
+  assert.ok(o.body.position.y>.37&&o.torso.rotation.x>0)
+  o.frame(1.65)
+  assert.ok(o.body.position.y>.88&&Math.abs(o.torso.rotation.x)<.01)
+  assert.ok(origin.equals(o.pos)&&yaw===o.root.rotation.y)
+ }
+})
+
+test('Opposite hooks load opposite shoulders',()=>{
+ const a=dummy('hook','오른훅'),b=dummy('hook','왼훅')
+ a.frame(.65);b.frame(.65)
+ assert.ok(a.body.position.x*b.body.position.x<0)
+ assert.ok(a.torso.rotation.y*b.torso.rotation.y<0)
+ assert.ok(y(a.limbs[1].hand)<.1&&y(b.limbs[0].hand)<.1)
+})
+
+test('Ground clearance and continuous joint rotations throughout the knockdown',()=>{
+ for(const action of ['hook','roll'])for(const react of ['왼훅','오른훅']){
+  const o=dummy(action,react,-1.47)
+  const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
+  const prev=nodes.map(n=>n.quaternion.clone())
+  for(let i=0;i<=198;i++){
+   const t=i/120
+   o.frame(t)
+   assert.ok(y(o.head,.162)>.14&&y(o.torso,.405)>.14)
+   for(const l of o.limbs){
+    assert.ok(y(l.knee)>.082&&y(l.elbow)>.055&&y(l.hand)>.04&&y(l.fingers,-.074)>0)
+    assert.ok(y(l.shoe,-.056,.179)>-.01&&y(l.shoe,-.056,-.048)>-.01)
+   }
+   for(const [k,node] of nodes.entries()){
+    if(i)assert.ok(node.quaternion.angleTo(prev[k])<.32,action+' joint '+k+' at '+t)
+    prev[k].copy(node.quaternion)
+   }
+  }
+ }
+})
+
+test('No changes to the glass reaction or expired states',()=>{
+ for(const [tumble,down] of [[undefined,1.1],['glass',1.23],['hook',0],['roll',-1]]){
+  const o=dummy(tumble)
+  o.down=down
+  o.body.rotation.x=.74
+  const frozen=o.root.toJSON()
+  tumblePose(o)
+  assert.deepEqual(o.root.toJSON(),frozen)
+ }
+})

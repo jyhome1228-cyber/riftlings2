@@ -1,0 +1,259 @@
+// Coordinates are relative to the facing root (+Z forwards, -X right).
+// Only the pelvis and its descendants turn. Movement and hit timing remain
+// in the game controller, so the camera can stay on the target.
+import {Euler,MathUtils,Quaternion,Vector3} from 'three'
+import {bend} from './combat.js'
+import {playerGrip} from './golf.js'
+import {contactPoint,heelY,heelZ,palmLength} from './contact.js'
+const {sin,cos,PI,min,max}=Math
+const {smoothstep:ss,lerp}=MathUtils
+const q=new Quaternion(),inv=new Quaternion(),joint=new Quaternion()
+const v=new Vector3(),pole=new Vector3(),up=new Vector3(0,1,0),down=new Vector3(0,-1,0)
+const e=new Euler()
+const spinAngle=t=>.18*pulse(t,.01,.156,.339)-2*PI*(.64*ss(t,.09,.629)+.36*ss(t,.501,.929))
+const pulse=(x,a,b,c)=>ss(x,a,b)*(1-ss(x,b,c))
+const span=(x,a,b,c,d)=>ss(x,a,b)*(1-ss(x,c,d))
+function rotate(node,x,y,z,w,order='XYZ'){
+ node.quaternion.slerp(q.setFromEuler(e.set(x,y,z,order)),w)
+}
+function position(node,x,y,z,w){
+ node.position.lerp(v.set(x,y,z),w)
+}
+
+// Foot IK with a free pole for the knee. A spinning support foot pivots
+// under the ball of the foot. The heel turns with the hip during extension.
+function plant(o,l,x,y,z,yaw,pitch,w,dx=sin(yaw),dy=0,dz=cos(yaw)){
+ const {thigh,knee,shoe}=l
+ inv.copy(o.body.quaternion).invert()
+ v.set(x,y,z).sub(o.body.position).applyQuaternion(inv)
+ pole.set(dx,dy,dz).applyQuaternion(inv)
+ bend(thigh,knee,v,pole,.432,.417,1,w)
+ joint.copy(o.body.quaternion).multiply(thigh.quaternion).multiply(knee.quaternion).invert()
+ shoe.quaternion.slerp(joint.multiply(q.setFromEuler(e.set(pitch,yaw,0,'YXZ'))),w)
+}
+function guard(l,x,y,z,wide,w){
+ const {arm,elbow,j}=l
+ bend(arm,elbow,v.set(j*x,y,z),pole.set(j*wide,-.97,-.33),.31,.346,-1,w)
+ rotate(l.hand,.06,0,j*.045,w)
+ l.fingers.rotation.z=lerp(l.fingers.rotation.z,-j*2.04,w)
+}
+function point(o,node,x,y,z){
+ v.set(x,y,z)
+ while(node!==o.root){
+  v.applyQuaternion(node.quaternion).add(node.position)
+  node=node.parent
+ }
+ return v
+}
+
+// Find contact under the actual pose. As the weight crosses the curved
+// back, it goes from forearm to shoulder blade to hips and then to soles.
+function ground(o){
+ const {body,head,torso}=o
+ let depth=-Infinity
+ function touch(node,x,y,z,r){
+  const d=r-point(o,node,x,y,z).y
+  if(d>depth)depth=d
+ }
+ touch(body,0,.011,0,.134)
+ touch(torso,0,.19,-.012,.13)
+ touch(torso,0,.414,-.015,.142)
+ touch(head,0,.137,-.007,.121)
+ touch(head,0,.223,-.021,.078)
+ for(const l of o.limbs){
+  touch(l.arm,0,0,0,.106)
+  touch(l.elbow,0,0,0,.071)
+  touch(l.hand,0,-.054,0,.057)
+  touch(l.knee,0,0,0,.094)
+  touch(l.shoe,0,0,-.029,.06)
+  touch(l.shoe,0,0,.146,.06)
+ }
+ return depth
+}
+
+function roll(o,t,w){
+ const {body,torso,head}=o
+ const push=ss(t,.08,.295),land=ss(t,.685,.785),rise=ss(t,.785,.986)
+ const tuck=span(t,.121,.343,.594,.815),shoulder=pulse(t,.176,.405,.664)
+ // Keep the club on the high shoulder. Reach diagonally with the free
+ // hand, take weight on that forearm, tuck the chin towards the other side.
+ const pitch=2*PI*(.165*ss(t,.055,.355)+.639*ss(t,.204,.754)+.196*ss(t,.619,.968))
+ const height=lerp(.832-.327*push-.179*tuck,.139+.25*ss(t,.629,.796)+.444*rise,ss(t,.512,.615))
+ position(body,.146*shoulder-.036*tuck,height,
+  .087*push-.169*land+.082*rise,w)
+ rotate(body,pitch,-.12*shoulder,.167*shoulder,w)
+ rotate(torso,.147+.785*span(t,.038,.237,.73,.981),
+  -.403*shoulder,.665*shoulder,w)
+ rotate(head,.12+.768*tuck,-.689*shoulder,.426*shoulder,w)
+ for(const l of o.limbs){
+  const {j,thigh,knee,shoe,arm,elbow,hand,fingers}=l
+  const lead=j===1
+  const gather=span(t,lead?.18:.22,lead?.379:.432,lead?.683:.657,.803)
+  const fold=span(t,.139,.331,.7,.828)
+  const extend=pulse(t,.504,lead?.676:.691,.791)
+  const tuckWeight=w*span(t,.125,.205,.721,.801)
+  rotate(thigh,-1.46-.745*gather-.137*j*tuck+.866*extend,.11*j,.168*j,tuckWeight)
+  rotate(knee,1.69+.748*fold+.062*j*gather,0,0,tuckWeight)
+  rotate(shoe,.233+.297*gather-.493*extend,0,0,tuckWeight)
+  const step=1-ss(t,.135,lead?.284:.246)
+  const plantWeight=max(step,ss(t,lead?.607:.623,lead?.704:.72))
+  if(plantWeight>0){
+   const x=j*(.183+.052*(1-rise)*land)
+   const z=lerp(j*.117-.172*push,.426+j*.025-(.21-j*.078)*ss(t,.701,.882)-.216*rise,ss(t,.443,.601))
+   const toe=.38*pulse(t,.101,.227,.284)
+   plant(o,l,x,.062+.149*toe+.156*span(t,.41,.56,.592,lead?.696:.713),z,j*.173,toe,plantWeight*w)
+  }
+  const reach=lead?pulse(t,.02,.228,.414):pulse(t,.046,.265,.394)
+  const brace=span(t,.305,.423,.612,.823)
+  rotate(arm,-.262-1.108*reach-.424*brace,j*.172,j*(.302+.072*reach+.177*brace),w,'YXZ')
+  rotate(elbow,-1.365+.91*reach+.103*brace,0,0,w)
+  rotate(hand,.151+.294*reach,0,-j*.098,w)
+  fingers.rotation.z=lerp(fingers.rotation.z,-j*(1.52-1.32*reach),w)
+ }
+ // At the beginning and end the planted foot solver already sets height.
+ // During inversion support is entirely determined by body contacts.
+ const depth=ground(o)
+ body.position.y+=max(depth*span(t,.004,.139,.608,.656),depth)
+}
+
+function stepReach(a,b){
+ const blend=max(.093-Math.abs(a-b),0)
+ return min(a,b)-blend*blend/(4*.093)
+}
+function dodge(o,t,w){
+ const {body,torso,head}=o,j=-Math.sign(o.dodge.side||1)
+ const set=pulse(t,0,.176,.456),push=pulse(t,.126,.414,.712),land=pulse(t,.468,.748,.986)
+ position(body,j*(.076*push-.046*land),.794-.065*set+.059*push-.079*land,.039+.066*land,w)
+ rotate(body,0,j*(.26*push-.151*land),-j*.061*push,w)
+ rotate(torso,.225+.19*set+.106*land,-j*(.236+.182*push),-j*(.221*push-.131*land),w)
+ rotate(head,.083-.177*push,j*.185,j*.108*push,w)
+ for(const l of o.limbs){
+  const leading=l.j===j
+  const step=leading?span(t,.038,.282,.416,.673):span(t,.277,.532,.685,.939)
+  // Counter the root's eased lateral travel during each stance phase.
+  // The lead foot catches the step first and waits for the rear foot.
+  const travel=1.28*ss(t,0,1)
+  const out=leading?stepReach(1.28-travel,.359*ss(t,.061,.479)):
+   stepReach(travel,.359*(1-ss(t,.612,.965)))
+  const yaw=l.j*(.195+.53*out)
+  plant(o,l,l.j*(.17+out),.061+step*(leading?.154:.183),l.j*.115-.081*step,yaw,.23*step,w)
+  guard(l,.167+.091*step,.56+.051*push-.072*land,.271+.065*(leading?land:push),.31+.245*step,w)
+ }
+ body.position.y+=max(0,ground(o))
+}
+
+// Interpolating the ankle in the fighter's facing frame gives a curved
+// heel trajectory. A central difference at each knot keeps speed continuous.
+const arc=[
+ [0,-.18,.061,-.14],[.14,-.18,.061,-.14],[.262,-.082,.236,-.252],
+ [.379,.363,.543,-.079],[.455,.57,.846,.332],[.516,.339,1.078,.814],
+ [.56,.016,1.142,1.03],[.623,-.409,1.032,.72],[.719,-.493,.532,.127],
+ [.819,-.286,.149,-.175],[.899,-.18,.061,-.14],[1,-.18,.061,-.14]
+]
+function ankle(t){
+ let i=1
+ while(i<arc.length-1&&t>arc[i][0])i++
+ const a=arc[i-1],b=arc[i],prev=arc[max(i-2,0)],next=arc[min(i+1,arc.length-1)]
+ const width=b[0]-a[0],s=(t-a[0])/width
+ for(let k=1;k<=3;k++){
+  const left=(a[k]-prev[k])*(b[k]-a[k])>0?(b[k]-prev[k])/(b[0]-prev[0]):0
+  const right=(next[k]-b[k])*(b[k]-a[k])>0?(next[k]-a[k])/(next[0]-a[0]):0
+  v.setComponent(k-1,lerp(a[k],b[k],s*s*(3-2*s))+width*s*(1-s)*(left*(1-s)-right*s))
+ }
+ return v
+}
+// Match the actual heel of the tailored shoe to the contact point. Preserve
+// the ankle's sweep through the jacket, then stop tracking the victim.
+const aim=new Vector3(),delta=new Vector3()
+const heelAtHit=new Vector3(0,heelY,heelZ)
+ .applyEuler(new Euler(1.482,spinAngle(.56)-.179+.932,0,'YXZ'))
+ .add(ankle(.56))
+function alignHeel(o,t){
+ const s=o.swing
+ delta.set(0,0,0)
+ if(!s.target&&!s.glassAim)return
+ const steer=pulse(t,.348,.56,.738)
+ if(!steer)return
+ if(t>=.56&&s.impact)aim.copy(s.impact)
+ else contactPoint(o,s,aim)
+ o.root.worldToLocal(aim)
+ delta.subVectors(aim,heelAtHit).clampLength(0,.51).multiplyScalar(steer)
+}
+
+function spin(o,t,w){
+ const {body,torso,head}=o
+ const load=pulse(t,.01,.156,.339),drive=span(t,.182,.448,.65,.855)
+ const strike=pulse(t,.351,.56,.783),brake=pulse(t,.615,.834,.986)
+ const turn=spinAngle(t)
+ const lead=span(t,.082,.274,.653,.903)
+ position(body,.088*load+.141*drive,.829-.081*load+.03*strike-.061*brake,.078*load+.197*drive+.018*strike,w)
+ rotate(body,0,turn,-.102*drive,w,'YXZ')
+ rotate(torso,.162+.501*strike+.136*brake,-.69*lead+.163*brake,-.201*drive,w,'YXZ')
+ rotate(head,.056-.43*strike,-.936*lead+.192*brake,.094*drive,w,'YXZ')
+ alignHeel(o,t)
+ for(const l of o.limbs){
+  if(l.j===1){
+   const yaw=turn+.157-.257*lead
+   const toe=.228*drive
+   plant(o,l,.181-.075*sin(yaw),.061+.154*toe,.187-.075*cos(yaw),yaw,toe,w)
+   guard(l,.182+.149*drive,.525-.164*strike,.328-.191*drive,.408+.263*strike,w)
+  }else{
+   const {x,y,z}=ankle(t).add(delta)
+   const kick=span(t,.269,.487,.657,.862)
+   const yaw=turn-.179+.932*strike
+   plant(o,l,x,y,z,yaw,1.482*kick,w,sin(turn-.24),-1.2*kick,cos(turn-.24))
+   guard(l,.164+.122*drive,.584-.063*drive,.287+.132*strike,.331+.241*drive,w)
+  }
+ }
+ body.position.y+=max(0,ground(o))
+}
+function carry(o,t,w){
+ const {club,limbs}=o
+ if(!club?.visible)return
+ const hand=limbs.find(l=>l.j===-1).hand
+ const spin=!o.roll&&!o.dodge
+ const yaw=spin?spinAngle(t)-.53*span(t,.074,.315,.673,.892):0
+ const tilt=o.roll?1.91:1.585
+ // Match the carry frame's local axes to keep the shaft on the outside
+ // of the turn and the ferrule off the floor during a low shoulder tuck.
+ q.setFromEuler(e.set(-tilt,yaw-(o.roll?1.835:1.943),0,'YXZ'))
+ q.multiply(joint.setFromAxisAngle(up,-PI/2))
+ club.quaternion.slerp(q,w)
+ const grip=o.roll?lerp(playerGrip,-.059,w):playerGrip
+ club.position.copy(point(o,hand,0,-palmLength,0))
+ const axis=v.copy(down).applyQuaternion(club.quaternion)
+ const floor=MathUtils.clamp((.082-club.position.y)/(.995+grip),-1,1)
+ if(axis.y<floor){
+  pole.copy(axis).setY(0).setLength(Math.sqrt(1-floor*floor)).setY(floor)
+  club.quaternion.premultiply(q.setFromUnitVectors(axis,pole))
+ }
+ club.position.addScaledVector(v.copy(up).applyQuaternion(club.quaternion),-grip)
+}
+
+// Preserve the actual single-kick or knee pose at the instant a second
+// click turns that move into a spin. Only allocate on the transition.
+export function windup(o){
+ const joints=[o.body,o.torso,o.head]
+ for(const l of o.limbs)joints.push(l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand,l.fingers)
+ return {hip:o.body.position.clone(),rotations:joints.map(n=>[n,n.quaternion.clone()])}
+}
+export function agilityPose(o){
+ if(o.down||o.flight)return
+ const action=o.roll||o.dodge||(o.swing?.type==='뒤돌려차기'?o.swing:null)
+ if(!action)return
+ const t=MathUtils.clamp(action.t,0,1)
+ const w=span(t,0,o.roll?.125:.138,o.roll?.87:.888,1)
+ if(w<=0)return
+ if(o.roll)roll(o,t,w)
+ else if(o.dodge)dodge(o,t,w)
+ else spin(o,t,w)
+ if(action.windup){
+  const from=1-ss(t,0,.19)
+  o.body.position.lerp(action.windup.hip,from)
+  for(const [node,rotation] of action.windup.rotations)node.quaternion.slerp(rotation,from)
+  if(!from)action.windup=null
+ }
+ carry(o,t,w)
+ // Refit the jacket hem and finger tips after changing the base pose.
+ for(const limb of o.limbs)limb.curl?.()
+}

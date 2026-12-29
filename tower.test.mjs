@@ -34,7 +34,7 @@ function session(mobile){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8').replace('new T.WebGLRenderer(', 'new Renderer(')
- const probe='\nwindow.testState=()=>({p,canvas,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,nearKit:nearKit(),gunMode,ended})'
+ const probe='\nwindow.testState=()=>({p,canvas,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended})'
  const bundle=buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
@@ -59,6 +59,12 @@ function session(mobile){
  }
  const use=()=>mobile?byId('sit').onpointerdown({preventDefault(){}}):tap(state().seated?'KeyC':'KeyE')
  const hit=()=>mobile?byId('jab').onpointerdown():state().canvas.onpointerdown({pointerType:'mouse',button:0})
+ const kick=()=>mobile?byId('special').onpointerdown():state().canvas.onpointerdown({pointerType:'mouse',button:2})
+ const jump=()=>mobile?byId('jump').onpointerdown():tap('Space')
+ function counter(){
+  use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
+  until(s=>s.story.phase==='counter');step(8)
+ }
  function ride(n){
   assert.ok(state().floors.choosing)
   assert.ok(!byId('liftPanel').hidden)
@@ -74,7 +80,7 @@ function session(mobile){
   until(({floors})=>floors.choosing);stop()
  }
  step(4)
- return {byId,state,step,until,key,up,tap,walk,stop,use,hit,ride,headForLift}
+ return {byId,state,step,until,key,up,tap,walk,stop,use,hit,kick,jump,counter,ride,headForLift}
 }
 
 test('Keyboard: 3F door → 2F equipment → lobby visitor → weapon decision and security response',()=>{
@@ -83,7 +89,7 @@ test('Keyboard: 3F door → 2F equipment → lobby visitor → weapon decision a
  ride(2)
  assert.equal(state().staff.length,15)
  walk(true);until(s=>s.nearKit);stop()
- tap('KeyF');step(26)
+ tap('KeyE');step(26)
  assert.equal(state().lobby.found,true)
  assert.equal(state().gunMode,false)
  walk(false);until(s=>s.floors.choosing);stop();ride(1)
@@ -160,7 +166,7 @@ test('First hook: staff speaks before following and retaliating',()=>{
 test('Mobile draw choice arms the player before guards and allows a return to fists',()=>{
  const {step,state,walk,stop,until,ride,headForLift,byId,hit}=session(true)
  headForLift();ride(2)
- walk(true);until(s=>s.nearKit);stop();byId('grab').onpointerdown()
+ walk(true);until(s=>s.nearKit);stop();byId('sit').onpointerdown({preventDefault(){}})
  step(23);walk(false);until(s=>s.floors.choosing);stop();ride(1)
  walk(true);until(s=>s.staff[0].pos.distanceTo(s.p.pos)<1.1);stop();hit()
  until(s=>s.lobby.active)
@@ -178,7 +184,7 @@ test('Golf: counter Kim, repel staff, walk through corridor and clear the unarme
  const {byId,state,step,until,walk,stop,key,up,tap,hit,ride,use}=session(false)
  use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
  until(s=>s.story.phase==='counter');step(8)
- tap('KeyF');step(2)
+ tap('KeyE');step(2)
  assert.equal(!!state().p.club,true)
  hit();until(s=>s.story.phase==='brawl')
  assert.equal(state().kim.hp,82)
@@ -213,12 +219,26 @@ test('Golf: counter Kim, repel staff, walk through corridor and clear the unarme
  assert.equal(state().floors.locked,true)
  fight(state().squad);until(s=>!s.floors.locked);until(s=>!s.p.swing);centre()
  assert.ok(state().p.hp>0)
- walk(true);until(s=>s.floors.choosing);stop();ride(2)
+ // A passerby caught in the sweep can still be guarding the corridor
+ // after the five passengers have been defeated. Roll past that person.
+ walk(true)
+ until(s=>s.floors.choosing||s.staff.some(o=>o.hp&&!o.down&&o.pos.z<s.p.pos.z&&
+   Math.abs(o.pos.x-s.p.pos.x)<.6&&o.pos.distanceTo(s.p.pos)<1.55))
+ if(!state().floors.choosing){
+  tap('Space');step(3);tap('Space')
+  assert.ok(state().p.roll)
+  until(s=>s.floors.choosing)
+ }
+ stop();ride(2)
  assert.equal(state().staff.length,15)
  assert.ok(state().p.club)
- walk(true);until(s=>s.nearKit);stop();tap('KeyF')
+ walk(true);until(s=>s.nearKit);stop();tap('KeyE')
  assert.ok(!state().p.club&&state().lobby.found)
+ assert.equal(state().clubFloor,2)
+ assert.ok(state().club.visible)
+ assert.ok(state().p.pos.distanceTo(state().clubSpot)<1.1)
  step(24);walk(false);until(s=>s.floors.choosing);stop();ride(1)
+ assert.ok(!state().club.visible)
  assert.ok(state().guards.every(o=>!o.gun))
  walk(true);until(s=>s.staff[0].pos.distanceTo(s.p.pos)<1.15);stop()
  hit();until(s=>s.lobby.active)
@@ -228,6 +248,124 @@ test('Golf: counter Kim, repel staff, walk through corridor and clear the unarme
  assert.ok(state().p.hp>0)
 
 })
+
+test('E handles a floor drop, re-grip, both door directions and ordinary objects',()=>{
+ const {state,byId,counter,use,step,walk,stop,until,tap,hit}=session(false)
+ counter()
+ const {p,club}=state()
+ assert.equal(state().action,'club')
+ use();step()
+ assert.equal(p.club,club)
+ assert.match(byId('tip').textContent,/E 골프채 놓기/)
+ use();step()
+ assert.ok(!p.club&&club.visible&&club.position.y<.1)
+ assert.ok(p.pos.distanceTo(state().clubSpot)<1)
+ use();step()
+ assert.equal(p.club,club)
+ walk(true);until(s=>s.floors.near(s.p.pos));stop()
+ const door=state().floors.near(p.pos)
+ assert.equal(state().action,'door')
+ use();step(27);assert.ok(door.open)
+ use();step(27);assert.ok(!door.open)
+ assert.equal(p.club,club)
+ walk(false);until(s=>!s.floors.near(p.pos)&&!s.floors.inCab&&s.p.pos.z> -6.45);stop()
+ use();step()
+ assert.ok(!p.club)
+ walk(false);until(s=>s.action==='pick');stop()
+ // If multiple objects are available, the cycle action must still pick a prop.
+ tap('KeyR');step()
+ use();step(26);assert.ok(state().holding)
+ const item=state().holding
+ use();step()
+ assert.ok(!state().holding&&item.dropped)
+ until(s=>s.action==='pick')
+ use();step(26);assert.ok(state().holding)
+ const thrown=state().holding
+ hit();step(11);assert.ok(!state().holding&&!thrown.dropped)
+})
+
+test('A right-left combination trips Kim once, then he returns to his feet',()=>{
+ const {counter,state,step,until,hit}=session(false)
+ counter()
+ const {kim}=state()
+ hit();step(3);hit()
+ until(()=>kim.count===2)
+ assert.equal(kim.hp,85)
+ assert.equal(kim.tumble,'hook')
+ assert.ok(kim.down>1.5)
+ step(20)
+ assert.ok(kim.body.position.y<.53&&!kim.swing)
+ until(()=>!kim.down)
+ assert.ok(!kim.tumble&&kim.body.position.y>.7)
+})
+
+test('Mouse and keyboard: double kick, sidestep, airborne kick, then multi-target roll',()=>{
+ const {counter,state,step,until,tap,walk,stop,jump,kick,byId}=session(false)
+ counter()
+ const {p,kim,staff,yaw}=state()
+ kick();step(4);kick()
+ assert.equal(p.swing.type,'뒤돌려차기')
+ until(()=>kim.count>0)
+ assert.equal(kim.hp,90)
+ assert.equal(p.swing.t,.56)
+ assert.equal(state().yaw,yaw)
+ until(()=>!p.swing)
+ tap('KeyD');step(2);tap('KeyD')
+ assert.equal(p.dodge.side,1)
+ until(()=>!p.dodge)
+ jump();step(3);kick()
+ assert.equal(p.swing.type,'날아차기')
+ until(s=>!p.swing&&!s.air)
+ // Place three standing opponents in a clear lane and one outside it.
+ // Subsequent movement, collision detection, health and animation are live.
+ p.pos.set(0,0,6.9)
+ const opponents=staff.filter(o=>!o.seat&&!o.golf)
+ assert.equal(opponents.length,3)
+ const row=[kim,...opponents]
+ const hp=row.map(o=>o.hp)
+ row.forEach((o,i)=>{
+  o.pos.set(i===3?.91:i%2?.25:-.23,0,6.25-(i%3)*1.15)
+  o.swing=o.flight=null;o.count=0;o.down=o.hit=0;o.cd=5
+ })
+ walk(true);jump();step(3);jump();stop()
+ assert.ok(p.roll&&!state().air)
+ step(2);assert.match(byId('tip').textContent,/앞구르기/)
+ until(()=>!p.roll)
+ assert.ok(Math.abs(p.pos.z-3.5)<.32,p.pos.toArray().join(','))
+ row.forEach((o,i)=>{
+  assert.equal(o.hp,hp[i]-(i<3?10:0),o.name)
+  if(i<3)assert.ok(o.down&&o.tumble==='roll',o.name)
+  else assert.ok(!o.tumble)
+ })
+})
+
+test('Touch actions: club drop and pickup, grounded spin, airborne kick, dodge and forward roll',()=>{
+ const {counter,state,step,until,use,walk,stop,kick,jump,byId}=session(true)
+ counter()
+ const {p,kim}=state()
+ use();step();assert.equal(byId('jab').textContent,'스윙')
+ use();step();assert.ok(!p.club)
+ kick();step(3);kick()
+ assert.equal(p.swing.type,'뒤돌려차기')
+ until(()=>!p.swing)
+ assert.equal(kim.hp,90)
+ use();step();assert.ok(p.club)
+ assert.equal(byId('special').textContent,'바깥 스윙')
+ kick();assert.equal(p.swing.style,'outward')
+ until(()=>!p.swing)
+ jump();step(3);kick()
+ assert.equal(p.swing.type,'날아차기')
+ until(s=>!p.swing&&!s.air)
+ byId('evade').onpointerdown()
+ assert.ok(p.dodge)
+ until(()=>!p.dodge)
+ step(9)
+ walk(true);jump();step(4);jump();stop()
+ assert.ok(p.roll)
+ until(()=>!p.roll)
+ assert.ok(p.club)
+})
+
 test('C stands, E stays contextual, both Shift keys drive forward strikes and stationary jumps spin',()=>{
  const {state,step,until,key,up,tap,walk,stop,hit}=session(false)
  tap('KeyE');step(2)
@@ -247,11 +385,130 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
  assert.ok(state().p.swing.running)
  until(s=>s.kim.hp<100);stop();up('ShiftLeft')
  until(s=>!s.p.swing)
- tap('Space');step(3);kick()
+ tap('Space');step(3);hit()
  assert.equal(state().p.swing.type,'되돌려차기')
  until(s=>!s.p.swing);step(6)
  walk(true);tap('Space');step(2);kick()
  assert.equal(state().p.swing.type,'날아차기')
+})
+
+test('E selects named coffee, drinks once and drops the empty cup',()=>{
+ const {counter,state,walk,stop,use,step,until,tap,byId}=session(false)
+ counter()
+ walk(true)
+ until(s=>s.p.pos.z<-.78);stop()
+ assert.equal(state().p.hp,94)
+ for(let i=0;i<8&&!byId('tip').textContent.includes('커피');i++){
+  tap('KeyR');step()
+ }
+ assert.match(byId('tip').textContent,/의 커피/)
+ use();step(25)
+ const cup=state().holding
+ assert.ok(cup.coffee)
+ assert.equal(state().action,'sip')
+ use();step(31)
+ assert.equal(state().p.hp,100)
+ assert.ok(cup.empty)
+ assert.equal(state().action,'drop')
+ use();step()
+ assert.ok(!state().holding&&cup.dropped)
+})
+
+test('A late second kick follows contact, and a single airborne right click never starts the ground spin',()=>{
+ const {state,kick,counter,step,until,jump}=session(false)
+ counter()
+ kick();step(8)
+ const {p,kim}=state()
+ assert.ok(p.swing.done)
+ const afterFirst=kim.hp
+ kick()
+ assert.equal(kim.hp,afterFirst)
+ until(()=>p.swing?.spin)
+ until(()=>!p.swing)
+ jump();step(3);kick()
+ assert.ok(!p.swing.spin&&p.swing.type==='날아차기')
+})
+
+test('A roll stops against a closed glass door without tripping its far-side occupant',()=>{
+ const {counter,state,walk,stop,jump,step,until}=session(false)
+ counter()
+ walk(true)
+ until(s=>s.floors.near(s.p.pos))
+ const {p,staff,floors}=state()
+ const door=floors.near(p.pos)
+ assert.ok(!door.open)
+ const npc=staff.find(o=>!o.golf&&!o.seat)
+ const hp=npc.hp
+ npc.pos.set(p.pos.x,0,-9.5)
+ jump();step(3);jump();stop()
+ assert.ok(p.roll)
+ until(()=>!p.roll)
+ assert.ok(!door.open&&p.pos.z>npc.pos.z)
+ assert.ok(!floors.clear(p.pos,npc.pos))
+ assert.ok(npc.hp===hp&&!npc.down)
+})
+
+test('Club input chains, direct overhead and right mouse backhand while on foot',()=>{
+ const {counter,state,use,step,hit,kick,key,up,until}=session(false)
+ counter();use();step()
+ const {p,kim}=state()
+ hit();assert.equal(p.swing.style,'sweep')
+ step(4);hit();until(()=>p.swing?.style==='overhead')
+ assert.equal(kim.hp,82)
+ until(()=>!p.swing)
+ kick();assert.equal(p.swing.style,'outward')
+ until(()=>!p.swing)
+ key('KeyQ');hit();up('KeyQ')
+ assert.equal(p.swing.style,'overhead')
+ assert.ok(p.club)
+})
+
+test('Breaking an assigned monitor with a club draws the owner out of a chair before pursuit',()=>{
+ const {counter,state,use,step,kick,until}=session(false)
+ counter();use();step()
+ const {p,items,staff,canvas,yaw}=state()
+ const owner=staff.find(o=>o.name==='이 사원')
+ const monitor=items.find(it=>it.kind==='monitor'&&it.desk?.index===1)
+ assert.ok(owner&&monitor&&owner.seatBlend)
+ p.pos.set(-2.17,0,-6.49)
+ canvas.onpointerdown({pointerType:'touch',pointerId:8,clientX:0,clientY:0})
+ canvas.onpointermove({pointerId:8,clientX:(Math.PI-yaw)/.007,clientY:0})
+ canvas.onpointerup({pointerId:8})
+ step(5);kick()
+ assert.equal(p.swing.style,'outward')
+ assert.equal(p.swing.glassAim?.prop,monitor)
+ until(()=>monitor.broken,24)
+ assert.equal(owner.count,1)
+ assert.ok(owner.riseAt&&owner.msg.includes('모니터'))
+ assert.ok(owner.quietUntil>state().elapsed&&!owner.swing)
+ until(()=>!owner.riseAt)
+ assert.equal(owner.seatBlend,0)
+ const from=owner.pos.clone()
+ until(()=>owner.pos.distanceTo(from)>.19)
+ assert.equal(state().story.phase,'counter')
+})
+
+test('A passerby who lingers attracts a provocation and a jump kick can land after a warning',()=>{
+ const {counter,state,step,until}=session(false)
+ counter()
+ const {p,staff}=state()
+ const bully=staff.find(o=>o.name==='정 차장')
+ p.pos.set(.62,0,-3.68)
+ until(()=>bully.count>0,510)
+ assert.ok(bully.msg&&bully.riseAt&&!bully.swing)
+ assert.equal(p.hp,94)
+ until(()=>!bully.riseAt)
+ const flyer=staff.find(o=>o.i===9)
+ p.pos.set(0,0,5.54)
+ flyer.pos.set(0,0,3.69)
+ flyer.seatBlend=0;flyer.riseAt=0;flyer.count=1;flyer.cd=0;flyer.quietUntil=state().elapsed-.01
+ step()
+ assert.equal(flyer.swing?.type,'날아차기')
+ assert.ok(flyer.time>0&&flyer.msg)
+ assert.equal(p.hp,94)
+ until(()=>flyer.swing?.done,21)
+ assert.ok(flyer.body.position.y>1.1)
+ assert.ok(p.hp<94)
 })
 
 test('Running through a counter drops the guard, reaches 6.65 m/s and does not move into a closed door',()=>{
