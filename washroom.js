@@ -21,7 +21,7 @@ export function rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,
    draw()
    const obstructed=p=>Math.abs(p.x-s*x)<.38&&Math.abs(p.z-z)<.89
    portals.push({name,x:s*x,z,cross:true,stiles:[r],rectangles:[r],panes:[],obstructed,
-    near:p=>Math.abs(p.x-s*x)<1.12&&Math.abs(p.z-z)<.97,
+    near:p=>Math.abs(p.x-s*x)<(stall?1.36:s*p.x>x?.96:1.44)&&Math.abs(p.z-z)<.97,
     separates:(a,c)=>(a.x-s*x)*(c.x-s*x)<0,
     get moving(){return t!==goal},get closing(){return !goal&&t>0},get open(){return t===1},
     get label(){return goal?'문 닫기':'문 열기'},
@@ -81,7 +81,7 @@ export function rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,
 export function visitors(floor){
  if(floor===1)return []
  return [
- ['clean','청소부 할머니',-1.94,-21.19,0x247e78,'아이고, 방금 닦았는데 또 뛰어다녀!'],
+ ['clean','청소부 할머니',-1.32,-21.84,0x247e78,'아이고, 방금 닦았는데 또 뛰어다녀!'],
  ['seat','속이 안 좋은 윤 대리',-6.08,-20.78,0x59718b,'아직 볼일 보는 중이라고요! 문 좀 닫아요!'],
  ['date','비밀연애 중인 정 대리',6.08,-20.42,0x474055,'우린 그냥… 회의 중이었어요!'],
  ['partner','비밀연애 중인 한 주임',6.11,-21.2,0xab7774,'자기야… 아니, 정 대리님!'],

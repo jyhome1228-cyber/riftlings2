@@ -101,7 +101,7 @@ const people={
 
 export function roster(floor){
  return people[floor].map(([name,x,z,hp,coat,line,role,seat,responder=false])=>({
-  name,x,z,hp,coat,line,mz:role==='mz',security:role==='security',client:floor===1&&!role,
+  name,x,z:floor>1&&z< -19?-19.04:z,hp,coat,line,mz:role==='mz',security:role==='security',client:floor===1&&!role,
   seat:seat?{...seat}:null,responder,golf:role==='golf'
  }))
 }

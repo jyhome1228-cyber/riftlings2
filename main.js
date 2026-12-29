@@ -1169,7 +1169,7 @@ function chase(o,dt){
    }
   }
   if(!seated&&!o.client&&d>1.6){
-   const delta=o.home+(o.i===5?.18:.77)*S(elapsed*.7+o.i)-o.pos.z
+   const delta=o.home+(o.home===-19.04?.22:o.i===5?.18:.77)*S(elapsed*.7+o.i)-o.pos.z
    if(abs(delta)>.045){o.root.rotation.y=delta>0?0:PI;move(o,0,Math.sign(delta)*dt*.49);o.moving=true}
   }
   return
