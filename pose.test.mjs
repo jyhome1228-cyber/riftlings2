@@ -99,3 +99,63 @@ test('running plants shoes on the floor without skating through stance',()=>{
  }
  assert.ok(frames>20&&slide/frames<.002)
 })
+
+test('full sprint after a fight releases guard, pumps arms and has a flight phase',()=>{
+ const {p,state,tick}=fixture()
+ p.count=2;p.combatUntil=20
+ state.guarded=true
+ for(let i=0;i<25;i++)tick()
+ assert.ok(p.block>.9)
+ p.sprinting=p.moving=true;p.stride=1
+ let back=0,front=0,flight=0,clearance=0,slides=0,slide=0,last
+ for(let i=0;i<150;i++){
+  p.pos.z+=6.65/60;tick()
+  if(i<25)continue
+  const l=p.limbs[0],ankle=l.shoe.getWorldPosition(new V())
+  const hand=l.hand.getWorldPosition(new V()).sub(p.pos)
+  back=Math.min(back,hand.z);front=Math.max(front,hand.z)
+  assert.ok(p.stance<.01&&p.block<.01)
+  assert.ok(p.torso.rotation.x>.24)
+  if(ankle.y>.16&&p.limbs[1].shoe.getWorldPosition(new V()).y>.16)flight++
+  clearance=Math.max(clearance,ankle.y)
+  if(ankle.y<.08&&last?.y<.08){slide+=Math.abs(last.z-ankle.z);slides++}
+  last=ankle
+ }
+ assert.ok(front>.51&&back<-.16&&flight>23&&clearance>.5)
+ assert.ok(slides>12&&slide/slides<.002)
+})
+
+test('running attacks reach at all phases of a 6.65 m/s sprint',()=>{
+ const {p,tick}=fixture(),target=actor(1)
+ target.root.rotation.y=Math.PI
+ p.sprinting=p.moving=true;p.stride=1
+ for(const [type,d] of [['오른훅',.695],['왼훅',.695],['발차기',.995]]){
+  for(let i=0;i<48;i++){
+   p.pos.z+=6.65/60;target.pos.z=p.pos.z+d
+   tick(target)
+   p.swing={type,leg:type==='발차기',target,side:type==='왼훅'?1:-1,running:true,t:.43}
+   tick()
+   assert.ok(contactGap(p)<.002,type)
+  }
+ }
+})
+
+test('spinning heel folds back into the jump and knees absorb the landing',()=>{
+ const {p,state,tick}=fixture(),target=actor(1)
+ target.root.rotation.y=Math.PI;target.pos.z=.985;tick(target)
+ let last,maxStep=0,low=1
+ const kick={target,type:'되돌려차기',leg:true,side:-1,contact:.58}
+ for(let i=0;i<=60;i++){
+  state.air=Math.max(0,.67-i/60)
+  kick.t=i/40
+  p.swing=i<40?kick:null
+  tick()
+  const ankle=p.limbs[0].shoe.getWorldPosition(new V())
+  if(last)maxStep=Math.max(maxStep,last.distanceTo(ankle))
+  if(i>41&&i<50)low=Math.min(low,p.body.position.y)
+  last=ankle
+ }
+ assert.ok(maxStep<.27)
+ assert.ok(low<.83&&p.body.position.y>.89)
+ assert.ok(last.y>.059&&last.y<.073)
+})

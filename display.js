@@ -1,0 +1,67 @@
+// Avoid replacing the multisampled drawing buffer on every resize event.
+// Drawing quality, antialiasing and the original pixel budget are unchanged.
+export function display(renderer,camera,{reset,notice,retry}){
+ const canvas=renderer.domElement,gl=renderer.getContext?.()
+ let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
+ const text=notice.querySelector?.('p')
+ const resize=()=>{dirty=true}
+ const refresh=()=>{
+  dirty=false
+  const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
+  const next=Math.min(1.45,devicePixelRatio,1420/Math.sqrt(x*y))
+  if(x===w&&y===h&&ratio===next)return
+  w=x;h=y;ratio=next
+  camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
+  camera.updateProjectionMatrix()
+  if(renderer.setDrawingBufferSize){
+   renderer.setDrawingBufferSize(x,y,ratio)
+   canvas.style.width=x+'px';canvas.style.height=y+'px'
+  }else{renderer.setPixelRatio(next);renderer.setSize(x,y)}
+ }
+ refresh()
+ canvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault()
+  paused=true;pending=[];reset()
+  if(document.pointerLockElement===canvas)document.exitPointerLock()
+  if(text)text.textContent='그래픽 연결을 복구하고 있습니다. 현재 진행 상황은 유지됩니다.'
+  notice.hidden=false;retry.hidden=true
+  document.body.classList.add('gpuUnavailable')
+  setTimeout(()=>{
+   if(!paused)return
+   if(text)text.textContent='그래픽 연결이 끊겼습니다. 다시 열면 처음부터 시작합니다.'
+   retry.hidden=false;retry.onclick=()=>location.reload()
+  },7000)
+ })
+ // Three.js rebuilds its GPU state before this listener. Keep the existing
+ // physics world and poses, including any unfinished pickup or strike.
+ canvas.addEventListener('webglcontextrestored',()=>{
+  pending=[];paused=false;first=true;dirty=true
+  renderer.shadowMap.needsUpdate=true
+  notice.hidden=true;retry.hidden=false
+  document.body.classList.remove('gpuUnavailable')
+ })
+ document.addEventListener('visibilitychange',()=>{
+  first=true
+  if(document.hidden)reset()
+ })
+ function begin(){
+  if(paused||document.hidden)return false
+  // Do not keep adding frames while the driver is still busy. Never block
+  // the main thread on a GPU wait. Each fence covers one complete render.
+  while(pending.length){
+   const sync=pending[0]
+   if(gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)break
+   gl.deleteSync(pending.shift())
+  }
+  if(pending.length>=2)return false
+  if(dirty)refresh()
+  return true
+ }
+ function end(){
+  if(gl?.fenceSync&&!paused){
+   const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+   if(sync)pending.push(sync)
+  }
+ }
+ return {begin,end,resize,resetTime(){const value=first;first=false;return value}}
+}

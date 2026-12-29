@@ -253,3 +253,20 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
  walk(true);tap('Space');step(2);kick()
  assert.equal(state().p.swing.type,'날아차기')
 })
+
+test('Running through a counter drops the guard, reaches 6.65 m/s and does not move into a closed door',()=>{
+ const {state,step,until,key,up,walk,stop,use}=session(false)
+ use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
+ until(s=>s.story.phase==='counter');step(10)
+ key('KeyQ');step(8)
+ assert.ok(state().p.block>.75)
+ key('ShiftLeft');walk(false);step(7)
+ const z=state().p.pos.z
+ step(6)
+ assert.ok(state().p.sprinting)
+ assert.ok(state().p.stance<.01&&state().p.block<.01)
+ assert.ok(Math.abs((state().p.pos.z-z)/.198-6.65)<.03)
+ up('KeyQ');stop();walk(true)
+ until(s=>s.floors.near(s.p.pos));step(10)
+ assert.ok(state().p.pos.z> -8)
+})

@@ -36,7 +36,7 @@ export function bend(first,second,target,pole,a,b,sign,weight=1){
  second.quaternion.slerp(joint,weight)
 }
 
-const pole=new Vector3(),contact=new Vector3(),ankle=new Vector3(),heel=new Quaternion(),flat=new Quaternion()
+const pole=new Vector3(),contact=new Vector3(),ankle=new Vector3(),heel=new Quaternion(),flat=new Quaternion(),start=new Quaternion()
 export function knuckles(torso,arm,elbow,hand,goal,j,t,amount){
  const open=smooth(t,.08,.37)*(1-smooth(t,.55,.88))
  pole.set(j*(.47+.86*open),-.97+.79*open,-.27)
@@ -48,11 +48,15 @@ export function knuckles(torso,arm,elbow,hand,goal,j,t,amount){
 // The sole is placed in the fighter's frame and the hip rotates around
 // it, instead of dragging the planted shoe along with the pelvis.
 export function support(thigh,shin,shoe,body,x,y,z,yaw,pitch=0,weight=1,kneeUp=0){
+ if(weight<=0)return
+ // Blend the foot in the root frame. Blending in the already interpolated
+ // shin frame makes the ankle rotate twice on a partially extended kick.
+ if(weight<1)start.copy(body.quaternion).multiply(thigh.quaternion).multiply(shin.quaternion).multiply(shoe.quaternion)
  rot.copy(body.quaternion).invert()
  ankle.set(x,y,z).sub(body.position).applyQuaternion(rot)
  pole.set(Math.sin(yaw)*.65,kneeUp*1.48,1-kneeUp*.87).applyQuaternion(rot)
  bend(thigh,shin,ankle,pole,.432,.417,1,weight)
  heel.copy(body.quaternion).multiply(thigh.quaternion).multiply(shin.quaternion).invert()
  flat.setFromAxisAngle(up,yaw).multiply(joint.setFromAxisAngle(hinge,pitch))
- shoe.quaternion.slerp(heel.multiply(flat),weight)
+ shoe.quaternion.copy(heel).multiply(weight<1?start.slerp(flat,weight):flat)
 }

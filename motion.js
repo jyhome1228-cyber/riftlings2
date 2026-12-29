@@ -27,13 +27,14 @@ function load(o,item,reach,t,walk){
   f=o.haul={item,origin:item.start,start:start.clone(),rot:rot.clone(),position:new V(),quaternion:new Q(),grip:new V(),dir:reverse?-1:1}
  }
  const monitor=item.kind==='monitor',chair=item.kind==='chair',s=item.size||1
- const wind=bell(t,.005,.16,.29),drive=ss(t,.145,.335)
+ const wind=bell(t,.005,.133,.285),drive=ss(t,.132,.361)
  const pick=ss(reach,.21,.522),raise=ss(reach,.374,.73)
  const height=monitor?1.968:chair?1.156:1.148+s*.22
  const depth=monitor?-.025:chair?.631:.354+s*.125
  const lift=monitor?.487:chair?.197:.21
- const y=height+.013*abs(walk)-lift*(monitor?ss(t,.231,.335):drive)-(monitor?.048:.07)*wind
- const z=depth+(monitor?.741:chair?.136:.24)*drive-(monitor?.154:.094)*wind
+ const arc=bell(t,.135,.236,.357)
+ const y=height+.013*abs(walk)-lift*(monitor?ss(t,.188,.348):drive)-(monitor?.048:.07)*wind+(monitor?.039:.084)*arc
+ const z=depth+(monitor?.785:chair?.214:.302)*drive-(monitor?.154:.094)*wind
  const pitch=monitor?-1.465-.147*wind+.765*drive:chair?-.035-.22*wind+.33*drive:-.09*wind+.32*drive
  const root=o.root
  const mid=clamp(.561+f.start.y*.5+(item.kind==='pot'?.15:0),.7,1.24)
@@ -65,14 +66,16 @@ function handheld(o,item,reach,t,walk){
  }
  const mug=item.label==='머그컵',book=item.diary||item.label==='책'||item.label==='다이어리'
  f.grip.set(mug?.093:book?-.088:-.14,-.002,mug?0:.063)
- const wind=bell(t,0,.165,.311),drive=ss(t,.15,.326),sway=walk*.024
+ const wind=bell(t,0,.15,.313),drive=ss(t,.143,.348),sway=walk*.024
  const pick=ss(reach,.221,.5)
  f.amount=ss(reach,.021,.218);f.clamp=ss(reach,.185,.29)
  q1.copy(o.root.quaternion).multiply(q2.setFromAxisAngle(right,(mug?-.05:-.24)-wind*.77+drive*.59))
  if(mug)q1.multiply(q2.setFromAxisAngle(up,PI))
  q1.multiply(q2.setFromAxisAngle(forward,.071+sway-.18*wind))
  f.quaternion.slerpQuaternions(f.rot,q1,pick)
- handPoint.set(-.255-.1*wind+.16*drive,1.065+.782*wind+.342*drive-.025*walk,.394-.586*wind+.466*drive)
+ // Lead with the elbow. The wrist describes an arc over the shoulder
+ // rather than cutting through it when the hand starts moving forward.
+ handPoint.set(-.255-.186*wind+.16*drive,1.065+.703*wind+.342*drive+.172*bell(t,.128,.24,.332)-.025*walk,.394-.486*wind+.466*drive)
  o.root.localToWorld(handPoint)
  a.copy(f.grip).applyQuaternion(f.quaternion)
  f.position.lerpVectors(f.start,handPoint.sub(a),pick)
@@ -113,17 +116,20 @@ function palm(o,limb,pt,weight,sideSpread=1,under=-1){
 }
 
 function pace(o,dt){
- if(!o.footwork)o.footwork={x:o.pos.x,z:o.pos.z,phase:0,dx:0,dz:1,run:0}
+ if(!o.footwork)o.footwork={x:o.pos.x,z:o.pos.z,phase:0,dx:0,dz:1,run:0,fast:0}
  const w=o.footwork
  const x=o.pos.x-w.x,z=o.pos.z-w.z,d=hypot(x,z)
  w.x=o.pos.x;w.z=o.pos.z
- const speed=dt>0?d/dt:0,angle=o.root.rotation.y
- w.run=damp(w.run,ss(speed,2.9,4.18),13,dt)
- if(o.moving&&d>.0001){
+ const moving=o.moving||o.swing?.running
+ const speed=moving&&dt>0?d/dt:0,angle=o.root.rotation.y
+ w.run=damp(w.run,ss(speed,2.84,4.18),20,dt)
+ w.fast=damp(w.fast,ss(speed,4.38,6.63),16,dt)
+ w.step=.747+.432*w.run+.49*w.fast
+ if(moving&&d>.0001){
   const dx=(x*C(angle)-z*S(angle))/d,dz=(x*S(angle)+z*C(angle))/d
   w.dx=damp(w.dx,dx,23,dt)
   w.dz=damp(w.dz,dz,23,dt)
-  w.phase=(w.phase+PI*min(d,.18)/(.747+.432*w.run))%(2*PI)
+  w.phase=(w.phase+PI*min(d,.24)/w.step)%(2*PI)
  }
  return w
 }
@@ -145,9 +151,24 @@ export function createPose({p,dist,state}){
  const club=!loaded&&!o.gun&&o.club,driving=club&&swing?.type==='골프채'
  const spin=swing?.type==='되돌려차기',raw=driving?0:swing?.t||0,hitAt=swing?.contact||(spin?.58:.43)
  const t=raw<hitAt?.43*raw/hitAt:.43+.57*(raw-hitAt)/(1-hitAt),knee=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
- const lift=me?max(0,air*(.72-air)*4.75):0
+ // Extending an existing jump for an air attack must not pop the hips
+ // back to takeoff height. Blend the offset out before the strike.
+ let lift=me?max(0,air*(.72-air)*4.75):0
+ let landing=0
+ if(me){
+  if(air>0&&o.prevAir>0&&air>o.prevAir)o.offset=(o.lastLift||0)-lift
+  if(o.prevAir>0&&!air)o.land=.214
+  if(air)o.land=0
+  if(o.land){o.land=max(0,o.land-dt);landing=bell(.214-o.land,0,.064,.214)}
+  o.prevAir=air
+  if(air>0)lift+=(o.offset||0)*(1-ss(t,0,.384))
+  else o.offset=0
+  o.lastLift=lift
+ }
  const w=pace(o,dt),gait=(o.stride||0)*(1-ss(down,0,.12))
- const walk=gait*C(w.phase+.394*w.run),bob=gait*(.5-.5*C(2*w.phase+.68*w.run))
+ const walk=gait*C(w.phase+.394*w.run)
+ const bob=gait*(.5-.5*C(2*w.phase+.68*w.run-.94*w.fast))
+ const running=me&&(o.sprinting||o.moving&&w.run>.58)
  const effort=timing(t),wind=bell(t,0,.153,.337),follow=bell(t,.41,.533,.72)
  const hip=ss(t,.087,.342)*(1-ss(t,.465,.863))
  const transfer=down?1-ss(1.65-down,0,.167):0
@@ -158,12 +179,13 @@ export function createPose({p,dist,state}){
  const depth=item?clamp((1.23-(item.start?.y??1)+(item.kind==='pot'?.33*(item.size||1):0))*.95,.12,1):0
  const fling=o.flight,stagger=down?(o.launchStagger||0)*transfer:fling?ss(fling.range,.68,2.3)*bell(fling.t/fling.duration,0,.284,1):0
  if(!down){o.launchStagger=stagger;o.launchReaction=r}
- const engaged=!seat&&!standing&&!lift&&!o.gun&&!loaded&&!down&&(swing||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
- const guard=(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
- o.block=damp(o.block||0,guard?1:0,18,dt)
- o.stance=damp(o.stance||0,engaged?1:0,13,dt)
+ const engaged=!running&&!seat&&!standing&&!lift&&!o.gun&&!loaded&&!down&&(swing||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
+ const guard=!running&&(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
+ o.block=damp(o.block||0,guard?1:0,running?28:18,dt)
+ o.stance=damp(o.stance||0,engaged?1:0,running?28:13,dt)
  const sprint=swing?.running?bell(t,0,.43,.925):0
- const stance=max(o.stance,effort,wind*.66,club&&o.practice?.82:0),base=stance*(1-gait*.83)
+ const strikeGuard=leg?ss(t,0,.28)*(1-ss(t,.49,.89)):ss(t,0,.21)*(1-ss(t,.41,.73))
+ const stance=max(o.stance,running?strikeGuard:effort,wind*.66,club&&o.practice?.82:0),base=stance*(1-gait*.83)
  const weight=spin?0:leg?-side*(.96*hip+.26*effort):side*(wind*.71-hip*.57)
  const wave=base*S(elapsed*4.6+o.i)
  const contact=ss(t,.12,.43)*(1-ss(t,.51,.8))
@@ -176,17 +198,22 @@ export function createPose({p,dist,state}){
    if(raw===hitAt)swing.impact=aim.clone()
   }
  }
- body.position.set(.022*gait*S(w.phase)+.081*weight+.015*wave,
+ const dash=w.fast*gait*(1-effort)*(1-ss(lift,0,.39))
+ const brace=heavy||finish?.item.bulky
+ const loadThrow=brace?bell(toss,0,.129,.288):0
+ body.position.set(.022*gait*S(w.phase)+.081*weight+.015*wave+.039*windThrow-.053*launch,
   .903-.284*squat-.355*seat-(.056+.056*w.run)*gait+(.041+.069*w.run)*bob+.004*S(elapsed*3+o.i)+lift
-   -base*(.055+.023*wind+.008*wave)-.037*r-.244*dip*depth+.112*stagger-(heavy?.048:0)*windThrow-.034*launch,
-  (knee?.033:leg?.107:.065)*hip-.039*wind-.044*r+.101*dip+.056*launch)
+   -base*(.055+.023*wind+.008*wave)-.037*r-.244*dip*depth+.112*stagger-.074*loadThrow-.034*launch-.094*landing,
+  (knee?.033:leg?-.007:.065)*hip-.039*wind-.044*r+.101*dip+.071*launch-.059*windThrow+.053*dash)
  body.rotation.set(0,-walk*.092-side*(leg?.18:.28)*hip+side*.154*wind,.029*gait*S(w.phase)-.059*weight,'XYZ')
  torso.rotation.set(.35*squat+.064*seat+(bodyBlow?.51:-.21)*r+(leg?(knee?-.07:-.32):.124)*effort+(.052+.145*w.run)*gait,
   -side*((leg?.21:.481)*effort-.31*wind+.075*follow)+walk*.15,-.102*side*effort,'XYZ')
  torso.rotation.y+=.11*base+.253*r*recoil
  torso.rotation.z+=.147*r*recoil
- torso.rotation.x+=.116*base+.024*wave+(.546+.572*depth)*dip-.124*windThrow+.359*launch-.397*stagger
+ torso.rotation.x+=.116*base+.024*wave+(.546+.572*depth)*dip-.124*windThrow+.359*launch-.397*stagger+.119*dash+.139*landing
  head.rotation.set(-.267*r+.07*effort+.082*base-.17*dip,.634*r*recoil-torso.rotation.y*.54,.246*r*recoil,'XYZ')
+ head.rotation.x-=.205*dash+.082*landing
+ body.rotation.y-=.158*windThrow-.193*launch
  if(me){
   const weight=1-effort
   torso.rotation.y+=look*.245*weight
@@ -204,7 +231,7 @@ export function createPose({p,dist,state}){
   const distance=goal.length()
   if(distance>.01)body.position.addScaledVector(goal,contact*clamp(distance-bentKnee.length(),-.07,.07)/distance)
  }
- const rotate=spin?ss(raw,0,.29)*(1-ss(raw,.75,1)):0
+ const rotate=spin?ss(raw,0,.29)*(1-ss(raw,.694,1)):0
  if(spin){
   // The head spots the target before the shoulders; the pelvis trails
   // through take-off, the heel whips round, then the leg folds to land.
@@ -263,20 +290,29 @@ export function createPose({p,dist,state}){
   thigh.rotation.set(-seat*1.53,0,j*.022);shin.rotation.set(seat*1.53,0,0)
   shoe.rotation.set(0,0,0)
   const phase=((w.phase+(j>0?0:PI))%(2*PI))/(2*PI)
-  const plant=.504-.209*w.run,swinging=phase>plant
+  const plant=.504-.209*w.run-.087*w.fast,swinging=phase>plant
   const u=swinging?(phase-plant)/(1-plant):phase/plant
-  const strideLength=(.747+.432*w.run)*2*plant
+  const strideLength=w.step*2*plant
   const stride=(swinging?ss(u,0,.972)-.5:.5-u)*strideLength*gait
   const liftOff=swinging?S(u*PI)*gait:0
   const drive=leg&&!active?effort:active?hip*.37:0
   let x=j*(.116+.072*base+.04*squat+.035*dip)+w.dx*stride
   let z=j*(.145*base+.057*squat)+w.dz*stride+.033*weight
+  if(swinging)z+=w.dz*dash*(.114*bell(u,.38,.79,1)-.081*bell(u,0,.21,.4))
   const toe=j*(.061+.133*base+.58*drive)
   let footPitch=(swinging?.235*(1-ss(u,0,.24))+.54*bell(u,0,.26,.769)-.12*ss(u,.67,.95):.235*ss(u,.659,1)-.12*(1-ss(u,0,.174)))*gait
-  footPitch+=swinging?.415*w.run*bell(u,0,.275,.745)*gait:0
+  footPitch+=swinging?(.415*w.run+.176*w.fast)*bell(u,0,.275,.745)*gait:0
   const heelLift=footPitch>0?.203*S(footPitch):-.076*S(footPitch)
   const plantStrike=sprint*(leg&&!active?1:leg?0:.78)
-  const y=lerp(.061+liftOff*(.074+.193*w.run)+heelLift,.063,plantStrike)
+  let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast)+heelLift,.063,plantStrike)
+  // Briefly take weight off the back heel as the hips drive the throw.
+  // Keep the toe planted about 20 cm in front of the ankle.
+  if(throwing&&j<0){
+   const pivot=(brace?.25:.34)*launch
+   footPitch+=pivot
+   y+=.203*S(pivot)
+   z+=.203*(1-C(pivot))
+  }
   z=lerp(z,j*side<0?.041:-.262,plantStrike)
   footPitch*=1-plantStrike
   if(!swinging&&gait>.63&&!leg&&!seat&&!squat&&!standing&&!down&&o.moving){
@@ -297,21 +333,25 @@ export function createPose({p,dist,state}){
    thigh.rotation.z+=.26*step*swingLeg;shin.rotation.x+=max(0,swingLeg)*step*.71
    thigh.rotation.x-=max(0,swingLeg)*step*.36
   }
+  // Keep the airborne base pose on both legs throughout a kick. Each
+  // leg returns to the current phase of the jump before landing.
+  if(lift||stagger){
+   const tuck=max(ss(lift,0,.47),stagger*.72)
+   thigh.quaternion.slerp(q1.setFromAxisAngle(right,-.98+j*.42),tuck)
+   shin.quaternion.slerp(q1.setFromAxisAngle(right,1.425),tuck)
+   shoe.quaternion.slerp(q1.setFromAxisAngle(right,.42),tuck)
+  }
   if(leg&&active){
-   const load=ss(t,0,.258)*(1-ss(t,.653,.962))
-   const fire=ss(t,.264,.43)*(1-ss(t,.479,.683))
-   const ax=lerp(-1.33,knee?-2.044:fly?-1.718:-1.912,fire)
-   const bendAngle=lerp(1.965,knee?2.61:fly?.258:.193,fire)
-   thigh.rotation.x=lerp(thigh.rotation.x,ax,load)
-   thigh.rotation.z=lerp(thigh.rotation.z,j*(.182-.07*fire),load)
-   shin.rotation.x=lerp(shin.rotation.x,bendAngle,load)
-   shoe.rotation.x=lerp(shoe.rotation.x,knee?.056:.22*fire,load)
-   if(spin){
-    thigh.rotation.set(lerp(thigh.rotation.x,-.89+.966*fire,rotate),-.181*j*rotate,.19*j*rotate)
-    shin.rotation.x=lerp(shin.rotation.x,1.907-.872*fire,rotate)
-    shoe.rotation.x=lerp(shoe.rotation.x,-.391,rotate)
-   }
-   if((spin||swing.target||swing.glassAim)&&fire>0){
+   const load=ss(t,0,.232)*(1-ss(t,.62,.976))
+   const fire=spin?ss(raw,.28,hitAt)*(1-ss(raw,hitAt,.842)):ss(t,.172,.43)*(1-ss(t,.46,.742))
+   // Chamber first. Apply the extension once in the foot solver; doing
+   // it in both spaces bends and straightens the same knee twice.
+   q1.setFromAxisAngle(right,spin?-.854:knee?-1.59:-1.462)
+    .multiply(q2.setFromAxisAngle(forward,j*(spin?.33:.17)))
+   thigh.quaternion.slerp(q1,load)
+   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945),load)
+   shoe.quaternion.slerp(q1.setFromAxisAngle(right,spin?-.391:.137),load)
+   if(fire>0){
     root.worldToLocal(goal.copy(aim))
     if(knee){
      // The strike lands on the front of the flexed knee.
@@ -321,7 +361,7 @@ export function createPose({p,dist,state}){
     }else{
      if(spin){
       // Continue the arc across the target instead of parking the heel.
-      const sweep=j*.354*S(clamp((hitAt-raw)*10.1,-1.57,1.57))
+      const sweep=j*.449*S(clamp((hitAt-raw)*8.33,-1.57,1.57))
       goal.x+=sweep;goal.z-=sweep*sweep*.68
      }
      const pitch=spin?1.26:fly?-1.41:-1.286,yaw=spin?PI+j*.166:j*.122
@@ -331,21 +371,20 @@ export function createPose({p,dist,state}){
      support(thigh,shin,shoe,body,goal.x,goal.y,goal.z,yaw,pitch,fire,spin?-.91:1)
     }
    }
-  }else if(!spin&&(lift||stagger)){
-   const tuck=max(ss(lift,0,.47),stagger*.72)
-   thigh.rotation.x=lerp(thigh.rotation.x,-.98+j*.42,tuck)
-   shin.rotation.x=lerp(shin.rotation.x,1.425,tuck)
-   shoe.rotation.x=lerp(shoe.rotation.x,.42,tuck)
   }
   if(spin&&!active){
    thigh.quaternion.slerp(q1.setFromAxisAngle(right,-1.352).multiply(q2.setFromAxisAngle(forward,j*.13)),rotate)
    shin.rotation.x=lerp(shin.rotation.x,2.127,rotate)
    shoe.quaternion.slerp(q1.setFromAxisAngle(right,.414),rotate)
   }
-  const pump=j*walk*(.411+.286*w.run)*w.dz
-  arm.rotation.set(-.397*seat+pump-.145+gait*(.127+.115*w.run),0,j*(.106+.397*lift),'YXZ')
-  elbow.rotation.set(-.197-seat*1.238-gait*(.217+.849*w.run),0,0)
-  hand.rotation.set(0,0,0);fingers.rotation.z=-j*.188
+  // Recover the hand up beside the ribs while the opposite knee drives
+  // forward. Open the elbow gently on the backswing.
+  const pump=j*walk*(.411+.311*w.run+.431*w.fast)*w.dz
+  const crossing=j*w.dx*gait
+  arm.rotation.set(-.397*seat+pump-.145+gait*(.127+.115*w.run)+.015*dash,
+   -j*dash*(.16-.128*pump),j*(.106+.397*lift+.052*dash)+.308*crossing*walk,'YXZ')
+  elbow.rotation.set(-.197-seat*1.238-gait*(.217+.849*w.run)-dash*(.22-.309*pump),0,0)
+  hand.rotation.set(0,0,0);fingers.rotation.z=-j*(.188+.745*dash)
   if((o.block>.01||stance>.01)&&!o.gun&&!loaded){
    const v=max(o.block,stance*.94)
    goal.set(j*(.145+.027*wind),.514+.124*o.block+.04*j,.28+.043*j)

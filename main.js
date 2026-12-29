@@ -25,7 +25,8 @@ import {strikePoint,contactGap} from './contact.js'
 import {registerDesk,itemName,refill,drink} from './desk-items.js'
 import {clearRagdolls,prepare,collapse,simulate,toss,retrieve} from './rag.js'
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {createBatcher,instanceAccessories} from './gpu.js'
+import {display} from './display.js'
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const scene=new T.Scene, camera=new T.PerspectiveCamera(58,1,.04,90), renderer=startRenderer()
 function startRenderer(){
@@ -39,14 +40,8 @@ function startRenderer(){
 }
 const canvas=renderer.domElement
 document.body.prepend(canvas)
-function resize(){
- camera.aspect=innerWidth/innerHeight
- camera.fov=camera.aspect<.82?72:58
- camera.updateProjectionMatrix()
- renderer.setPixelRatio(min(1.45,devicePixelRatio,1420/Math.sqrt(innerWidth*innerHeight)))
- renderer.setSize(innerWidth,innerHeight)
-}
-resize();onresize=resize
+const screenLoop=display(renderer,camera,{reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
+onresize=screenLoop.resize
 scene.background=new T.Color(0xffedd3)
 scene.fog=new T.FogExp2(0xd5e3ee,.012)
 scene.add(new T.HemisphereLight(0xfff9ef,0xc0ccdf,1.75))
@@ -81,6 +76,7 @@ const city=new T.MeshBasicMaterial({map:skyline,side:T.DoubleSide,fog:false})
 const glass=glazing(),windows=[]
 const items=[]
 const flatPaint=new T.MeshLambertMaterial({vertexColors:true})
+const batch=createBatcher(flatPaint)
 
 let holding=null,throwTime=0,reachTime=0,pendingThrow=false,look=0,tilt=0
 const room=group(scene),steel=0x354352,white=0xe6e5df,wood=0xc09971
@@ -196,25 +192,6 @@ for(const it of items)if(it.kind==='chair'){
  const rect=[v.x,v.z,.25,.24,1.03]
  rect.item=it;it.block=rect;blocks.push(rect)
 }
-// Batch fixed geometry and each rigid limb separately.
-function batch(root){
- const sets=new Map
- for(const m of [...root.children])if(m.isMesh){
- m.updateMatrix();let geo=m.geometry.clone().applyMatrix4(m.matrix)
- // Bake plain opaque paint into vertex colours. Decals and textured
- // finishes retain their own samplers and UVs.
- let mat=m.material
- if(mat.isMeshLambertMaterial&&!mat.map&&!mat.vertexColors&&!mat.transparent&&mat.side===T.FrontSide){
-  const n=geo.attributes.position.count,ink=new Float32Array(3*n)
-  for(let k=0;k<n;k++)mat.color.toArray(ink,k*3)
-  geo.setAttribute('color',new T.BufferAttribute(ink,3))
-  mat=flatPaint
- }
- if(!sets.has(mat))sets.set(mat,[])
- sets.get(mat).push(geo);root.remove(m)
- }
- for(const [mat,gs] of sets)root.add(new T.Mesh(mergeGeometries(gs),mat))
-}
 // Untouched loose props share draw calls. On pickup only the selected
 // copy leaves its batch and follows the hand and the physics body.
 const parked=group(scene),racks=new Map()
@@ -309,6 +286,7 @@ function uniform(role){
  batch(patch);return patch
 }
 const {staff,npcs,guards,all}=occupants,keys=new Set
+instanceAccessories(scene,all)
 const lobby=lobbyEncounter(),supply=equipment(scene,group,mesh,batch)
 const switchFixtures=storeys({items,blocks,floors,hideSlot,shards,propFX})
 let current=3,securityNotice=0,guarded=false,gunMode=false,fireWait=0,chainKick=false,rounds=12,reload=0
@@ -505,7 +483,7 @@ function witness(victim){
 }
 // All damage sources use the same physical sheet. Release the obstruction
 // on the impact frame; the animation of falling pieces continues separately.
-let glassFocus=0,glassFraming=0
+let glassFocus=0,glassFraming=0,runLens=0
 function hitPane(hit,power){
  if(!strikeGlass(hit,power,shards,audio))return false
  const broken=hit.pane.broken
@@ -659,8 +637,13 @@ function move(o,x,z){
  const v=o.pos
  function valid(x,z){return !(o===p&&story.locked&&z< -2.8)&&floors.valid(x,z)&&
  !(o!==p&&lockers.active&&hypot(x-lockers.current.x,z-lockers.current.z)<.95)&&(o===p||(current===1?z<liftZ-16.7:o.reinforcement||z>liftZ-12.7))&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.21&&abs(z-b)<h+.2)&&!all.some(k=>k!==o&&k.hp&&!k.down&&hypot(x-k.pos.x,z-k.pos.z)<.48)}
- if(valid(v.x+x,v.z))v.x+=x
- if(valid(v.x,v.z+z))v.z+=z
+ // Test short substeps, including sprint starts and lunges at low frame rates.
+ const slices=max(1,Math.ceil(hypot(x,z)/.092))
+ x/=slices;z/=slices
+ for(let i=0;i<slices;i++){
+  if(valid(v.x+x,v.z))v.x+=x
+  if(valid(v.x,v.z+z))v.z+=z
+ }
 }
 const dist=o=>o.pos.distanceTo(p.pos)
 function closest(){return npcs.filter(o=>o.hp&&!o.down&&(!gunMode||o.security)&&dist(o)<1.38&&canSee(o.pos,p.pos)).sort((a,b)=>dist(a)-dist(b))[0]}
@@ -670,6 +653,7 @@ function intent(){
  const y=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))-joyY
  return {x,y,moving:hypot(x,y)>.12}
 }
+const WALK_SPEED=2.52,RUN_SPEED=6.65
 const sprintKey=()=>touchRun||keys.has('ShiftLeft')||keys.has('ShiftRight')
 function jump(){
  if(lockers.active||holding||floors.riding||floors.choosing)return
@@ -714,7 +698,7 @@ function attack(kick){
  if(surface&&(!windowHit||surface.distance<windowHit.distance))windowHit=surface
  const type=spin?'되돌려차기':air?'날아차기':kick?(!running&&!windowHit&&kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
  const leg=type.endsWith('차기')||type==='니킥'
- const range=spin?1.33:air?2.18:running?(leg?2.13:1.84):leg?1.64:1.35
+ const range=spin?1.33:air?2.18:running?(leg?2.4:1.94):leg?1.64:1.35
  const target=npcs.filter(o=>{
   if(!o.hp||o.down||gunMode&&!o.security)return false
   const d=dist(o),ahead=(o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz
@@ -732,7 +716,7 @@ function attack(kick){
   p.root.rotation.y=Math.atan2(glassAim.point.x-p.pos.x,glassAim.point.z-p.pos.z)
   glassFocus=1
  }else p.root.rotation.y=PI-heading
- if(air)air=max(air,spin?.67:.49)
+ if(air)air=max(air,spin?.67:.56)
  combo=0
  p.swing={type,target,glassAim,t:0,contact:spin?.58:.43,duration:spin?.66:leg?.56:running?.42:.39,leg,running,side:type==='왼훅'?1:-1}
 }
@@ -922,7 +906,7 @@ function impact(){thud(audio,'shot',.8)}
 function damage(o,k,type,prop=null){
  if(!k.hp||k===p&&(lockers.active||floors.riding))return
  const defended=k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
- const blocked=defended||type!=='사격'&&k===p&&guarded&&!p.swing&&!holding&&!story.waiting
+ const blocked=defended||type!=='사격'&&k===p&&guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting
  const amount=blocked?1:prop?.bulky?(o===p?30:13):o===p?({'오른훅':16,'왼훅':19,'골프채':38,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.security?(type==='사격'?9:7):o.join?4:5+(o.i%5)
  k.hp=max(0,k.hp-amount);k.hit=blocked?.12:.34;k.react=type;k.count++;k.time=2.3
  if(o===kim&&k===p&&story.phase==='strike'){
@@ -1125,7 +1109,8 @@ function update(dt){
  intro(dt);showMessage=max(0,showMessage-dt)
  crashTime=max(0,crashTime-dt);combatPulse=max(0,combatPulse-dt)
  duel=max(0,duel-dt)
- lens=T.MathUtils.damp(lens,!gunMode&&!lockers.active&&(p.swing?.target||duel>.2)?1:0,duel>.2?9:6,dt)
+ runLens=T.MathUtils.damp(runLens,p.sprinting&&!p.swing&&!holding?1:0,8,dt)
+ lens=T.MathUtils.damp(lens,!gunMode&&!lockers.active&&(p.swing?.target||duel>.2&&!p.sprinting)?1:0,duel>.2?8:7,dt)
  haulLens=T.MathUtils.damp(haulLens,holding?.bulky||throwTime?1:0,8,dt)
  shards.update(dt)
  glassFocus=max(0,glassFocus-dt*.77)
@@ -1158,29 +1143,33 @@ function update(dt){
   guarded=false
   if(story.waiting||current===3&&dist(kim)<1.49&&abs(p.pos.x)<.995){x=y=0}
  }
- const direction=PI-yaw
+ const canMove=p.hp&&!rise&&!seated&&!lockers.active&&!floors.riding&&!p.sip
+ const sprint=!!(canMove&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime&&!p.pocket)
+ // The body turns into the stride. The camera stays on the player's bearing.
+ const direction=PI-yaw-(sprint&&!gunMode&&!throwTime?Math.atan2(x,y):0)
  const goal=p.pocket?Math.atan2(supply.cart.position.x-p.pos.x,supply.cart.position.z-p.pos.z):reachTime&&holding?Math.atan2(holding.start.x-p.pos.x,holding.start.z-p.pos.z):direction
  const delta=Math.atan2(S(goal-p.root.rotation.y),C(goal-p.root.rotation.y))
  look=T.MathUtils.damp(look,T.MathUtils.clamp(delta,-1.18,1.18),18,dt)
  tilt=T.MathUtils.damp(tilt,pitch-.15,15,dt)
- if(!seated&&!p.swing&&p.hp&&!lockers.active)p.root.rotation.y+=delta*(1-Math.exp(-dt*(reachTime?12:7)))
+ if(!seated&&!p.swing&&p.hp&&!lockers.active)p.root.rotation.y+=delta*(1-Math.exp(-dt*(sprint?18:reachTime?12:9)))
  p.moving=false
- const sprint=(x||y)&&sprintKey()&&!crouch&&!reachTime&&!p.sip
- p.pace=T.MathUtils.damp(p.pace||0,sprint?1:0,sprint?14:21,dt)
- if(p.hp&&!rise&&!seated&&!lockers.active&&!floors.riding&&(x||y)&&!p.sip){
+ p.pace=T.MathUtils.damp(p.pace||0,sprint?1:0,sprint?23:25,dt)
+ if(canMove&&(x||y)){
   const a=yaw+Math.atan2(x,y),s=p.swing
   const ox=p.pos.x,oz=p.pos.z
-  let speed=(2.52+1.88*p.pace)*dt*min(1,hypot(x,y))
+  let speed=(WALK_SPEED+(RUN_SPEED-WALK_SPEED)*p.pace)*dt*min(1,hypot(x,y))
   if(reachTime)speed*=.12
   else if(s){
    if(!s.done&&(s.target||s.glassAim||s.type==='날아차기'))speed=0
    else if(s.type==='되돌려차기')speed=0
-   else speed*=s.running?(s.done?.58:.93):.51
+   else speed*=s.running?(s.done?.52:.94):.51
   }else if(holding?.bulky)speed*=.69
   else if(crouch)speed*=.44
   move(p,S(a)*speed,-C(a)*speed)
   p.moving=hypot(p.pos.x-ox,p.pos.z-oz)>.0001
  }
+ p.sprinting=sprint&&(p.moving||!!p.swing?.running)
+ if(p.sprinting&&!p.swing)p.combatUntil=0
  for(const o of all)react(o,dt)
  for(const o of all){
 
@@ -1208,9 +1197,9 @@ function update(dt){
   face(o,s.target)
   const d=o.pos.distanceTo(s.target.pos)
   const reach=s.club?1.47:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:.695
-  if(d<(s.club||s.leg?2.2:s.running?1.84:1.56)){
+  if(d<(s.running?(s.leg?2.48:2.03):s.club||s.leg?2.2:1.56)){
    const remaining=max(dt,(contact-s.t)*s.duration)
-   const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?1.55:3),dt*(s.running?6.4:s.leg?6:5))
+   const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?1.55:3),dt*(s.running?7.1:s.leg?6:5))
    move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)
   }
  }
@@ -1332,17 +1321,23 @@ function view(){
   $('grab').textContent=selected.label
   $('tip').textContent=itemName(selected,staff)+'  ·  '+(touch?'집기':'F 집기　R 바꾸기')
  }
+ // Keep the view of the feet clear during a rush or an airborne strike.
+ const attacking=p.sprinting||p.swing||air>0
+ if(!ended&&!story.locked&&attacking&&!holding&&!gunMode&&!nearDoor&&!floors.inCab&&!hiding&&!selected){
+  $('tip').textContent=''
+  $('clubMarker').hidden=true
+ }
  const active=lobby.active&&guards.some(g=>g.hp)&&p.hp&&!ended
  ui.update(active&&lobby.offer(elapsed),(active||gunMode)&&lobby.found&&!!p.hp,gunMode)
 
  let focus=p.pos.clone();focus.y=1.31
  const framing=glassFraming*.97*(1-lens)
- const side=seated?(camera.aspect<.8?.27:.83):floors.riding?0:camera.aspect<.8?.22+.42*framing+.42*lens+.12*haulLens:.4+.98*framing+1.07*lens+.28*haulLens
+ const side=seated?(camera.aspect<.8?.27:.83):floors.riding?0:camera.aspect<.8?.22+.42*framing+.42*lens+.12*haulLens:.4+.98*framing+.84*lens+.28*haulLens
  const shoulder=focus.clone()
  shoulder.x+=C(yaw)*side;shoulder.z+=S(yaw)*side
  focus.lerp(shoulder,floors.clip(focus,shoulder))
  const back=new V(-S(yaw),0,C(yaw))
- let range=seated?2.35:3.1-(camera.aspect<.8?.25:.77)*framing-combatPulse*.44-(camera.aspect<.8?.66:1.39)*lens
+ let range=seated?2.35:3.1+.36*runLens-(camera.aspect<.8?.25:.77)*framing-combatPulse*.44-(camera.aspect<.8?.57:1.12)*lens
  if(carZ< -12.4&&carZ> -17.4){range=1.52;focus.y=1.42}
  if(floors.riding){
   focus.y=1.63
@@ -1364,7 +1359,7 @@ function view(){
   camera.position.y=T.MathUtils.clamp(camera.position.y+range*Math.tan(floors.riding?.01:pitch)+shake*(Math.random()-.5),.23,gunMode?2.03:3.39)
  }
  if(range>=1.29&&!seated&&!floors.riding){
-  const pan=(camera.aspect<.8?.67:1.45)*lens+.17*haulLens+.51*framing
+  const pan=(camera.aspect<.8?.60:1.19)*lens+.17*haulLens+.51*framing
   camera.position.y+=.51*lens
   focus.addScaledVector(back,-1.14*lens)
   focus.x-=C(yaw)*pan;focus.z-=S(yaw)*pan
@@ -1382,7 +1377,7 @@ function view(){
  lockers.view(camera,p,yaw,pitch)
  const sel=nearestItem(),mark=$('pick')
  mark.hidden=true
- if(sel&&!holding&&!lockers.active&&!ended&&!gunMode&& !seated){
+ if(sel&&!attacking&&!holding&&!lockers.active&&!ended&&!gunMode&& !seated){
   const q=sel.node.position.clone().project(camera)
   if(q.z>0&&q.z<1&&abs(q.x)<.95&&abs(q.y)<.85){
    mark.style.left=(50+q.x*50)+'%';mark.style.top=(50-q.y*50)+'%';mark.hidden=false
@@ -1396,17 +1391,24 @@ function view(){
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
  o.root.visible=(cinema&&target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));let v=o.pos.clone();v.y=2.02-.43*(o.seatBlend||0);v.project(camera)
  let x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2
- const show=o.root.visible&&o.hp&&(o.golf||!story.locked&&(!o.seatBlend||o.time>0))&&floors.clear(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<1&&dist(o)<(o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:4.35)&&!used.some(([a,b])=>abs(a-x)<130&&abs(b-y)<70)
+ const speaking=o.time>0
+ const margin=speaking?min(111,innerWidth*.28):50
+ x=max(margin,min(innerWidth-margin,x))
+ const sideHud=x-margin<161||x+margin>innerWidth-161
+ const central=abs(x-innerWidth/2)<margin+94
+ const top=sideHud?90:central?70:44
+ const lineHeight=speaking?(o.msg?.length>13?80:62):24
+ y=max(top+lineHeight,y)
+ const show=o.root.visible&&o.hp&&(o.golf||!story.locked&&(!o.seatBlend||o.time>0))&&floors.clear(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<1&&dist(o)<(o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:4.35)&&!used.some(([a,b,r])=>abs(a-x)<margin+r+5&&abs(b-y)<(speaking?72:44))
  o.tag.hidden=lockers.active||!!o.down||!show||!!(cinema&&target);if(!show)continue
- used.push([x,y])
- const margin=o.time>0?min(124,innerWidth*.29):52
- o.tag.style.left=max(margin,min(innerWidth-margin,x))+'px';o.tag.style.top=max(o.time>0?110:73,y)+'px'
- let bubble=o.tag.firstChild;bubble.textContent=o.time>0?o.msg:''
- bubble.style.background='white'
+ used.push([x,y,margin])
+ o.tag.style.left=Math.round(x)+'px';o.tag.style.top=Math.round(y)+'px'
+ const bubble=o.tag.firstChild
+ const speech=speaking?o.msg:''
+ if(bubble.textContent!==speech)bubble.textContent=speech
  o.tag.lastChild.firstChild.style.width=o.hp/o.maxHP*100+'%'
  o.tag.childNodes[1].nodeValue=o.name+'  '+o.hp
  }
- $('hit').style.top=cinema?'8%':'26%'
  renderer.render(scene,camera)
 }
 addEventListener('pointerdown',startAudio)
@@ -1431,7 +1433,14 @@ onkeydown=e=>{
 }
 onkeyup=e=>{if(e.code==="KeyQ")guarded=false;keys.delete(e.code)}
 onblur=()=>{guarded=false;keys.clear();joyX=joyY=0;touchRun=false;stick.classList.remove('running');stick.firstChild.style.transform=''}
+let lockStarted=-Infinity
+document.addEventListener('pointerlockchange',()=>{
+ lockStarted=performance.now()
+ drag=null
+})
 document.addEventListener('mousemove',e=>{
+ // A browser can emit the initial cursor displacement after locking.
+ if(performance.now()-lockStarted<110&&hypot(e.movementX,e.movementY)>85)return
  // Ignore pointer-lock recenter jumps emitted by some browser/window managers.
  if(!story.waiting&&!floors.riding&&!floors.choosing&&document.pointerLockElement===canvas&&abs(e.movementX)<Math.max(240,innerWidth*.42)&&abs(e.movementY)<Math.max(180,innerHeight*.42)){
   yaw+=e.movementX*.003;pitch=T.MathUtils.clamp(pitch+e.movementY*.002,-.57,.6)}
@@ -1455,8 +1464,8 @@ $('view').onclick=()=>{cinema=!cinema;$('view').textContent=cinema?'근접 ON':'
 let stickControl=null
 const stick=$('stick')
 function joystick(e){
- let r=stick.getBoundingClientRect(),x=e.clientX-r.left-53,y=e.clientY-r.top-53,k=max(32,hypot(x,y))
- touchRun=hypot(x,y)>=(touchRun?43:49)
+ let r=stick.getBoundingClientRect(),x=e.clientX-r.left-(r.width||106)/2,y=e.clientY-r.top-(r.height||106)/2,k=max(32,hypot(x,y))
+ touchRun=hypot(x,y)>=(touchRun?42:48)
  stick.classList.toggle('running',touchRun)
  joyX=x/k;joyY=y/k;stick.firstChild.style.transform='translate('+joyX*32+'px,'+joyY*32+'px)'
 }
@@ -1484,7 +1493,9 @@ $('next').onpointerdown=cycleItem
 $('grab').onpointerdown=grab;$('jump').onpointerdown=jump;$('jab').onpointerdown=()=>attack(false);$('special').onpointerdown=()=>attack(true)
 let last=performance.now()
 function frame(t){
- let rest=min(.19,(t-last)/1000)*(crashTime>.16?.61:1);last=t
+ if(!screenLoop.begin()){requestAnimationFrame(frame);return}
+ if(screenLoop.resetTime())last=t
+ let rest=min(.19,max(0,(t-last)/1000))*(crashTime>.16?.61:1);last=t
  if(floors.choosing)rest=0
  else if(lobby.offer(elapsed))rest*=.46
  if(floors.choosing&&!$('liftPanel').hidden){requestAnimationFrame(frame);return}
@@ -1493,6 +1504,6 @@ function frame(t){
  const dt=min(.034,rest);rest-=dt;shake=max(0,shake-dt*.47);update(dt)
  if(freeze>0||floors.choosing)break
  }
- view();requestAnimationFrame(frame)
+ view();screenLoop.end();requestAnimationFrame(frame)
 }
 frame(last)
