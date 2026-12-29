@@ -1044,8 +1044,15 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge an
  until(s=>s.staff[0].count>0)
  assert.match(state().staff[0].msg,/소식 들었다/)
  assert.ok(state().staff.every(o=>o.count))
+ // Sprint into the opening and roll through the director blocking the aisle.
+ stop()
+ if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:275})
+ else {key('ShiftLeft');walk(true)}
+ until(s=>s.p.pos.z> -3.69)
+ jump();step(2);jump()
+ assert.ok(state().p.roll)
  until(s=>s.nearKit);stop()
- assert.equal(state().action,'kit')
+ until(s=>!s.p.roll);assert.equal(state().action,'kit')
  use();step(26)
  assert.ok(state().lobby.found&&!state().gunMode&&!state().board.weapon.visible)
  const canvas=state().canvas,e={pointerId:3,pointerType:mobile?'touch':'mouse',clientX:90,clientY:212}
@@ -1109,4 +1116,71 @@ for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(inpu
  assert.ok(row[0].pos.x<-.71&&row[2].pos.x>.71)
  assert.match(byId('hit').textContent,/점프 회전킥 · 3명 적중/)
  assert.equal(state().yaw,yaw)
+})
+
+for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobile?'Touch':'PC')+(moving?' advance':'')+' | jump into a two-foot dropkick, one contact, shoulder landing and buffered roll',()=>{
+ const {state,counter,step,jump,kick,hit,until,walk,stop,byId}=session(mobile)
+ counter();step(8)
+ const {p,kim,camera}=state(),heading=camera.quaternion.clone()
+ p.pos.set(0,0,5.38);kim.pos.set(0,0,3.48)
+ kim.root.rotation.y=.43;kim.cd=5
+ if(moving)walk(true)
+ jump();step(7)
+ const at=p.body.position.y
+ assert.ok(at>1.27)
+ assert.equal(byId('special').textContent,'드롭킥')
+ if(moving){hit();stop()}else kick()
+ const s=p.swing
+ assert.ok(s.dive&&s.airborne&&s.target===kim)
+ assert.equal(s.type,'날아차기')
+ assert.equal(state().air,0)
+ step()
+ assert.ok(Math.abs(p.body.position.y-at)<.13,'transition continues the jump')
+ until(()=>s.done)
+ assert.ok(s.landed&&kim.down&&p.down)
+ assert.equal(kim.hp,80)
+ assert.equal(kim.tumble,'dive')
+ const soles=p.limbs.map(l=>l.shoe.localToWorld(p.pos.clone().set(0,-.037,.16)))
+ assert.ok(soles.every(f=>f.y>1.09&&f.distanceTo(kim.pos.clone().setY(f.y))<.36),'both shoes reach the jacket')
+ assert.ok(soles[0].distanceTo(soles[1])>.115)
+ assert.ok(Math.abs(kim.root.rotation.y-.43)<.01,'the first contact does not snap the victim around')
+ kick();hit();step(3)
+ assert.equal(p.swing,s);assert.equal(kim.hp,80)
+ walk(true);jump();step(2);jump();stop()
+ assert.ok(s.rollOut&&!p.roll)
+ until(()=>p.roll)
+ assert.ok(!p.swing&&!p.down&&p.roll.windup)
+ assert.ok(p.body.position.y<.44,'roll starts from the floor')
+ until(()=>!p.roll)
+ assert.ok(p.body.position.y>.71)
+ assert.ok(camera.quaternion.angleTo(heading)<1e-6)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | side view keeps the full iron and both grips in frame through the backswing',()=>{
+ const {state,step,counter,use,tap,byId,hit}=session(mobile)
+ counter();step(8);use();step(3)
+ const {p,kim,camera,club}=state()
+ p.pos.set(0,0,5.42);kim.pos.set(0,0,3.68)
+ p.root.rotation.y=Math.PI;kim.root.rotation.y=.04;kim.cd=6
+ step(5)
+ if(mobile){
+  byId('view').onpointerdown({timeStamp:100})
+  byId('view').onclick({timeStamp:710})
+ }else tap('KeyB')
+ hit()
+ assert.ok(state().cinema&&p.swing.style==='sweep')
+ let frames=0
+ while(p.swing&&frames<35){
+  step()
+  if(!p.swing)break
+  frames++
+  const head=club.localToWorld(p.pos.clone().set(.065,-.995,0))
+  const hands=p.limbs.map(l=>l.hand.getWorldPosition(p.pos.clone()))
+  for(const v of [head,...hands]){
+   v.project(camera)
+   assert.ok(Math.abs(v.x)<.96&&Math.abs(v.y)<.96&&v.z>0&&v.z<1,v.toArray().join())
+  }
+ }
+ assert.ok(frames>=20&&!p.swing)
+ assert.equal(kim.hp,82)
 })

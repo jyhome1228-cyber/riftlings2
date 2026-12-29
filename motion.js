@@ -1,4 +1,4 @@
-import {resetShoulders,hookChain,clubChain,carryChain,jumpChain,brakeStride} from './kinetics.js'
+import {resetShoulders,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride} from './kinetics.js'
 import {pace,runTorso,runArms,recovery} from './stride.js'
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
@@ -243,6 +243,8 @@ export function createPose({p,dist,state}){
  const club=!loaded&&!o.gun&&o.club,driving=club&&swing?.type==='골프채'
  const spin=swing?.type==='되돌려차기',raw=driving?0:swing?.t||0,hitAt=swing?.contact||(spin?.58:.43)
  const t=raw<hitAt?.43*raw/hitAt:.43+.57*(raw-hitAt)/(1-hitAt),knee=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
+ const hook=swing&&!leg&&!driving&&!swing.rear&&!club
+ const grounded=hook||leg&&!club&&(knee||swing.type==='발차기')
  const leap=!me&&fly&&swing.airborne
  const height=leap?kickHeight(raw):0
  // Extending an existing jump for an air attack must not pop the hips
@@ -277,7 +279,7 @@ export function createPose({p,dist,state}){
  // Retract before the combo handoff at .72 so the next hook starts in guard.
  const effort=timing(t)*(1-ss(t,.518,leg?.818:.734))
  const wind=bell(t,0,leg?.164:.144,.332),follow=bell(t,.407,.521,.716)
- const hip=ss(t,leg?.117:.089,.361)*(1-ss(t,.46,leg?.86:.758))
+ const hip=ss(t,leg?.117:.089,.361)*(1-ss(t,.46,leg?.86:hook?.72:.758))
  const turn=bell(t,.067,.372,.723),chamber=leg?bell(t,.014,.229,.438):0
  const transfer=down?1-ss(1.65-down,0,.167):0
  // Absorb a clean blow in stages. The cheek turns first, the ribs follow,
@@ -309,8 +311,8 @@ export function createPose({p,dist,state}){
  const guard=!running&&(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
  o.block=damp(o.block||0,guard?1:0,running?28:18,dt)
  o.stance=damp(o.stance||0,engaged?(lift?ss(t,.765,.975):1):0,running?28:13,dt)
- const sprint=swing?.running?bell(t,0,.43,.925):0
- const strikeGuard=leg?ss(t,0,.28)*(1-ss(t,.49,.89)):ss(t,0,.21)*(1-ss(t,.41,.73))
+ const sprint=swing?.running?bell(t,0,.43,hook?.759:.925):0
+ const strikeGuard=leg?ss(t,0,.28)*(1-ss(t,.49,.89)):ss(t,0,.293)*(1-ss(t,.41,.73))
  const stance=max(o.stance,running?strikeGuard:effort,wind*.66,club&&o.practice?.82:0),base=stance*(1-gait*.83)
  const weight=spin?0:leg?-side*(.95*hip+.21*effort+.49*chamber):side*(wind*.76-hip*.65)
  const wave=base*S(elapsed*4.6+o.i)
@@ -320,13 +322,15 @@ export function createPose({p,dist,state}){
   // the other fighter's head as they recoil or fall through a window.
   // Once the sole has connected the leg retracts in the moving hip frame.
   // A locked world-space point would yank the foot behind a running jump.
-  if(fly&&raw>hitAt&&swing.sole)root.localToWorld(aim.copy(swing.sole))
+  if(grounded&&raw>hitAt&&swing.follow)root.localToWorld(aim.copy(swing.follow))
+  else if(fly&&raw>hitAt&&swing.sole)root.localToWorld(aim.copy(swing.sole))
   else if(raw>hitAt&&swing.impact)aim.copy(swing.impact)
   else{
    contactPoint(o,swing,aim)
    if(raw===hitAt){
     swing.impact=aim.clone()
     if(fly)swing.sole=root.worldToLocal(aim.clone())
+    else if(grounded)swing.follow=root.worldToLocal(aim.clone())
    }
   }
  }
@@ -374,7 +378,8 @@ export function createPose({p,dist,state}){
  }
  if(flow>0)runTorso(o,w,flow)
  if(driving&&me)clubChain(o,swing.t,swing.style)
- else if(swing&&!leg&&!driving&&!swing.rear)hookChain(o,t,side)
+ else if(hook)hookChain(o,t,side,aim)
+ else if(grounded&&leg)kickChain(o,t,side,knee)
  else if(fly&&me&&!club)jumpChain(o,t,side)
  else if((frame||finish)&&!cup&&!seat&&!down)carryChain(o,frame||finish,reach,toss,walk,dip,depth,pitch?1-ss(toss,0,.11):1)
  else if(me&&!swing&&!o.swing&&!club&&!loaded&&!lift&&!down&&!o.roll&&!o.dodge&&!seat&&(flow||w.lean>.001))brakeStride(o,w,flow)
@@ -448,11 +453,11 @@ export function createPose({p,dist,state}){
  }
  if(sprint){
   // Drive off the rear foot; hips travel before the upper body unwinds.
-  body.position.z+=sprint*(leg?.031:.077)
-  body.position.y+=sprint*(leg?.039:-.047)
-  torso.rotation.x+=sprint*(leg?.093:.178)
-  torso.rotation.z-=side*.115*sprint
-  torso.rotation.y-=side*.176*sprint
+  body.position.z+=sprint*(leg?.031:.044)
+  body.position.y+=sprint*(leg?.039:-.016)
+  torso.rotation.x+=sprint*(leg?.093:.024-.182*gait)
+  torso.rotation.z-=side*(leg?.115:.04)*sprint
+  torso.rotation.y-=side*(leg?.176:.074)*sprint
   head.rotation.x-=sprint*.108
  }
  if(fly&&me){
@@ -523,6 +528,7 @@ export function createPose({p,dist,state}){
  const alarm=o.role&&!o.count&&o.startled>elapsed?ss(o.startled-elapsed,0,.42)*ss(3.1-o.startled+elapsed,0,.17):0
  torso.rotation.x-=alarm*.22
  head.rotation.x-=alarm*.11
+ if(grounded)spotStrike(o,t,side,leg)
  if(club)golfFrame(o,swing?.t||0,elapsed,walk,leg,seat,stagger,me)
  o.expression(elapsed,driving?timing(swing.t):effort,max(r,snap,ss(down,0,.27)),o.time>0&&o.hp>0&&o.msg?o.msg:false,o.speechLevel)
  for(const l of limbs){
@@ -578,9 +584,15 @@ export function createPose({p,dist,state}){
    y+=.203*S(pivot)
    z+=.203*(1-C(pivot))
   }
-  z=lerp(z,j*side<0?.041:-.262,plantStrike)
+  z=lerp(z,active?(hook?-.137:-.262):hook?.093:.041,plantStrike)
   footPitch*=1-plantStrike
-  if(!pitch&&!swinging&&gait>.63&&!leg&&!seat&&!squat&&!standing&&!down&&o.moving){
+  if(active&&hook&&plantStrike){
+   const drive=.266*plantStrike
+   footPitch+=drive
+   y+=.196*S(drive)
+   z+=.196*(1-C(drive))
+  }
+  if(!pitch&&!swinging&&gait>.63&&!hook&&!leg&&!seat&&!squat&&!standing&&!down&&o.moving){
    if(!l.plant){
     l.plant=new V(x,0,z)
     root.localToWorld(l.plant)
@@ -615,6 +627,16 @@ export function createPose({p,dist,state}){
    const last=l.lastStep??={}
    last.x=x;last.z=z;last.y=y;last.pitch=footPitch
    last.planted=!swinging&&y<.133;last.leading=phase>.68
+  }
+  if(grounded&&!seat&&!down&&!squat&&(leg?!active:active)){
+   // Roll over the ball, including the offset down to the tread. The
+   // heel turns about that point as the hips unwind, then settles back.
+   const roll=pivot*(leg?.117:.374),hold=1-gait
+   const radius=.19*C(roll)-.061*S(roll)
+   x+=hold*(.038*S(angle)- (radius-.152)*S(toe))
+   z+=hold*(.038*C(angle)- (radius-.152)*C(toe))
+   footPitch=lerp(footPitch,roll,hold)
+   y=lerp(y,.061*C(roll)+.19*S(roll),hold)
   }
   if(me&&club&&!leg&&!seat&&!down&&!o.roll&&!o.dodge){
    // Keep the lead sole fixed, using the forefoot as the trailing pivot.
@@ -653,13 +675,15 @@ export function createPose({p,dist,state}){
   if(leg&&active){
    const load=ss(t,0,.232)*(1-(fly?ss(t,.546,leap?.864:.921):ss(t,.62,.976)))
    const flying=fly&&me
-   const fire=spin?ss(raw,.24,.515)*(1-ss(raw,.646,.873)):
+   const fire=grounded&&!knee?ss(t,.127,.37)*(1-ss(t,.478,.745)):
+    spin?ss(raw,.24,.515)*(1-ss(raw,.646,.873)):
     flying?ss(t,.219,.43)*(1-ss(t,.466,.724)):ss(t,.172,.43)*(1-ss(t,.46,.742))
    // Chamber first. Apply the extension once in the foot solver; doing
    // it in both spaces bends and straightens the same knee twice.
    // Load just outside the kicking hip and open the ankle on recovery.
    // Stagger the knee, heel and foot peaks to avoid a rigid fold.
-   const chamberLift=flying?bell(t,.03,.223,.47)+.67*bell(t,.464,.676,.909):0
+   const chamberLift=flying?bell(t,.03,.223,.47)+.67*bell(t,.464,.676,.909):
+    grounded&&!knee?.83*bell(t,.015,.219,.445)+.76*bell(t,.485,.685,.925):0
    const retract=flying?bell(t,.506,.731,.924):0
    q1.setFromAxisAngle(right,spin?-.854:knee?-1.59:-1.462-.54*chamberLift)
     .multiply(q2.setFromAxisAngle(forward,j*(spin?.33:.17+.118*chamberLift)))
@@ -674,7 +698,15 @@ export function createPose({p,dist,state}){
      q1.setFromUnitVectors(a.copy(bentKnee).normalize(),local.normalize())
      thigh.quaternion.slerp(q1,fire);shin.rotation.x=lerp(shin.rotation.x,kneeFlex,fire)
     }else{
-     if(spin){
+     if(grounded){
+      // Do not hold the foot on a moving target. Drive the sole through
+      // the jacket, then pull the heel back under the knee before landing.
+      const past=t-.43
+      const reach=past<0?1.52*past:1.52*past*(1-ss(t,.43,.5))-.34*ss(t,.48,.714)
+      goal.z+=reach
+      goal.y+=.41*reach-.17*ss(abs(past),.046,.257)
+      goal.x+=j*.112*ss(abs(past),0,.226)
+     }else if(spin){
       // Continue the arc across the target instead of parking the heel.
       const sweep=j*clamp((hitAt-raw)*8.62,-1.41,1.41)
       const radius=clamp(goal.z,.61,.89)
@@ -823,7 +855,9 @@ export function createPose({p,dist,state}){
    arm.rotation.x=lerp(arm.rotation.x,-.31,flinch)
    arm.rotation.z=lerp(arm.rotation.z,-.24,flinch)
   }
-  if(swing?.rear&&active)rearStrike(o,l,t)
+  if(grounded&&!active)cover(o,l,t)
+  else if(hook&&active)arcHook(o,l,t,aim)
+  else if(swing?.rear&&active)rearStrike(o,l,t)
   else if(strike&&!leg){
    goal.copy(aim)
    const lateral=j*(.197*bell(t,.085,.269,.432)-.094*ss(t,.43,.59))

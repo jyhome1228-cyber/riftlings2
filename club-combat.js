@@ -68,7 +68,8 @@ export function traceClub(o,s,actors,clear,hit){
     const h=y+t*dy,top=1.71-.41*(k.seatBlend||0)
     const radius=(h>top-.2?.178:.273)+(t>.91?.084:.012)
     if(h>top+.085||h<.48||(rx-dx*t)**2+(rz-dz*t)**2>radius*radius)continue
-    hits.add(k);hit(k)
+    hits.add(k)
+    hit(k,x+dx*t,h,z+dz*t)
     if(hits.size===limit)break
    }
   }

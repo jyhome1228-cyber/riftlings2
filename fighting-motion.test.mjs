@@ -1,0 +1,150 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Group,Vector3 as V,Quaternion} from 'three'
+import {createPose} from './motion.js'
+import {contactGap,strikePoint} from './contact.js'
+import {catchImpact,impactPose} from './impact-pose.js'
+
+function part(parent,x=0,y=0){
+ const node=new Group()
+ parent?.add(node)
+ node.position.set(x,y,0)
+ return node
+}
+function actor(i){
+ const root=part(),body=part(root),torso=part(body),head=part(torso,0,.58)
+ const limbs=[-1,1].map(j=>{
+  const arm=part(torso,j*.218,.505),elbow=part(arm,0,-.31),hand=part(elbow,0,-.29)
+  const thigh=part(body,j*.108),knee=part(thigh,0,-.432)
+  return {j,arm,elbow,hand,fingers:part(hand,0,-.09),thigh,knee,shoe:part(knee,0,-.417)}
+ })
+ return {i,root,body,torso,head,limbs,pos:root.position,floor:part(),hp:100,hit:0,expression(){}}
+}
+function setup(d=.695){
+ const p=actor(0),target=actor(1),state={air:0,rise:0,look:0,tilt:0,elapsed:0}
+ p.stance=1;p.combatUntil=6
+ target.pos.z=d;target.root.rotation.y=Math.PI
+ const pose=createPose({p,dist:()=>p.pos.distanceTo(target.pos),state:()=>state})
+ function step(dt){
+  state.elapsed+=dt
+  pose(target,dt);pose(p,dt)
+ }
+ function start(type,running=false){
+  const leg=type==='발차기'||type==='니킥'
+  return p.swing={type,side:type==='왼훅'?1:-1,leg,contact:.43,duration:leg?.56:.39,target,t:0,running}
+ }
+ return {p,target,step,start}
+}
+function monitor(p,limit){
+ const joints=[p.body,p.torso,p.head,...p.limbs.flatMap(l=>[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.shoe])]
+ const prev=joints.map(()=>new Quaternion())
+ let first=true
+ return ()=>{
+  joints.forEach((node,i)=>{
+   if(!first)assert.ok(prev[i].angleTo(node.quaternion)<limit,'joint '+i+' jumped in '+p.swing.type+' at '+p.swing.t)
+   prev[i].copy(node.quaternion)
+  })
+  first=false
+ }
+}
+
+for(const type of ['오른훅','왼훅','발차기','니킥'])test(type+' protects the jaw, pivots on the tread and drives through the contact plane',()=>{
+ const {p,start,step}=setup(type==='니킥'?.55:type==='발차기'?.995:.695)
+ const s=start(type),dt=s.duration/200,check=monitor(p,.134)
+ const off=p.limbs.find(l=>l.j!==s.side)
+ const pivot=p.limbs.find(l=>l.j===(s.leg?-s.side:s.side)).shoe
+ const tread=()=>pivot.localToWorld(new V(0,-.061,.19))
+ let anchor,before,after
+ for(let i=0;i<=200;i++){
+  s.t=i/200;step(dt);check()
+  if(i===0)anchor=tread()
+  assert.ok(tread().distanceTo(anchor)<.0035,'support slipped at '+s.t)
+  if(i===84)before=strikePoint(p)
+  if(i===88)after=strikePoint(p)
+  if(i===86){
+   assert.ok(contactGap(p)<.002)
+   assert.ok(pivot.localToWorld(new V(0,-.061,-.067)).y>.021)
+  }
+  if(i>=60&&i<=102){
+   const jaw=p.head.localToWorld(new V(0,.11,.075))
+   const guard=off.hand.localToWorld(new V(0,-.09,0)).sub(jaw)
+   assert.ok(guard.x*off.j>.1&&guard.z>.11&&guard.length()<.238)
+   const gaze=new V(0,0,1).applyQuaternion(p.head.getWorldQuaternion(new Quaternion()))
+   assert.ok(gaze.z>.97)
+  }
+ }
+ const speed=after.sub(before).divideScalar(4*dt)
+ if(!s.leg)assert.ok(-s.side*speed.x>3)
+ if(type==='발차기')assert.ok(speed.z>2.1)
+})
+
+test('both hooks hand off at the live combo threshold without snapping, including a raised guard',()=>{
+ for(const mode of ['close','guard','seated']){
+  const {p,target,start,step}=setup(mode==='close'?.51:.695)
+  if(mode==='guard'){target.count=1;target.cd=1.2;target.block=1}
+  if(mode==='seated')target.seatBlend=1
+  const check=monitor(p,.164)
+  for(const type of ['오른훅','왼훅','발차기']){
+   const s=start(type)
+   if(s.leg)target.pos.z=.995
+   for(let i=0;i<=145;i++){
+    s.t=i/200;step(s.duration/200);check()
+    if(i===86)assert.ok(contactGap(p)<.002)
+   }
+  }
+ }
+})
+
+test('a running hook releases the contact in the moving frame without twisting the elbow over',()=>{
+ for(const n of [40,50,60,70]){
+  const {p,target,start,step}=setup()
+  p.sprinting=p.moving=true;p.stride=1;p.stance=0
+  for(let i=0;i<n;i++){p.pos.z+=6.65/60;target.pos.z=p.pos.z+.695;step(1/60)}
+  const s=start(n%20===0?'오른훅':'왼훅',true),dt=s.duration/200,check=monitor(p,.24)
+  for(let i=0;i<=200;i++){
+   s.t=i/200;p.pos.z+=(s.t<=.43?5.4:3.46)*dt
+   if(i<=86)target.pos.z=p.pos.z+.695
+   step(dt);check()
+   if(i===86)assert.ok(contactGap(p)<.002)
+  }
+ }
+})
+
+test('An interrupted strike keeps both arm sockets, follows the short yaw arc and releases the pose',()=>{
+ const k=actor(1),l=k.limbs[0]
+ k.hit=.34;k.body.position.y=.92
+ k.root.rotation.y=-3.03
+ l.arm.position.z=.123;l.elbow.rotation.x=-1.35
+ k.swing={leg:true}
+ catchImpact(k,-.64,'왼훅',undefined,5)
+ k.swing=null
+ function frame(t){
+  l.arm.position.z=0;l.elbow.rotation.x=0
+  k.torso.rotation.set(0,0,0);k.head.rotation.set(0,0,0)
+  impactPose(k,5+t)
+  return k.root.rotation.y
+ }
+ assert.equal(frame(0),-3.03)
+ assert.ok(Math.abs(l.elbow.rotation.x+1.35)<1e-6)
+ assert.equal(l.arm.position.z,.123)
+ const early=frame(.029)
+ assert.ok(k.head.rotation.y<-.17&&k.torso.rotation.y<0)
+ assert.ok(Math.abs(early+3.03)<.04)
+ const mid=frame(.097)
+ assert.ok(mid<early&&l.arm.position.z>0&&l.arm.position.z<.123)
+ assert.ok(Math.abs(frame(.204)+Math.PI+.64)<1e-6)
+ assert.equal(l.arm.position.z,0)
+ frame(.22);k.root.rotation.y=1
+ assert.equal(frame(.23),1)
+})
+
+test('Opposite hooks turn the neck in opposite directions, and a seated hit stays seated',()=>{
+ function neck(type,seatBlend){
+  const k=actor(1)
+  k.hit=.34;k.body.position.y=.92;k.seatBlend=seatBlend
+  catchImpact(k,0,type,null,0);impactPose(k,.036)
+  return k.head.rotation.y
+ }
+ assert.ok(neck('왼훅',0)<0&&neck('오른훅',0)>0)
+ assert.equal(neck('왼훅',1),0)
+})

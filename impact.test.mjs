@@ -91,3 +91,12 @@ test('A diving impact has an independent low resonance, heavier contact pause an
  assert.ok(dive.weight>kick.weight&&dive.stop>kick.stop&&dive.stop<.11)
  assert.equal(strikeFeedback(null,'발차기',{blocked:true,dive:true}).kind,'guard')
 })
+
+test('Airborne and sprinting dropkicks share one hit stop, separate from one-foot strikes',()=>{
+ const air=strikeFeedback(null,'날아차기',{dive:true})
+ const sprint=strikeFeedback(null,'발차기',{dive:true,running:true})
+ assert.equal(air.kind,'dive')
+ assert.deepEqual(air,sprint)
+ assert.ok(air.stop>strikeFeedback(null,'날아차기').stop)
+ assert.ok(air.stop>strikeFeedback(null,'뒤돌려차기').stop)
+})

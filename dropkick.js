@@ -12,12 +12,18 @@ const goal=new Vector3(),ankle=new Vector3(),palm=new Vector3(),pole=new Vector3
 // One clock drives the shoe contact, hit stop, two landings and recovery.
 // The striker rolls off a shoulder and can move before the victim stands.
 const duration=1.49,hit=.328,land=.708
-export function beginDive(o){
+export function beginDive(o,air=0){
  const s=o.swing
  s.dive=true
  s.duration=duration
  s.contact=hit/duration
  s.windup=windup(o)
+ if(air>0){
+  // Enter from the actual jump parabola. Never replay a crouched takeoff
+  // after a player queues the strike at the apex or during descent.
+  s.takeoff={y:s.windup.hip.y,velocity:clamp((air*2-.72)*4.75,-1.72,3.42),
+   height:1.133+.185*ss(air,0,.39)}
+ }
  s.heading=o.root.rotation.y
  s.slide=0
 }
@@ -28,7 +34,7 @@ export function beginDive(o){
 export function diveTravel(o,dt,move){
  const s=o.swing,t=s.t*duration
  const k=s.target
- if(t<.126&&k?.hp&&!k.down){
+ if(t<(s.takeoff?.077:.126)&&k?.hp&&!k.down){
   const delta=Math.atan2(k.pos.x-o.pos.x,k.pos.z-o.pos.z)-s.heading
   s.heading+=clamp(Math.atan2(sin(delta),cos(delta)),-dt*3,dt*3)
  }
@@ -41,11 +47,11 @@ export function diveTravel(o,dt,move){
   if(target){
    const depth=(target.x-o.pos.x)*dx+(target.z-o.pos.z)*dz
    step=clamp((depth-(s.glassAim?.855:.992))/max(slice,hit-t,.0001),-1.61,7.15)*slice
-  }else step=6.47*slice
+  }else step=(s.takeoff&&!s.fast?4.66:6.47)*slice
  }else{
   const u=min(1,(t+dt-hit)/.562)
   const ease=1-(1-u)**3
-  step=(ease-s.slide)*(s.landed?.52:1.16)
+  step=(ease-s.slide)*(s.landed?.52:s.takeoff&&!s.fast?.82:1.16)
   s.slide=ease
   // Stop short of the body if a pillar blocked the opponent's flight.
   if(s.landed)step=min(step,max(0,o.pos.distanceTo(k.pos)-1.04))
@@ -97,19 +103,22 @@ export function contactDust(origin,heading){
 function brace(o,l,t,w,roll,rise){
  const {arm,elbow,hand,j}=l
  const lead=j===1
- const brace=ss(t,lead?.365:.407,lead?.659:.722)
- const gather=ss(t,lead?.86:.93,lead?1.12:1.2)
- const sweep=pulse(t,.036,.335,.684)
- const height=1.18+.15*sweep
- palm.set(j*(.31+.47*sweep+.19*brace-.2*gather),
-  lerp(height,lead?.082+.119*ss(t,.846,.957):.158,brace)+rise*.865+(lead?0:.426*roll),
-  .26-.82*sweep-.662*brace+(lead?.325:.625)*gather)
+ const brace=ss(t,lead?.366:.417,lead?.675:.724)
+ const gather=ss(t,lead?.928:.91,lead?1.147:1.189)
+ const sweep=pulse(t,.026,.317,.63)
+ // The arm on the landing side opens first. Keep the opposite arm
+ // flexed over the ribs instead of extending both arms symmetrically.
+ const riseHand=lead?.059+.239*ss(t,.868,.999):.186+.394*roll
+ palm.copy(arm.position).applyQuaternion(q.copy(inverse).invert()).add(o.body.position)
+ palm.x=lerp(palm.x+j*(.113+(lead?.283:.128)*sweep),j*(.484-.184*gather),brace)
+ palm.y=lerp(palm.y-.304+(lead?.137:.429)*sweep,riseHand+.865*rise,brace)
+ palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep,-.367+(lead?.29:.631)*gather,brace)
  palm.sub(o.body.position).applyQuaternion(inverse)
  const radius=palm.distanceTo(arm.position)
- if(radius>.516)palm.sub(arm.position).setLength(.516+.069*Math.tanh((radius-.516)/.069)).add(arm.position)
- pole.set(j*.722,.02,-.774).applyQuaternion(inverse)
+ if(radius>.474)palm.sub(arm.position).setLength(.474+.105*Math.tanh((radius-.474)/.105)).add(arm.position)
+ pole.set(j*.722,-.388*(1-brace),-.774).applyQuaternion(inverse)
  bend(arm,elbow,palm,pole,.31,.29,-1,w)
- const plant=brace*(1-ss(t,lead?.847:.794,lead?.959:.97))
+ const plant=brace*(1-ss(t,lead?.875:.794,lead?1.008:.97))
  q.copy(o.body.quaternion).multiply(o.torso.quaternion).multiply(arm.quaternion).multiply(elbow.quaternion)
  pole.set(0,-1,0).applyQuaternion(q)
  if(plant&&pole.y<0){
@@ -128,14 +137,14 @@ export function divePose(o){
  const {swing:s,body,torso,head}=o
  const t=s.t*duration
  const w=1-ss(t,1.242,duration)
- const push=pulse(t,0,.064,.179)
- const reach=ss(t,.057,hit)
+ const push=s.takeoff?0:pulse(t,0,.064,.179)
+ const reach=ss(t,s.takeoff?.012:.057,hit)
  const smack=ss(t,hit,land),bounce=pulse(t,land,.773,.875)
  const roll=pulse(t,.746,1.035,1.348)
  const braceSide=pulse(t,.39,.682,.892)
- const curl=ss(t,.83,1.121),rise=ss(t,1.045,1.42)
+ const curl=ss(t,.817,1.171),rise=ss(t,1.045,1.42)
  const chamber=pulse(t,.05,.18,hit)
- const drive=ss(t,.151,hit)*(1-ss(t,hit+.011,.55))
+ const drive=ss(t,.152,hit)*(1-ss(t,hit+.014,.558))
  // Cache the shoe's destination in the actor frame before the victim
  // launches. Never stretch the thigh or chase a receding body.
  if(t<=hit+.0001||!s.sole){
@@ -148,38 +157,49 @@ export function divePose(o){
   goal.z=clamp(goal.z,.604,.93)
   if(t>=hit-.0001)s.sole=goal.clone()
  }else goal.copy(s.sole)
- const extend=ss(t,.101,hit)
- const flight=t<hit?.326*(1-((hit-t)/hit)**2):.326-.974*min(1,((t-hit)/(land-hit))**2)
- const y=.828-.105*push+flight+.052*bounce+.178*curl+.534*rise
+ const extend=ss(t,.118,hit)
+ const u=min(1,t/hit),peak=s.takeoff?.height??1.154
+ const y0=s.takeoff?
+  lerp(s.takeoff.y,peak,ss(u,0,1))+s.takeoff.velocity*hit*u*(1-u)**2:
+  .828-.105*push+.326*(1-(1-u)**2)
+ const y=y0-(peak-.18)*clamp((t-hit)/(land-hit),0,1)**2+.052*bounce+.178*curl+.534*rise
  const z=.06*reach-.131*smack+.108*rise
  body.position.lerp(palm.set(.077*roll,y,z),w)
  rotate(body,0,.144*chamber-.199*roll,.042*roll-.065*braceSide,w)
- rotate(torso,.194+.225*push-1.382*reach-.302*smack+.139*bounce+2.029*curl-.539*rise,
+ rotate(torso,.194+.225*push-1.503*reach-.181*smack+.139*bounce+2.029*curl-.539*rise,
   .194*chamber-.316*roll+.101*braceSide,.113*reach-.191*roll-.099*braceSide,w)
- rotate(head,-.074+.674*reach-.28*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
+ rotate(head,-.074+.763*reach-.369*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
  // Tighten the hip/thigh alignment for unusually tall or low targets.
  ankle.set(0,soleY,soleZ).applyQuaternion(q.setFromEuler(e.set(-1.405,-.053,0,'YXZ')))
  goal.sub(ankle)
  ankle.copy(goal).sub(body.position).sub(palm.set(-.108,0,0).applyQuaternion(body.quaternion))
  const distance=ankle.length()
- if(distance>.831)body.position.addScaledVector(ankle,drive*min(distance-.831,.137)/distance)
+ if(distance>.001)body.position.addScaledVector(ankle,drive*clamp(distance-.836,-.118,.137)/distance)
  inverse.copy(body.quaternion).multiply(torso.quaternion).invert()
  for(const l of o.limbs){
   const {j,thigh,knee,shoe}=l,lead=j<0
-  const kick=ss(t,lead?.098:.143,hit)
+  const kick=ss(t,lead?.127:.147,hit)
   const gather=ss(t,lead?.859:.96,lead?1.148:1.269)
-  const up=ss(t,lead?.061:.082,hit)
+  const up=ss(t,s.takeoff?0:lead?.038:.054,lead?.185:.208)
   const low=ss(t,lead?.456:.421,lead?.871:.765)
   const lift=pulse(t,.02,.145,hit)
-  const spread=(lead?0:.173)*drive
+  const spread=(lead?0:.157)*drive
   const x=lerp(j*(.134+.073*smack-.064*gather),goal.x+spread,drive)
-  const z=lerp(j*.167-.168*lift,.727,kick)
-  const depth=lerp(lerp(z,goal.z-(lead?0:.065),drive),lead?.209:-.068,gather)
-  const h=.078+up*(1-low)*(.895+(lead?.077:0))+.032*bounce+.133*pulse(t,.948,1.093,1.241)
-  const height=lerp(h,goal.y-(lead?0:.11),drive)
-  const anklePitch=.205*lift-1.405*extend*(1-gather)
-  const pitch=lerp(anklePitch,.04*gather,rise)
-  support(thigh,knee,shoe,body,x,height,depth,j*(.053+.133*smack),pitch,w,up*(1-gather))
+  // Draw both heels underneath the hips, then lead with the knees.
+  // Extension and recoil are offset slightly between the two boots.
+  const recoil=ss(t,hit+.014,lead?.546:.518)
+  const reachZ=goal.z-(lead?0:.016)
+  const z0=lerp(j*.132,lead?.071:-.033,up)
+  const check=s.landed?pulse(t,hit+.015,.501,.736):0
+  const z=lerp(lerp(z0,reachZ,kick),.727,recoil)-check*(lead?.095:.144)
+  const depth=lerp(z,lead?.209:-.068,gather)
+  const heelBack=s.takeoff?body.position.y-(lead?.641:.724):.078
+  const tuck=lerp(heelBack,body.position.y-(lead?.403:.462),up)
+  const h=.078+(1-low)*(.895+(lead?.077:0))+.032*bounce+.133*pulse(t,.948,1.093,1.241)
+  const height=lerp(lerp(tuck,goal.y-(lead?0:.074),kick),h,recoil)+check*(lead?.042:.093)
+  const anklePitch=.431*lift-(1.405-.159*check)*extend*(1-gather)
+  const pitch=lerp(anklePitch,.04*gather,rise)+.129*pulse(t,lead?1.09:1.13,lead?1.17:1.192,1.27)
+  support(thigh,knee,shoe,body,x,height,depth,j*(.053+.133*smack),pitch,w,kick*(1-gather))
   // The right shoulder opens on takeoff. The opposite shoulder takes
   // the landing before the hips start rolling into the recovery.
   clavicle(l,w*(j*.014*braceSide+.017*chamber),w*(.023*roll-.026*drive+j*.027*braceSide))
@@ -187,7 +207,11 @@ export function divePose(o){
  }
  if(s.windup){
   const from=1-ss(t,0,.157)
-  body.position.lerp(s.windup.hip,from)
+  if(s.takeoff){
+   body.position.x=lerp(body.position.x,s.windup.hip.x,from)
+   body.position.z=lerp(body.position.z,s.windup.hip.z,from)
+  }else body.position.lerp(s.windup.hip,from)
+  for(const [socket,rest] of s.windup.shoulders)socket.lerp(rest,from)
   for(const [node,rotation,previous] of s.windup.rotations){
    const a=node.quaternion,sign=a.dot(previous)<0?-1:1
    previous.set(sign*a.x,sign*a.y,sign*a.z,sign*a.w)

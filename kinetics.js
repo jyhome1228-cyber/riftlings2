@@ -1,4 +1,6 @@
-import {MathUtils} from 'three'
+import {MathUtils,Quaternion,Vector3} from 'three'
+import {bend} from './combat.js'
+import {fistLength} from './contact.js'
 
 const {smoothstep:ss}=MathUtils
 const {max,min,sin,sqrt}=Math
@@ -20,28 +22,121 @@ export function resetShoulders(o){
 // A hook starts from the ball of the rear foot. The pelvis uncoils through
 // the rib cage, then the shoulder advances as the ear tucks behind it.
 // Markers are relative to the same .43 contact as the hand solver.
-export function hookChain(o,t,j){
+export function hookChain(o,t,j,goal){
  const load=pulse(t,0,.129,.298)
  const drive=pulse(t,.097,.321,.501)
  const chest=pulse(t,.156,.394,.623)
  const follow=pulse(t,.41,.545,.751)
- const recoil=pulse(t,.534,.669,.841)
+ const recoil=pulse(t,.534,.628,.723)
  const {body,torso,head}=o
  body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil)
  body.position.y-=.047*load+.021*drive+.021*follow
  body.position.z+=.032*drive-.026*load+.018*follow
  body.rotation.y+=j*(.098*load-.136*drive+.087*recoil)
  torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil)
- torso.rotation.z+=j*(.156*load-.119*chest+.118*recoil)
- torso.rotation.x+=.092*load+.066*follow-.033*recoil
+ torso.rotation.z+=j*(.124*load+.134*chest+.083*follow+.063*recoil)
+ torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil
  head.rotation.x+=.073*chest-.041*follow
  head.rotation.z-=j*(.122*load-.132*chest+.094*recoil)
  head.rotation.y-=j*(.184*load-.117*drive-.112*chest-.09*follow+.135*recoil)
+ // Shorten the wind-through against an upraised guard. Leave space for
+ // the forearm instead of folding the wrist back into its own shoulder.
+ const depth=o.root.worldToLocal(aim.copy(goal)).z
+ const crowd=(1-ss(depth,.295,.593))*ss(t,.112,.412)*(1-ss(t,.516,.703))
+ body.position.z-=.089*crowd
+ body.rotation.y+=j*.087*crowd
+ torso.rotation.x-=.154*crowd
+ torso.rotation.y+=j*.331*crowd
  const reach=pulse(t,.188,.43,.714)
  for(const l of o.limbs){
   const active=l.j===j
-  clavicle(l,active?.032*reach-.014*load:.013*load+.004*chest,
-   active?.054*reach-.029*load-.012*recoil:.022*load-.024*chest+.023*follow)
+  clavicle(l,active?.043*reach-.014*load:.013*load+.004*chest,
+   active?.054*reach-.029*load-.012*recoil-.026*crowd:.022*load-.024*chest+.023*follow)
+ }
+}
+
+const up=new Vector3(0,1,0),across=new Vector3(1,0,0)
+const aim=new Vector3(),pole=new Vector3(),armSpace=new Quaternion()
+const jaw=new Vector3(),gaze=new Quaternion(),q=new Quaternion()
+
+// Keep the chin tucked, with the eyes following the opponent rather than
+// the rotation of the rib cage. All vectors are in the fighter's own frame.
+export function spotStrike(o,t,j,kick){
+ const brace=ss(t,0,.127)*(1-ss(t,.559,.724))
+ armSpace.copy(o.body.quaternion).multiply(o.torso.quaternion)
+ if(brace){
+  gaze.copy(armSpace).invert().multiply(q.setFromAxisAngle(up,-j*.037))
+   .multiply(q.setFromAxisAngle(across,kick?.127:.121))
+  o.head.quaternion.slerp(gaze,brace)
+ }
+ jaw.set(0,.109,.077).applyQuaternion(o.head.quaternion).add(o.head.position)
+  .applyQuaternion(armSpace).add(o.body.position)
+ armSpace.invert()
+}
+
+// Bring the defending hand to the cheek before the attack crosses centre.
+// Solving in the fighter frame keeps the elbow down when the shoulder recedes.
+export function cover(o,l,t){
+ const w=ss(t,0,.245)*(1-ss(t,.545,.722))
+ if(!w)return
+ const {arm,elbow,j}=l
+ aim.copy(jaw)
+ aim.x+=j*.136;aim.y-=.04;aim.z+=.144+.081*pulse(t,.034,.16,.303)
+ aim.sub(o.body.position).applyQuaternion(armSpace)
+ pole.set(j*.29,-1,-.235).applyQuaternion(armSpace)
+ bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,w)
+}
+
+// Carry velocity across contact. A smooth interpolation ending at the target
+// would stop the fist at precisely the frame it is meant to be fastest.
+export function arcHook(o,l,t,point){
+ const {arm,elbow,hand,j,fingers}=l
+ const engage=ss(t,.006,.248)*(1-ss(t,.46,.707))
+ if(!engage)return
+ const rotate=pulse(t,.135,.389,.551)
+ const load=pulse(t,0,.171,.427)
+ const retract=ss(t,.43,.59)
+ const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
+ // Lift the fist outside its shoulder and swing inwards. The opponent
+ // moves between wind-up and contact, so sample their face every frame.
+ aim.copy(jaw)
+ aim.x+=j*(.178+.172*load)
+ aim.y-=.064+.022*load
+ aim.z+=.251-.061*load
+ if(strike){
+  o.root.worldToLocal(pole.copy(point))
+  const sweep=(.43-t)*1.81*pulse(t,.182,.387,.594)
+  pole.x+=j*sweep
+  pole.z-=.72*sweep*sweep+.072*retract
+  pole.y-=.028*retract
+  aim.lerp(pole,strike)
+ }
+ aim.sub(o.body.position).applyQuaternion(armSpace)
+ pole.set(j*(.38+.86*rotate),-.999+.984*rotate,-.191+.099*rotate).applyQuaternion(armSpace)
+ bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,engage)
+ hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*.57*rotate,engage)
+ fingers.rotation.z=MathUtils.lerp(fingers.rotation.z,-j*2.25,engage)
+}
+
+// Drive the belt line off a bent supporting knee. The upper body opens
+// later and counters the kicking hip as the foot chambers a second time.
+export function kickChain(o,t,j,knee){
+ const {body,torso}=o
+ const gather=pulse(t,0,.125,.307)
+ const thrust=pulse(t,.172,.433,.656)
+ const catchFoot=pulse(t,.617,.769,.981)
+ const amount=knee?.56:1
+ body.position.x-=j*amount*(.023*gather+.027*thrust-.017*catchFoot)
+ body.position.y-=.036*gather+.038*catchFoot
+ body.position.z+=amount*(.071*thrust-.018*gather-.016*catchFoot)
+ body.rotation.y+=j*amount*(.097*gather-.156*thrust+.064*catchFoot)
+ body.rotation.z-=j*amount*(.091*thrust-.039*catchFoot)
+ torso.rotation.y+=j*amount*(.27*pulse(t,.24,.467,.716)-.094*gather)
+ torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot)
+ for(const l of o.limbs){
+  const same=l.j===j
+  clavicle(l,.012*gather+(same?-.023:.021)*thrust,
+   (same?.029:-.012)*gather+(same?-.049:.042)*thrust)
  }
 }
 

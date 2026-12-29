@@ -274,3 +274,32 @@ test('queued return, overhead and airborne kick inherit the live grip without a 
   }
  }
 })
+
+test('Full swing draws both hands past the hip line and releases the iron after the hips and ribs',()=>{
+ const player=actor(0),iron=createGolfClub()
+ const input={rise:0,air:0,elapsed:0,look:0,tilt:0}
+ const tick=createPose({p:player,dist:()=>1.735,state:()=>input})
+ equipClub(iron,player)
+ const s=player.swing={type:'골프채',style:'sweep',side:-1,club:true,duration:swings.sweep.duration}
+ const dt=s.duration/400,hips=[],ribs=[],grips=[],heads=[],speeds=[]
+ let previous
+ for(let i=0;i<=172;i++){
+  s.t=i/400;input.elapsed+=dt
+  tick(player,dt)
+  const grip=iron.getWorldPosition(new T.Vector3())
+  const head=iron.localToWorld(new T.Vector3(.065,-.995,0))
+  hips.push(player.body.rotation.y)
+  ribs.push(player.torso.rotation.y)
+  grips.push(grip.z);heads.push(head.z)
+  speeds.push(previous?head.distanceTo(previous)/dt:0)
+  previous=head
+  const face=player.head.localToWorld(new T.Vector3(0,.13,0))
+  const shaft=new T.Line3(grip,head)
+  assert.ok(shaft.closestPointToPoint(face,true,new T.Vector3()).distanceTo(face)>.2)
+ }
+ const peak=a=>a.indexOf(Math.min(...a))
+ assert.ok(peak(hips)<peak(ribs)&&peak(ribs)<peak(heads))
+ assert.ok(peak(grips)+8<peak(heads))
+ assert.ok(Math.min(...grips)<-.18&&Math.min(...heads)<-.9)
+ assert.ok(speeds[172]>40&&speeds[172]>1.45*speeds[144])
+})
