@@ -1,3 +1,4 @@
+import {routing,insults} from './pursuit.js'
 import seoul from './seoul.js'
 import {portrait,skinMat,fabric} from './human.js'
 import {form,panel} from './detail.js'
@@ -191,6 +192,7 @@ function batch(root){
 }
 batch(room)
 prepare(blocks)
+const pursue=routing(blocks)
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
 sun.castShadow=true
@@ -257,7 +259,7 @@ function actor(i,name,x,z,maxHP,coat,line){
  root.traverse(n=>{if(n.isMesh)n.castShadow=n.receiveShadow=true});const tag=document.createElement('div');tag.className='tag';document.body.append(tag)
  tag.innerHTML='<span></span>'+name+'<i><em></em></i>'
  if(!i)tag.hidden=true;const floor=mesh(scene,shadow,x,.009,z,1.13,.75,1,new T.PlaneGeometry());floor.rotation.x=-PI/2
- return {expression,root,body,torso,head,limbs,tag,floor,pos:root.position,name,i,hp:maxHP,maxHP,line,home:z,phase:0,hit:0,cd:0,count:0,fall:0,time:0,warn:0}
+ return {expression,root,body,torso,head,limbs,tag,floor,pos:root.position,name,i,hp:maxHP,maxHP,line,home:z,phase:0,hit:0,cd:0,count:0,fall:0,time:0}
 }
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
 const npcs=['김 부장','이 사원','최 과장','한 대리','정 차장','윤 사원','오 팀장'].map((n,i)=>actor(i+1,n,[0,.4,-3.3,3.4,-5.1,5.2,.1][i],[1.23,-3.3,.22,.23,-3,-3,5.1][i],[120,60,100,80,110,70,100][i],[0x505760,0x93aabb,0x735b50,0x60817b,0x4b5064,0xac8b72,0x495a6a][i],['박 대리, 오늘 야근 가능하지?','저 먼저 갈게요!','최종본 다시 주세요.','점심값 보내셨죠?','보고서 어디까지 됐어요?','단톡 봤어요?','회의 딱 5분만!'][i]))
@@ -298,8 +300,8 @@ function attack(kick){
  if(p.swing&&air&&!kick&&!p.swing.leg){p.swing=null;queueHook=false}
  if(p.swing){if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
  crouch=false
- const type=air?'날아차기':kick?'발차기':combo>0?'왼훅':'오른훅'
- const leg=type.endsWith('차기')
+ const type=air?'날아차기':kick?(closest()&&dist(closest())<.75?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
+ const leg=type.endsWith('차기')||type==='니킥'
  const target=npcs.filter(o=>o.hp&&dist(o)<(air?2.18:leg?1.64:1.35)).sort((a,b)=>dist(a)-dist(b))[0]
  if(target)face(p,target)
  else p.root.rotation.y=PI-yaw
@@ -312,26 +314,26 @@ function nearestItem(){
 }
 function grab(){
  if(seated||rise||p.swing||throwTime||!p.hp)return
- if(holding){if(reachTime>0){pendingThrow=true;return}throwTime=.38;return}
+ if(holding){if(reachTime>0){pendingThrow=true;return}throwTime=.54;return}
  const it=nearestItem()
  if(!it){$('hit').textContent='물건에 더 가까이 가세요';notice=.85;return}
  if(it.b)retrieve(it.b)
- it.b=null;holding=it;reachTime=.58
+ it.b=null;holding=it;reachTime=.78
  it.start=it.node.position.clone();it.rot=it.node.quaternion.clone()
 }
 function updateItems(dt){
  if(holding){
  const hand=p.limbs[0].hand
  reachTime=max(0,reachTime-dt)
- const lift=T.MathUtils.smoothstep(.58-reachTime,.19,.51)
+ const lift=T.MathUtils.smoothstep(.78-reachTime,.31,.64)
  const dest=hand.localToWorld(new V(.03,-.065,holding.title?.054:0))
  holding.node.position.lerpVectors(holding.start,dest,lift)
  holding.node.position.y+=.103*S(lift*PI)
  const rot=new T.Quaternion().setFromEuler(new T.Euler(holding.title?-.29:0,p.root.rotation.y,holding.title?-.1:0,'YXZ'))
  holding.node.quaternion.slerpQuaternions(holding.rot,rot,lift)
- if(!reachTime&&pendingThrow){pendingThrow=false;throwTime=.38}
+ if(!reachTime&&pendingThrow){pendingThrow=false;throwTime=.54}
  throwTime=max(0,throwTime-dt)
- if(!p.hp||throwTime>0&&throwTime<.19){
+ if(!p.hp||throwTime>0&&throwTime<.23){
  const dir=new V(S(yaw),.19-pitch*.6,-C(yaw)).normalize()
  holding.b=toss(holding.node,dir.multiplyScalar(p.hp?10:0))
  holding.live=true;holding=null;pendingThrow=false;reachTime=0
@@ -359,7 +361,7 @@ function impact(low){
  const src=audio.createBufferSource();src.buffer=n;src.connect(audio.destination);src.start()
 }
 function damage(o,k,type){
- const amount=o===p?({'오른훅':16,'왼훅':19,'발차기':24,'날아차기':32,'던지기':18})[type]:5+o.i
+ const amount=o===p?({'오른훅':16,'왼훅':19,'니킥':22,'발차기':24,'날아차기':32,'던지기':18})[type]:5+o.i
  k.hp=max(0,k.hp-amount);k.hit=.34;k.react=type;k.count++;k.time=2.3
  const lines=[
  ['이 자식아, 지금 뭐 해!','야, 이게 미쳤나!','인사팀 불러!','아오, 허리야!'],
@@ -377,13 +379,13 @@ function damage(o,k,type){
  shake=.052;freeze=.054;impact(type.endsWith('차기'))
  $('hit').textContent=(k===p?'피격':type)+'  −'+amount;notice=.53
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
- if(!k.hp){k.warn=0;k.swing=null;collapse(k,a)}
+ if(!k.hp){k.swing=null;collapse(k,a)}
 }
 function pose(o,dt){
  const {root,body,head,torso,limbs,swing}=o
- const seat=o===p?(seated?1:rise):0, walk=(o.stride||0)*S(o.phase),r=S(PI*Math.pow(1-o.hit/.34,.49))
+ const seat=o===p?(seated?1:T.MathUtils.smoothstep(rise,.52,.92)):0, walk=(o.stride||0)*S(o.phase),r=S(PI*Math.pow(1-o.hit/.34,.49))
  const squat=o===p&&crouch?1:0;const f=o.fall,tw=swing?.t||0, power=swing?min(1,tw/.43,(1-tw)/.57):0
- const leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
+ const kneeStrike=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
  const lift=o===p?Math.max(0,air*(.72-air)*4.75):0
  const wind=swing?S(PI*min(1,tw/.34)):0
  const gait=o.stride||0
@@ -392,12 +394,14 @@ function pose(o,dt){
  body.position.y=.91-.29*squat-.36*seat+.019*abs(walk)+.004*S(elapsed*3+o.i)+lift
  body.position.x=.024*gait*C(o.phase)
  body.rotation.set(0,-walk*.096,.035*gait*C(o.phase))
- torso.rotation.set(.31*squat+.06*seat+(o.react==='발차기'?.49:-.19)*r+(leg?-.34:.11)*effort+.08*gait,-side*(.47*effort-.45*wind)+walk*.19-.31*o.warn,-.12*side*effort)
+ torso.rotation.set(.31*squat+.06*seat+(['발차기','니킥'].includes(o.react)?.49:-.19)*r+(leg?(kneeStrike?-.08:-.34):.11)*effort+.08*gait,-side*(.47*effort-.45*wind)+walk*.19,-.12*side*effort)
  head.rotation.set(-.23*r+.08*effort,.85*r*recoil-torso.rotation.y*.58,.28*r*recoil)
  if(o===p){
- const weight=1-effort,stretch=S(PI*reachTime/.58)
+ const weight=1-effort,stretch=S(PI*reachTime/.78)
  torso.rotation.y+=look*.29*weight
- torso.rotation.x+=stretch*.49
+ torso.rotation.x+=stretch*.51+.4*S(PI*min(1,(1-rise)/.53))
+ if(rise){torso.rotation.y+=Math.sign(seatX)*.47*S(PI*rise);body.position.y+=.023*abs(S(4*PI*rise))}
+ if(throwTime)torso.rotation.y+=.42*S(2*PI*throwTime/.54)
  head.rotation.y+=look*.65*weight
  head.rotation.x+=tilt*.8*weight+stretch*.27
  }
@@ -405,20 +409,33 @@ function pose(o,dt){
  for(let {j,arm,elbow,hand,fingers,thigh,knee:shin} of limbs){
  const strike=j===side?effort:0
  const bend=max(0,-j*C(o.phase))*gait
- thigh.rotation.x=-.87*squat-seat*1.53+j*walk*.46-.13*bend-(leg?strike*(fly?1.68:1.91):0)-(lift&&(!leg||j!==side)?lift*.75:0)
+ thigh.rotation.x=-.87*squat-seat*1.53+j*walk*.46-.13*bend-(leg?strike*(kneeStrike?2.02:fly?1.68:1.91)+(j===side?wind:0)*.92:0)-(lift&&(!leg||j!==side)?lift*.75:0)
  thigh.rotation.z=j*(.017+.1*strike)
- shin.rotation.x=1.7*squat+seat*1.53+bend*.79+(leg?strike*.26+wind*1.26:0)+(lift&&j!==side?lift*1.46:0)
- arm.rotation.set(-.39*seat-j*walk*.36-.16-o.warn*.77-.58*effort,0,j*(.108+.31*effort+.49*lift),'YXZ')
- elbow.rotation.set(-.2-seat*1.24-o.warn*1.3-effort*.9-gait*.22,0,0)
+ shin.rotation.x=1.7*squat+seat*1.53+bend*.79+(leg?strike*(kneeStrike?1.92:.26)+(j===side?wind:0)*1.26:0)+(lift&&j!==side?lift*1.46:0)
+ if(o===p&&rise&&rise<.6){
+ const step=S(PI*rise/.6),swingLeg=S(4*PI*rise)*j
+ thigh.rotation.z+=.26*step*swingLeg;shin.rotation.x+=max(0,swingLeg)*step*.71
+ thigh.rotation.x-=max(0,swingLeg)*step*.36
+ }
+ arm.rotation.set(-.39*seat-j*walk*.36-.16-.58*effort,0,j*(.108+.31*effort+.49*lift),'YXZ')
+ elbow.rotation.set(-.2-seat*1.24-effort*.9-gait*.22,0,0)
  if(o===p&&j===-1&&(holding||throwTime)){
- const stretch=S(PI*reachTime/.58)
- arm.rotation.x=throwTime?-1.8-.92*S(PI*(throwTime-.19)/.38):-.53-stretch*.89
+ const stretch=S(PI*reachTime/.78)
+ const prep=T.MathUtils.smoothstep(.54-throwTime,0,.21),release=T.MathUtils.smoothstep(.54-throwTime,.20,.33),settle=T.MathUtils.smoothstep(throwTime,0,.21)
+ arm.rotation.x=throwTime?-.16+settle*(-.37-1.98*prep+.91*release):-.53-stretch*.89
  arm.rotation.z=-.12-stretch*.19
- elbow.rotation.x=throwTime?-.39:-1.15+.99*stretch
+ elbow.rotation.x=throwTime?-.2-settle*(.95+.38*prep-1.22*release):-1.15+.99*stretch
  }
  hand.rotation.set(0,0,0)
- fingers.rotation.z=-j*(.16+1.92*min(1,effort*2+wind+o.warn*3))
- if(o===p&&holding&&j===-1)fingers.rotation.z=.95
+ fingers.rotation.z=-j*(.16+1.92*min(1,effort*2+wind))
+ if(o===p&&holding&&j===-1){
+ fingers.rotation.z=.18+.84*T.MathUtils.smoothstep(.78-reachTime,.24,.39)
+ const aim=torso.worldToLocal(holding.start.clone()).sub(arm.position)
+ const blend=T.MathUtils.smoothstep(.78-reachTime,0,.31)*T.MathUtils.smoothstep(reachTime,0,.47)
+ arm.rotation.y+=Math.atan2(aim.x,aim.z)*blend
+ arm.rotation.x+=(-Math.acos(T.MathUtils.clamp(-aim.y/Math.max(.01,aim.length()),-1,1))-arm.rotation.x)*blend
+ arm.rotation.z*=1-blend
+ }
  if(strike&&!leg){
  const target=swing.target
  const aim=target?target.head.localToWorld(new V(-j*.056,.122,.065)):new V()
@@ -441,7 +458,8 @@ function update(dt){
  let x=axis('KeyD','KeyA')+joyX,y=axis('KeyW','KeyS')-joyY
  yaw+=axis('ArrowRight','ArrowLeft')*dt*2
  if((x||y)&&seated)stand()
- if(rise){rise=max(0,rise-dt*2);p.pos.x=exitX+(seatX-exitX)*rise;p.pos.z=seatZ+.54*S(rise*PI)}
+ if(rise){rise=max(0,rise-dt/1.12);const step=T.MathUtils.smoothstep(1-rise,.39,1)
+ p.pos.x=seatX+(exitX-seatX)*step;p.pos.z=seatZ+.31*S(step*PI)}
  const direction=PI-yaw
  const goal=reachTime&&holding?Math.atan2(holding.start.x-p.pos.x,holding.start.z-p.pos.z):direction
  const delta=Math.atan2(S(goal-p.root.rotation.y),C(goal-p.root.rotation.y))
@@ -466,10 +484,19 @@ function update(dt){
  if(abs(delta)>.045){o.root.rotation.y=delta>0?0:PI;move(o,0,Math.sign(delta)*dt*.49);o.moving=true}
  }
  if(o.count&&o.hit<.16)face(o,p)
- if(o.count>=2&&!o.swing){
- if(o.warn>0){o.warn=max(0,o.warn-dt);if(!o.warn){o.swing={type:'주먹',target:p,t:0,duration:.38};o.cd=1.12}}
- else if(d<1.04&&o.cd<0)o.warn=.62
- else if(d>.76&&!o.hit){move(o,S(o.root.rotation.y)*dt*1.54,C(o.root.rotation.y)*dt*1.54);o.moving=true}
+ if(o.count&&!o.swing&&p.hp&&o.hit<.14){
+ if(o.time<=0&&elapsed>(o.nextShout||0)){
+ o.shouts=(o.shouts||0)+1;o.msg=insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.63;o.nextShout=elapsed+2.45+Math.random()*.94
+ }
+ if(d<.89&&o.cd<=0){o.swing={type:'주먹',target:p,t:0,duration:.39};o.cd=1.32}
+ else if(d>.68){
+ const a=d<1.15?Math.atan2(p.pos.x-o.pos.x,p.pos.z-o.pos.z):pursue(o.pos,p.pos,elapsed)
+ o.root.rotation.y=a
+ const step=min(d-.68,dt*(d>2.3?2.82:1.86)),old=o.pos.clone()
+ move(o,S(a)*step,C(a)*step)
+ if(o.pos.distanceTo(old)<.002)move(o,C(a)*step*(o.i%2?1:-1),-S(a)*step*(o.i%2?1:-1))
+ o.moving=true
+ }
  }
  }
  o.stride=T.MathUtils.damp(o.stride||0,o.moving?1:0,13,dt);o.phase+=dt*(o===p?keys.has("ShiftLeft")?13:9:5)*o.stride
@@ -478,14 +505,14 @@ function update(dt){
  if(s.type==="날아차기"&&!s.target&&s.t<.43)move(o,S(o.root.rotation.y)*3*dt,C(o.root.rotation.y)*3*dt)
  if(s.t<.43&&s.target?.hp){
  face(o,s.target)
- let d=o.pos.distanceTo(s.target.pos),reach=s.leg?1.035:.64
+ let d=o.pos.distanceTo(s.target.pos),reach=s.type==='니킥'?.56:s.leg?1.035:.64
  if(s.leg&&d<reach){const back=max(-dt*3,d-reach);move(o,S(o.root.rotation.y)*back,C(o.root.rotation.y)*back)}
  if(d>reach&&d<(s.leg?2.2:1.41)){let step=min(dt*(s.leg?6:5),d-reach);move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)}
  }
  s.t=min(1,s.t+dt/s.duration)
  if(!s.done&&s.t>=.43){
  s.done=true;s.t=.43
- if(s.target?.hp&&dist(o===p?s.target:o)<(s.leg?1.19:.92))damage(o,s.target,s.type)
+ if(s.target?.hp&&dist(o===p?s.target:o)<(s.type==='니킥'?.76:s.leg?1.19:.92))damage(o,s.target,s.type)
  }
  if(s.t>=1){
  o.swing=null
@@ -499,7 +526,8 @@ function update(dt){
  $('hp').textContent=p.hp+' HP';$('bar').style.width=p.hp+'%';$('score').textContent='DOWN　'+down+' / 7'
  ended=p.fall===1||npcs.every(o=>o.fall===1)
  if(ended&&document.pointerLockElement)document.exitPointerLock();let target=closest(),touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
- $('tip').textContent=ended?(p.hp?'전원 다운':'체력 소진')+' · 다시 출근하기':seated?(touch?'터치':'E')+'　의자에서 일어나기':rise?'일어나는 중':holding?holding.label+' · '+(touch?'던지기':'F 던지기'):npcs.some(o=>o.warn)?'반격! 뒤로 피하세요':target?target.name+'　'+(air?'날아차기':combo?'왼훅':'오른훅'):nearestItem()?(touch?'집기':'F')+'　'+nearestItem().label:'직원에게 다가가세요'
+ $('special').textContent=target&&dist(target)<.75?'니킥':'발차기'
+ $('tip').textContent=ended?(p.hp?'전원 다운':'체력 소진')+' · 다시 출근하기':seated?(touch?'터치':'E')+'　의자에서 일어나기':rise?'일어나는 중':holding?holding.label+' · '+(touch?'던지기':'F 던지기'):target?target.name+'　'+(air?'날아차기':combo?'왼훅':'오른훅'):nearestItem()?(touch?'집기':'F')+'　'+nearestItem().label:'직원에게 다가가세요'
 }
 function view(){
  let focus=p.pos.clone();focus.y=1.31
@@ -526,8 +554,8 @@ function view(){
  o.tag.hidden=!show||!!(cinema&&target);if(!show)continue
  used.push([x,y])
  o.tag.style.left=max(77,min(innerWidth-77,x))+'px';o.tag.style.top=max(80,y)+'px'
- let bubble=o.tag.firstChild;bubble.textContent=o.warn?'반격 준비!':o.time>0?o.msg:''
- bubble.style.background=o.warn?'#ff9268':'white'
+ let bubble=o.tag.firstChild;bubble.textContent=o.time>0?o.msg:''
+ bubble.style.background='white'
  o.tag.lastChild.firstChild.style.width=o.hp/o.maxHP*100+'%'
  o.tag.childNodes[1].nodeValue=o.name+'  '+o.hp
  }
