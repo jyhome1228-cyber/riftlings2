@@ -67,6 +67,7 @@ function handheld(o,item,reach,t,walk){
  }
  const mug=item.label==='머그컵',book=item.diary||item.label==='책'||item.label==='다이어리'
  f.grip.set(mug?.093:book?-.088:-.14,-.002,mug?0:.063)
+ if(item.cosmetic)f.grip.set(-.018,0,.012)
  const wind=bell(t,0,.15,.313),drive=ss(t,.143,.348),sway=walk*.024
  const pick=ss(reach,.221,.5)
  f.amount=ss(reach,.021,.218);f.clamp=ss(reach,.185,.29)
@@ -286,6 +287,9 @@ export function createPose({p,dist,state}){
   head.rotation.x+=seat*(.043+.067*S(elapsed*1.2+o.i))
   head.rotation.y+=seat*.115*S(elapsed+o.i)
  }
+ const alarm=o.role&&!o.count&&o.startled>elapsed?ss(o.startled-elapsed,0,.42)*ss(3.1-o.startled+elapsed,0,.17):0
+ torso.rotation.x-=alarm*.22
+ head.rotation.x-=alarm*.11
  if(club)golfFrame(o,swing?.t||0,elapsed,walk,leg,seat,stagger,me)
  o.expression(elapsed,driving?timing(swing.t):effort,max(r,ss(down,0,.27)),o.time>0)
  for(const l of limbs){
@@ -472,6 +476,11 @@ export function createPose({p,dist,state}){
    bend(arm,elbow,goal,pole,.31,.345,-1,reach)
    fingers.rotation.z=lerp(fingers.rotation.z,-.35-.62*sweep,reach)
    hand.rotation.y=reach*.33
+  }else if(o.role&&!o.count&&((alarm&&(!loaded||j===1))||seat)){
+   goal.set(j*(.15+.08*alarm),(.68+.64*alarm)+(seat?0:.22),.29)
+   root.localToWorld(goal)
+   palm(o,l,goal,seat||alarm,.65,-1)
+   fingers.rotation.z=-j*.24
   }else if(seat&&!me){
    const tap=elapsed*11+o.i*1.7+j*2.1
    goal.set(j*(.149+.027*S(tap*.15)),.862+.012*S(tap),.586+.02*C(tap*.23))

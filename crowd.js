@@ -1,8 +1,9 @@
+import {visitors} from './washroom.js'
 import {roster} from './tenants.js'
 
 // Share geometry, facial meshes and DOM labels across visits. The floor's
 // own records only keep identity, health, position and settled ragdoll poses.
-export function crowd(actor,p,uniform) {
+export function crowd(actor,p,uniform,style=()=>{}) {
  const models=[],records=new Map(),npcs=[],guards=[],staff=[],all=[p]
  function transforms(nodes){
   return nodes.map(n=>[n.position.clone(),n.quaternion.clone()])
@@ -33,7 +34,7 @@ export function crowd(actor,p,uniform) {
    if(o.gun)o.gun.removeFromParent()
   }
   npcs.length=staff.length=guards.length=0;all.length=1
-  if(!records.has(floor))records.set(floor,roster(floor).map(r=>({...r,maxHP:r.hp})))
+  if(!records.has(floor))records.set(floor,roster(floor).concat(visitors(floor)).map(r=>({...r,maxHP:r.hp})))
   for(const r of records.get(floor))add(r)
  }
  function add(r){
@@ -49,6 +50,8 @@ export function crowd(actor,p,uniform) {
    o.homePos.set(r.x,0,r.z)
    if((o.security||o.unarmedGuard)&&!base.badge)base.badge=uniform(o)
    if(base.badge)base.badge.visible=!!(o.security||o.unarmedGuard)
+   style(base,o)
+   if(o.role&&!r.last&&!r.rest)o.root.rotation.y=o.role==='seat'?Math.PI/2:o.role==='partner'?0:o.role==='date'?Math.PI:0
    o.suit.color.set(r.coat)
    o.tag.hidden=true
    o.tag.firstChild.textContent=''
@@ -56,7 +59,7 @@ export function crowd(actor,p,uniform) {
    o.tag.className='tag'+(r.security||r.unarmedGuard?' security':r.client?' client':'')
    o.root.visible=o.floor.visible=true
    o.floor.position.set(o.pos.x,.009,o.pos.z)
-   ;(r.security?guards:staff).push(o)
+   if(!r.role)(r.security?guards:staff).push(o)
    npcs.push(o);all.push(o)
    return o
  }

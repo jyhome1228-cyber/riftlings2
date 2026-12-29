@@ -4,6 +4,7 @@ import {swings,nextSwing,swingVictims} from './club-combat.js'
 import {gestures,advanceMove,inLane,evading} from './gestures.js'
 import {agilityPose,windup} from './agility.js'
 import {tumblePose} from './tumble.js'
+import {rally} from './washroom.js'
 import {opening,callColleagues,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub,unequipClub} from './golf.js'
 import {departments,remark,insult,liftReinforcements} from './tenants.js'
@@ -231,6 +232,15 @@ for(const row of racks.values()){
 }
 batch(room)
 const floors=buildFloors(scene,mesh,batch,city,steel,white,oak,oval,group,texture)
+for(const [cosmetic,x,label,color] of [['powder',3.7,'쿠션 팩트',0xeab7ab],['lip',4.72,'립스틱',0xad234b]]){
+ const node=group(scene,x,.82,-21.96)
+ const round=new T.CylinderGeometry(.5,.5,1,18)
+ const w=cosmetic==='lip'?.044:.15
+ mesh(node,0x342736,0,0,0,w,.053,w,round)
+ mesh(node,0xdcac66,0,.028,0,w,.009,w,round)
+ mesh(node,color,0,.052,0,w*.9,.041,w*.9,round)
+ items.push({node,label,cosmetic})
+}
 floors.panes.push(...windows)
 const shards=createSplinters(scene)
 const lockers=createLockers({scene,mesh,batch})
@@ -274,7 +284,20 @@ function actor(i,name,x,z,maxHP,coat,line){
  return {suit,expression,root,body,torso,head,limbs,tag,floor,pos:root.position,name,i,hp:maxHP,maxHP,line,home:z,homePos:root.position.clone(),phase:0,hit:0,cd:0,count:0,fall:0,time:0}
 }
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
-const occupants=crowd(actor,p,uniform)
+const occupants=crowd(actor,p,uniform,(base,o)=>{
+ base.styles??={}
+ for(const node of Object.values(base.styles))node.visible=false
+ const kind=o.role==='clean'?'grey':['partner','powder','lip'].includes(o.role)?'long':null
+ if(!kind)return
+ if(!base.styles[kind]){
+  const hair=base.styles[kind]=group(base.head),gray=kind==='grey',tone=gray?0xada9a4:0x382622
+  oval(hair,tone,0,.113,-.027,.137,.106,.136)
+  oval(hair,tone,0,gray?.1:-.039,-.126,.104,gray?.084:.208,.087)
+  for(const j of [-1,1])oval(hair,tone,j*.1,.023,-.023,.039,gray?.085:.144,.085)
+  batch(hair)
+ }
+ base.styles[kind].visible=true
+})
 function uniform(role){
  const patch=group(role.torso)
  const symbol=new T.MeshBasicMaterial({map:texture(g=>{
@@ -942,7 +965,7 @@ function updateItems(dt){
   if(!p.hp||throwTime>0&&throwTime<=.23)release(p,!p.hp)
  }
  throwTime=max(0,throwTime-dt)
- for(const o of staff){
+ for(const o of npcs){
   if(o.holding){
    attach(o,o.holding)
    o.reachTime=max(0,o.reachTime-dt)
@@ -1019,7 +1042,10 @@ function damage(o,k,type,prop=null){
    floors.summon();fightTime=elapsed
   }
   if(!k.security)provoke(k,elapsed,insult)
-  if(o===p)witness(k)
+  if(o===p){
+   witness(k)
+   if(current>1&&current!==3&&!staff.some(a=>a.join&&a.hp&&!a.lost))rally(staff,k,elapsed,items.filter(it=>!it.cosmetic&&!it.bulky&&selectable(it)),canSee)
+  }
  }
  const a=prop?Math.atan2(prop.velocity.x,prop.velocity.z):o.root.rotation.y+(swing?.deflection||0)
  const heavy=type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
@@ -1103,6 +1129,23 @@ function chase(o,dt){
  }
  o.moving=false
  if(o.reinforcement&&floors.ascending)return
+ if(o.role&&!o.count){
+  if(o.role==='clean'&&dist(o)<3.35&&canSee(o.pos,p.pos)){
+   face(o,p)
+   if(elapsed>(o.scold||0)){
+    o.msg=[o.line,'어이구, 싸울 힘 있으면 걸레나 좀 빨아 줘!','거기! 젖은 바닥에 발자국 좀 봐!'][o.round||0]
+    o.round=((o.round||0)+1)%3;o.scold=elapsed+4;o.time=2.7
+   }
+  }
+  if(o.startled>elapsed){
+   if(!o.seatBlend)face(o,p)
+   if(o.holding&&!o.reachTime&&!o.throwTime){
+    if(inLadies()&&canSee(o.pos,p.pos))o.throwTime=.54
+    else release(o,true)
+   }
+  }else if(o.holding)release(o,true)
+  return
+ }
  if(o.seatBlend||o.riseAt){
   riseFromDesk(o,dt)
   if(!o.riseAt&&!o.count&&!story.locked&&dist(o)<2.43&&canSee(o.pos,p.pos))speak(o)
@@ -1169,6 +1212,16 @@ function chase(o,dt){
  if(o.time<=0&&elapsed>(o.nextShout||0)){
   o.shouts=(o.shouts||0)+1;o.msg=o.client?insult(o):insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.56;o.nextShout=elapsed+3.74
  }
+ if(o.join&&o.fetchItem){
+  const it=o.fetchItem
+  if(!selectable(it)||elapsed>o.fetchUntil||d<1.5)o.fetchItem=null
+  else if(o.pos.distanceTo(it.node.position)>1.39){
+   navigate(o,it.node.position,dt,3.14);return
+  }else{
+   o.fetchItem=null
+   if(canSee(o.pos,it.node.position)&&pick(o,it)){o.msg=it.label+' 던진다!';o.time=1;return}
+  }
+ }
  if(!o.reinforcement&&sight&&d>2.18&&d<7.6&&elapsed>=(o.nextThrow||0)&&o.cd<.47){
   const choice=items.filter(it=>selectable(it)&&it.node.position.distanceToSquared(o.pos)<3.55&&canSee(o.pos,it.node.position))
   const rank=it=>it.node.position.distanceTo(o.pos)+(it.title?-.28:it.kind==='chair'?.38:it.bulky?.19:0)
@@ -1226,12 +1279,40 @@ function react(o,dt){
  }
  o.hit=max(0,o.hit-dt);o.cd-=dt;o.time-=dt
 }
+const inLadies=()=>current>1&&p.pos.x>3&&p.pos.z< -18&&p.pos.z> -23
+let insideWC=false
+function roomEvents(){
+ if(current===1||floors.riding){insideWC=false;return}
+ const entered=inLadies()&&!insideWC
+ insideWC=inLadies()
+ for(const door of floors.portals.slice(3)){
+  const opened=door.open&&!door.seen
+  door.seen=door.open
+  if(!opened||Math.abs(p.pos.x-door.x)>2.4||Math.abs(p.pos.z-door.z)>1.9)continue
+  for(const o of npcs){
+   if(!o.hp||o.count)continue
+   if(door.name==='사용 중'&&o.role==='seat'||door.name==='안쪽 칸'&&['date','partner'].includes(o.role)||door.name==='여자화장실'&&o.role==='powder'){
+    o.msg=door.name==='여자화장실'?'팀장님 가셨나? 5분만 더 쉬자…':o.line
+    o.time=3.1;o.startled=elapsed+3.1
+   }
+  }
+ }
+ if(entered){
+  for(const o of npcs){
+   if(!o.hp||o.count||!['lip','powder'].includes(o.role))continue
+   o.msg=o.line;o.time=2.65;o.startled=elapsed+3
+   const it=items.find(a=>a.cosmetic===o.role&&!a.b&&!a.owner)
+   if(it&&pick(o,it)&&o.role==='lip')o.reachTime+=.32
+  }
+ }
+}
 function update(dt){
  lockers.update(dt,p)
  floors.animate(dt,p.pos,mechanism,npcs)
  if(floors.floor!==current)arrive(floors.floor)
  if(!p.hp&&floors.choosing)floors.dismiss()
  if(floors.choosing)return
+ roomEvents()
  updateSip(dt)
  intro(dt)
  if(current!==1&&!story.locked&&p.hp&&!seated&&!rise&&!lockers.active&&!floors.riding)remarkFrom(reactions.ambient(staff,p,elapsed,canSee))
