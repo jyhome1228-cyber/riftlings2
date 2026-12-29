@@ -409,6 +409,10 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  until(s=>s.story.phase==='counter')
  assert.equal(state().p.hp,94)
  assert.equal(byId('drink').hidden,false)
+ assert.equal(byId('channel').textContent,'속마음')
+ assert.match(byId('words').textContent,/아\.\. 진짜 아프다.*그냥 다 패버릴까/)
+ assert.equal(byId('counterKeys').hidden,false)
+ assert.equal(byId('counterKeys').dataset.input,mobile?'touch':'keys')
  assert.equal(state().yaw,look)
  const stock=state().items.filter(it=>it.full)
  assert.equal(stock.length,16)
@@ -1060,4 +1064,49 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge an
  walk(true);until(s=>s.p.pos.z> -21.95);stop()
  walk(false);until(s=>s.floors.choosing);stop()
  ride(1);assert.ok(state().lobby.found)
+})
+
+for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(input+' traces three distinct forward contacts and misses a distant and rear opponent',()=>{
+ const touch=input.startsWith('Touch'),moving=input.startsWith('W')
+ const {state,counter,walk,stop,tap,hit,jump,step,byId}=session(touch)
+ counter()
+ const {p,staff,yaw}=state()
+ p.pos.set(0,0,5.75)
+ const row=[...staff.filter(o=>!o.seat&&!o.golf),staff.find(o=>o.golf),staff.find(o=>o.seat)]
+ const hp=row.map(o=>o.hp)
+ const arc=[[-.71,1.01],[0,1.01],[.71,1.01],[0,1.91],[Math.PI,1.01]]
+ row.forEach((o,i)=>{
+  const [a,d]=arc[i]
+  o.pos.set(d*Math.sin(a),0,5.75-d*Math.cos(a))
+  o.seat=null;o.seatBlend=o.riseAt=0;o.count=1;o.quietUntil=state().elapsed+4;o.cd=5
+ })
+ step(2)
+ if(moving)walk(true)
+ jump();step()
+ assert.equal(p.stationaryJump,!moving)
+ if(touch){
+  assert.equal(byId('turn').hidden,false)
+  assert.equal(byId('turn').textContent,'점프 회전킥')
+  byId('turn').onpointerdown()
+ }else if(moving){tap('KeyT');stop()}
+ else hit()
+ const attack=p.swing
+ assert.ok(attack?.airborne&&attack.sweeping&&attack.type==='되돌려차기')
+ const contacts=[],start=state().elapsed
+ for(let i=0;i<42&&p.swing;i++){
+  step()
+  for(let j=0;j<row.length;j++){
+   const o=row[j]
+   if(o.hp!==hp[j]&&!contacts.some(c=>c.i===j))contacts.push({i:j,t:attack.t,elapsed:state().elapsed-start,d:o.pos.distanceTo(p.pos),tumble:o.tumble})
+  }
+ }
+ assert.equal(attack.struck,3)
+ assert.deepEqual(row.map((o,i)=>hp[i]-o.hp),[34,34,34,0,0])
+ assert.deepEqual(contacts.map(c=>c.i),[2,1,0])
+ assert.ok(contacts.every(c=>c.d>.86&&c.d<1.13&&c.elapsed>.22&&c.elapsed<.56))
+ assert.ok(contacts[0].t<contacts[1].t&&contacts[1].t<contacts[2].t)
+ assert.ok(contacts.every(c=>c.t>=.345&&c.t<=.795&&c.tumble==='spin'))
+ assert.ok(row[0].pos.x<-.71&&row[2].pos.x>.71)
+ assert.match(byId('hit').textContent,/점프 회전킥 · 3명 적중/)
+ assert.equal(state().yaw,yaw)
 })

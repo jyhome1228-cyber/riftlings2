@@ -60,6 +60,7 @@ export function thud(audio,type,amount=1){
  const cache=banks.get(audio)
  if(!cache.has(type)){
   const [hz,decay,noise,body,tail]=({
+   pile:[89,41,.10,.415,.085],heel:[149,38,.448,.44,.18],
    tap:[158,28,.62,.28,.08],hook:[127,23,.83,.49,.18],
    leg:[89,17,.71,.65,.16],land:[65,13,.49,.58,.3],
    swish:[278,14,.04,.006,.4],metal:[348,27,.48,.4,.34],

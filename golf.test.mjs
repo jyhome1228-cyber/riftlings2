@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createGolfClub,restClub,equipClub,unequipClub,playerGrip,playerSocket,leadSocket} from './golf.js'
 import {createPose} from './motion.js'
-import {palmLength} from './contact.js'
+import {contactGap} from './contact.js'
 import {swings} from './club-combat.js'
 
 // Exercise the actual shoulder, wrist and finger hierarchy without a renderer.
@@ -27,7 +27,6 @@ function actor(i){
 const scene=new T.Scene(),p=actor(0),boss=actor(1),club=createGolfClub(),state={rise:0,air:0,elapsed:0,look:0,tilt:0}
 const pose=createPose({p,dist:()=>.77,state:()=>state})
 const tip=()=>club.localToWorld(new T.Vector3(.065,-.995,0))
-const palm=limb=>limb.hand.localToWorld(new T.Vector3(0,-palmLength,0))
 const grip=y=>club.localToWorld(new T.Vector3(0,y,0))
 function checkBothHands(){
  for(const l of p.limbs){
@@ -55,19 +54,75 @@ test('club sole rests above the floor, grip changes hands without duplicating',(
  assert.equal(club.parent,scene)
 })
 
-test('the boss practises with two hands',()=>{
+test('Kim keeps the whole knuckle row on the shaft through practice, live swings and the loop boundary',()=>{
  equipClub(club,boss)
- boss.practice=true
- for(let i=0;i<240;i++){
-  state.elapsed=i/60
-  pose(boss,1/60)
-  for(const limb of boss.limbs)assert.ok(palm(limb).distanceTo(grip(limb.j*.052))<.002)
-  assert.ok(tip().y>.065)
+ const original=state.elapsed
+ for(const mode of ['practice','sweep','overhead','outward']){
+  const practice=mode==='practice'
+  const samples=practice?240:120
+  const dt=practice?1/60:swings[mode].duration/samples
+  const history=new Map()
+  boss.practice=practice
+  boss.swing=practice?null:{type:'골프채',style:mode,side:-1,club:true,duration:swings[mode].duration}
+  for(let i=0;i<=samples;i++){
+   if(boss.swing)boss.swing.t=i/samples
+   state.elapsed+=dt
+   pose(boss,dt)
+   assert.ok(tip().y>.065)
+   for(const l of boss.limbs){
+    const socket=l.j<0?playerSocket:leadSocket
+    const palm=l.hand.localToWorld(socket.clone())
+    const row=new T.Vector3(0,0,1).applyQuaternion(l.fingers.getWorldQuaternion(new T.Quaternion()))
+    for(const edge of [-.031,0,.031]){
+     const pad=palm.clone().addScaledVector(row,edge)
+     assert.ok(pad.distanceTo(grip(-l.j*playerGrip-edge))<.0001)
+    }
+    assert.ok(new T.Vector3(0,-1,0).applyQuaternion(l.hand.quaternion).y<-Math.cos(1.06))
+    assert.ok(Math.abs(l.elbow.rotation.x)<2.46)
+    for(const joint of [l.arm,l.elbow,l.hand]){
+     const q=joint.quaternion
+     assert.ok(q.toArray().every(Number.isFinite))
+     const previous=history.get(joint)
+     if(previous)assert.ok(previous.angleTo(q)<dt*(practice?8:30))
+     history.set(joint,q.clone())
+    }
+   }
+  }
  }
+ boss.practice=false;boss.swing=null
+ restClub(club,scene,.88,1.92)
+ state.elapsed=original
 })
 
-for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['overhead',.74,1.54]]){
- test(style+' keeps both hands on the grip and both feet planted through impact and recovery',()=>{
+test('Kim releases his grip before the opening right hook and hits with his knuckles',()=>{
+ const target=actor(2)
+ target.pos.set(0,0,.695)
+ target.root.rotation.y=Math.PI
+ equipClub(club,boss)
+ boss.practice=true
+ pose(boss,1/60)
+ boss.practice=false
+ restClub(club,scene,.88,1.92)
+ assert.equal(boss.club,null)
+ for(const l of boss.limbs){
+  assert.equal(l.hand.rotation.order,'XYZ')
+  assert.equal(l.fingers.rotation.x,0)
+  assert.equal(l.fingers.position.x,0)
+ }
+ const resting=tip()
+ pose(target,1/60)
+ boss.swing={type:'오른훅',target,t:0,duration:.59,leg:false,side:-1,opener:true}
+ for(let i=0;i<=43;i++){
+  boss.swing.t=i/100
+  pose(boss,.0059)
+ }
+ assert.ok(contactGap(boss,boss.swing)<.065)
+ assert.ok(tip().distanceTo(resting)<1e-7)
+ boss.swing=null
+})
+
+for(const [style,duration,height] of [['sweep',.70,1.21],['outward',.73,1.30],['overhead',.84,1.54]]){
+ test(style+' keeps both hands on the grip and the front foot planted through a rear heel pivot',()=>{
   equipClub(club,p)
   p.stance=0
   p.swing={type:'골프채',style,t:0,duration,side:-1,club:true}
@@ -96,7 +151,14 @@ for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['
     assert.ok(new T.Vector3(0,-1,0).applyQuaternion(hand.quaternion).y<-Math.cos(1.04))
     assert.ok(Math.abs(l.elbow.rotation.x)<2.46)
     const ankle=l.shoe.getWorldPosition(new T.Vector3())
-    assert.ok(Math.abs(ankle.y-.061)<.002)
+    const front=l.j===(style==='outward'?-1:1)
+    // The rear heel lifts but the ball of the foot must stay planted.
+    if(front)assert.ok(Math.abs(ankle.y-.061)<.002)
+    else{
+     const sole=l.shoe.localToWorld(new T.Vector3(0,-.061,.196))
+     assert.ok(Math.abs(sole.y)<.004)
+     if(phase===.57)assert.ok(ankle.y>.082)
+    }
     arms.push({wrist,shoulder,knuckles})
    }
    if(previous){
@@ -109,6 +171,10 @@ for(const [style,duration,height] of [['sweep',.63,1.21],['outward',.65,1.30],['
     assert.ok(previous.head.distanceTo(head)/dt<50)
    }
    if(phase===.25){
+    if(style==='overhead'){
+     const crown=p.head.localToWorld(new T.Vector3(0,.298,0))
+     assert.ok(Math.min(grip(-.055).y,grip(.055).y)>crown.y+.085)
+    }
     if(style==='overhead')assert.ok(head.y>2.44&&head.z<0)
     else assert.ok(style==='outward'?head.x>1:head.x<-.9)
    }
@@ -164,14 +230,14 @@ test('grip stays seated on a running jump and through the landing',()=>{
  const tick=createPose({p:runner,dist:()=>1,state:()=>input})
  runner.moving=true
  runner.stride=1
- runner.swing={style:'overhead',type:'골프채',t:0,club:true,side:-1,duration:.74}
+ runner.swing={style:'overhead',type:'골프채',t:0,club:true,side:-1,duration:swings.overhead.duration}
  for(let i=0;i<=240;i++){
   input.elapsed=i/240
   input.air=Math.max(0,.72-input.elapsed)
   runner.pos.z+=2.52/240
   runner.root.rotation.y=.68*Math.sin(input.elapsed*2.7)
-  if(input.elapsed>=.74)runner.swing=null
-  else runner.swing.t=input.elapsed/.74
+  if(input.elapsed>=swings.overhead.duration)runner.swing=null
+  else runner.swing.t=input.elapsed/swings.overhead.duration
   tick(runner,1/240)
   for(const l of runner.limbs){
    const contact=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())

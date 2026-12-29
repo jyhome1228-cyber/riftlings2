@@ -1,6 +1,9 @@
 import {contextHUD} from './context-hud.js'
 import {homeWalk} from './home-walk.js'
 import {executiveSuite} from './executive.js'
+import {movementFeel} from './movement-feel.js'
+import {heelSweep,kickDirection} from './heel-sweep.js'
+import {scatterWitnesses,withdraw,frightenedPose} from './response.js'
 import {makeLaptop} from './laptop.js'
 import {workstations,deskAhead} from './workstation.js'
 import {isRearOpener,flightSpeed} from './attack-path.js'
@@ -11,7 +14,7 @@ import {washroomProps,washroomPose} from './washroom-pose.js'
 import {strikeFeedback} from './impact.js'
 import {officeReactions} from './office-reactions.js'
 import {tryFlyingKick} from './npc-kick.js'
-import {weaponOffset,weaponSwing,nextSwing,swingVictims} from './club-combat.js'
+import {weaponOffset,weaponSwing,nextSwing,swingVictims,traceClub} from './club-combat.js'
 import {meleeRack} from './melee-weapons.js'
 import {gestures,advanceMove,inLane,evading} from './gestures.js'
 import {agilityPose,windup} from './agility.js'
@@ -59,6 +62,7 @@ import * as T from 'three'
 import {createBatcher,instanceAccessories} from './gpu.js'
 import {display} from './display.js'
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
+const motionCue=movementFeel(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const scene=new T.Scene, camera=new T.PerspectiveCamera(56,1,.047,90), renderer=startRenderer()
 function startRenderer(){
  try {return new T.WebGLRenderer({antialias:false,powerPreference:"high-performance"})}
@@ -252,7 +256,7 @@ const showDrop=dropView(room,mesh,batch,group)
 const floors=buildFloors(scene,mesh,batch,city,steel,white,oak,oval,group,texture)
 const vanities=[]
 for(const [cosmetic,x,label,color] of [['powder',3.68,'쿠션 팩트',0xeab7ab],['lip',4.67,'립스틱',0xad234b]]){
- const node=group(scene,x,1.08,-18.66)
+ const node=group(scene,x+.422,.955,-18.575)
  const round=new T.CylinderGeometry(.5,.5,1,18)
  const w=cosmetic==='lip'?.044:.15
  mesh(node,0x342736,0,0,0,w,.053,w,round)
@@ -457,6 +461,9 @@ function notifyStory(touch){
    title=touch?'뒤돌아 전진하며 점프 두 번  ·  구르기':'뒤돌아 W + 스페이스 두 번  ·  구르기'
  }
  if(current===1&&!floors.riding&&!ended&&!walkHome.active&&exitClear())title=p.pos.z>entrance?(touch?'상점가로 가려면 정문 앞에서 건물 밖으로  ·  직진하면 새봄빌라':'정문 앞에서 E로 상점가 선택  ·  직진하면 새봄빌라'):''
+ const guide=$('counterKeys')
+ guide.hidden=!(active&&phase==='counter'&&story.time<5.8&&!p.swing&&!holding&&!p.club&&!drinking)
+ if(!guide.hidden)guide.dataset.input=touch?'touch':'keys'
  $('mission').hidden=!title
  $('mission').textContent=title
  const tool=!collar.target&&!ended&&!holding&&!drinking&&!gunMode&&(nearWeapon()||nearWeapon(5))
@@ -942,8 +949,9 @@ function jump(){
  if(!air){p.stationaryJump=!intent().moving;p.jumpedRunning=!p.stationaryJump&&sprintKey();air=.72;queueHook=false;crouch=false;combo=0}
 }
 function turnStrike(){
- if(!canManeuver()||air||p.club||gunMode)return
+ if(!canManeuver()||p.club||gunMode)return
  taps.clear()
+ if(air){if(!p.swing)attack(false,true);return}
  if(p.swing){if(!p.swing.spin)spinQueued=true;return}
  attack(true,true)
 }
@@ -997,7 +1005,7 @@ function swingClub(style,follow=null){
  // Only the queued return may step after the opponent displaced by the
  // preceding stroke. The club head must still pass the normal hit test.
  const arc=npcs.filter(o=>o.hp&&!o.down&&dist(o)<(o===follow?2.41:2.1)+offset&&canSee(o.pos,p.pos)&&
-  (!surface||forward(o)>dist(o)*.77&&dist(o)<surface.distance-.13))
+  forward(o)>dist(o)*.15&&(!surface||forward(o)>dist(o)*.77&&dist(o)<surface.distance-.13))
  const score=o=>dist(o)-.51*forward(o)
  const target=follow&&arc.includes(follow)&&forward(follow)>0?follow:arc.sort((a,b)=>score(a)-score(b))[0]
  if(target)face(p,target)
@@ -1018,7 +1026,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  if(p.swing&&air&&!p.swing.airborne){p.swing=null;cancelCombo()}
  if(p.swing){if(kick&&!p.swing.leg)chainKick=true;else if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
  crouch=false
- const input=intent(),running=!air&&!turnKick&&input.moving&&sprintKey(),spin=!!air&&!kick&&p.stationaryJump
+ const input=intent(),running=!air&&!turnKick&&input.moving&&sprintKey(),spin=!!air&&!kick&&(p.stationaryJump||turnKick)
  const flying=!!air&&!spin
  const heading=yaw+((running||flying&&input.moving)?Math.atan2(input.x,input.y):0)
  const fx=S(heading),fz=-C(heading)
@@ -1063,6 +1071,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  p.swing={type,target,glassAim,airborne:!!air,spin:turnKick&&!air,t:0,rear,
   contact:spin?.58:turnKick?.56:flying?.46:rear?.49:.43,
   duration:spin?.66:turnKick?.76:flying?.64:rear?.49:leg?.56:running?.42:.39,leg,running,side:type==='왼훅'?1:-1}
+ if(spin||turnKick){p.swing.sweeping=true;p.swing.struck=0}
  if(flying)p.swing.fast=!!(p.jumpedRunning||sprintKey())
  if(dive){
   taps.clear();cancelCombo()
@@ -1380,6 +1389,7 @@ function resetChain(){
 }
 function hitCue(o,k,feel,blocked){
  const label=$('hit'), counter=$('streak')
+ if(!blocked&&feel.weight>.61)motionCue.impact(feel.weight)
  if(k===p&&!blocked)resetChain()
  if(o===p&&k&&!blocked&&feel.kind!=='shot'){
   chainCount=elapsed<chainUntil?chainCount+1:1
@@ -1428,10 +1438,15 @@ function damage(o,k,type,prop=null){
    if(current>1&&current!==3&&current!==7&&!staff.some(a=>a.join&&a.hp&&!a.lost))rally(staff,k,elapsed,items.filter(it=>!it.cosmetic&&!it.bulky&&selectable(it)),canSee)
   }
  }
- const a=prop?Math.atan2(prop.velocity.x,prop.velocity.z):o.root.rotation.y+(swing?.deflection||0)
+ const sweep=o===p&&!prop&&o.swing?.sweeping&&o.swing.type===type
+ const a=prop?Math.atan2(prop.velocity.x,prop.velocity.z):sweep?kickDirection(o,k,o.swing):o.root.rotation.y+(swing?.deflection||0)
+ if(sweep)o.swing.struck++
+ if(o===p&&current!==1&&current!==7&&!blocked&&(sweep||type==='날아차기'||swing||prop?.bulky))
+  scatterWitnesses(staff,p,k,elapsed,canSee)
+ if(k.flee)k.flee=null
  const heavy=type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
  k.pushAngle=a;k.lost=false;k.search=null
- const fall=o===p&&!blocked&&(dive?'dive':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
+ const fall=o===p&&!blocked&&(dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
  if(o===p)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
  const kinetic=k!==p&&(!k.security||fall)&&!k.seatBlend&&type!=='사격'&&!blocked
  if(kinetic){
@@ -1450,6 +1465,11 @@ function damage(o,k,type,prop=null){
    flight.duration=fall==='fold'?.3:fall==='sweep'?.445:.248
   }
   if(fall==='launch'){flight.range*=.73;flight.duration=.453}
+  if(sweep){
+   flight.range+=o.swing.airborne?.61:.22
+   flight.duration+=.062
+   k.spinSide=Math.sign(S(a-o.root.rotation.y))||1
+  }
   if(prop?.kind==='chair')flight.range+=.76
   if(prop?.kind==='laptop')flight.range+=.28
   if(dive){flight.range=3.73;flight.duration=.62}
@@ -1463,10 +1483,14 @@ function damage(o,k,type,prop=null){
   k.root.rotation.y=a+PI
  }else k.recoil=k.seatBlend?0:type==='사격'?.012:blocked?.036:heavy?.33:.135
  if(!blocked&&k===p&&holding&&heavy)release(p,true)
- const feel=strikeFeedback(audio,rear?'뒤통수':type,{blocked,dive,tool:swing&&o.swing.weapon?.userData.kind,running:o.swing?.running&&!prop,finisher:fall==='hook'||!k.hp,bulky:prop?.bulky,style:o.swing?.style,received:k===p})
- freeze=max(freeze,feel.stop)
+ const feel=strikeFeedback(audio,rear?'뒤통수':type,{blocked,dive,tool:swing&&o.swing.weapon?.userData.kind,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,style:o.swing?.style,received:k===p})
+ freeze=max(freeze,sweep&&o.swing.struck>1?.026:feel.stop)
  hitCue(o,k,feel,blocked)
  $('hit').textContent=(k===p?'피격':dive?'드롭킥':o.swing?.running&&!prop?'러닝 '+type:type)+'  −'+amount;notice=.53
+ if(sweep&&o.swing.struck>1){
+  $('hit').textContent=(o.swing.airborne?'점프 회전킥':'뒤돌려차기')+' · '+o.swing.struck+'명 적중'
+  notice=.94
+ }
  if(rear)$('hit').textContent='뒤통수 후려치기  −'+amount
  if(blocked)$('hit').textContent='가드  −1'
  if(swing){
@@ -1485,7 +1509,7 @@ function pose(o,dt){
   if(o===collar.target)o.routine.root.visible=false
   else washroomPose(o,elapsed)
  }
- if(o!==p)reactions.pose(o,elapsed)
+ if(o!==p){reactions.pose(o,elapsed);frightenedPose(o,elapsed)}
  if(o.tumble&&o.down){
   tumblePose(o)
   for(const limb of o.limbs)limb.curl?.()
@@ -1550,7 +1574,7 @@ function chase(o,dt){
   }
   return
  }
- if(reactions.react(o,elapsed,dt,move))return
+ if(withdraw(o,p,elapsed,dt,move)||reactions.react(o,elapsed,dt,move))return
  if(o.seatBlend||o.riseAt){
   riseFromDesk(o,dt)
   if(!o.riseAt&&!o.count&&!story.locked&&dist(o)<2.43&&canSee(o.pos,p.pos))speak(o)
@@ -1618,7 +1642,10 @@ function chase(o,dt){
   }
   return
  }
- if(sight&&d<2.2&&!npcs.some(k=>k!==o&&k.swing?.target===p&&k.swing.t<.55)&&tryFlyingKick(o,p,elapsed,d)){remarkFrom(o);return}
+ // A leaping attacker needs a clear take-off lane and a short warning.
+ if(sight&&d<2.84&&!npcs.some(k=>k!==o&&k.swing?.target===p&&k.swing.t<.55)&&
+    !blocks.some(([x,z,w,h])=>abs((p.pos.x+o.pos.x)*.5-x)<w+.16&&abs((p.pos.z+o.pos.z)*.5-z)<h+.16)&&
+    tryFlyingKick(o,p,elapsed,d,true)){face(o,p);remarkFrom(o);return}
  if(o.time<=0&&elapsed>(o.nextShout||0)){
   o.shouts=(o.shouts||0)+1;o.msg=o.client?insult(o):insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.56;o.nextShout=elapsed+3.74
  }
@@ -1909,7 +1936,7 @@ function update(dt){
   // The head extends about 1.55m at impact. Leave space for the
   // jacket instead of driving the shaft through the opponent's chest.
   const reach=s.club?1.735+s.offset:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:s.rear?.655:.695
-  if(d<(s.following?2.52+s.offset:s.running?(s.leg?2.48:2.03):s.club?2.2+s.offset:s.leg?2.2:1.56)){
+  if(d<(s.following?2.52+s.offset:s.running?(s.leg?2.48:2.03):s.airborne?2.88:s.club?2.2+s.offset:s.leg?2.2:1.56)){
    const remaining=max(dt,(contact-s.t)*s.duration)
    const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?3.65:3),dt*(s.running?7.1:s.leg?6:5))
    move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)
@@ -1921,9 +1948,11 @@ function update(dt){
  pose(o,dt);posed=true
  if(s.club){
   const a=o.root.rotation.y
-  const victims=s.glassAim?[]:swingVictims(o,npcs,s.style,canSee)
+  const golf=s.weapon?.userData.kind==='golf'
+  if(golf)traceClub(o,s,npcs,canSee,k=>damage(o,k,s.type))
+  const victims=golf||s.glassAim?[]:swingVictims(o,npcs,s.style,canSee)
   for(const victim of victims)damage(p,victim,'골프채')
-  if(!victims.length){
+  if(golf?s.glassAim&&!s.trace?.hits.size:!victims.length){
    const hit=floors.glassAt(o.pos,S(a),C(a),1.88+s.offset,1.31,.085)
    const prop=breakableAhead(items,o.pos,S(a),C(a),1.88+s.offset,canSee,.18)
    if(prop&&(!hit||prop.distance<hit.distance))smash(prop.prop,prop.point,new V(S(a)*8,1,C(a)*8))
@@ -1956,6 +1985,14 @@ function update(dt){
  if(landed)damage(o,s.target,s.type)
  if(s.dive)landDive(o,!!landed)
  }
+ if(s.club&&s.weapon?.userData.kind==='golf'&&!posed&&s.t>=.268&&s.t<=.63){
+  pose(o,dt);posed=true
+  traceClub(o,s,npcs,canSee,k=>damage(o,k,s.type))
+ }
+ if(s.sweeping){
+  if(!posed){pose(o,dt);posed=true}
+  heelSweep(o,s,npcs,canSee,k=>damage(o,k,s.type))
+ }
  if(s.opener&&s.done&&story.phase==='strike'){
   // An angled approach can catch a desk corner. Retry the step-in before
   // continuing the story instead of advancing on a missed swing.
@@ -1986,6 +2023,7 @@ function update(dt){
  }
  collar.pose(elapsed)
  if(throwElapsed<.4)shovePose(p,throwElapsed+=dt)
+ motionCue.sample(p,dt,elapsed,audio,reduceMotion.matches,!collar.target&&!air&&!seated&&!rise&&!lockers.active&&!crouch&&!gunMode&&!floors.riding)
  chat.update(elapsed,story,p,kim,npcs,dist,canSee,floors.riding||floors.choosing||lockers.active,current)
  simulate(dt);updateItems(dt);for(const o of all)if(!o.hp&&!o.flight){o.body.getWorldPosition(o.floor.position);o.floor.position.y=.009}
  const count=lobby.active?guards:npcs
@@ -2012,7 +2050,8 @@ function actionHints(touch,action,attacking){
     action==='putClub'?weaponName()+' 놓기':action==='club'?weaponName()+' 집기':action==='door'?floors.near(p.pos).label:$('sit').textContent
   if(focus.textContent!==label)focus.textContent=label
  }
- $('turn').hidden=!touch||!canManeuver()||!!(air||p.club||gunMode)
+ $('turn').hidden=!touch||!canManeuver()||!!(p.club||gunMode||air&&p.swing)
+ $('turn').textContent=air?'점프 회전킥':'뒤돌려차기'
  const back=!walkHome.active&&!hidden&&!p.club&&!holding&&!combo&&isRearOpener(p,closest())
  if(back){
   if(touch)$('jab').textContent='후려치기'
@@ -2024,8 +2063,8 @@ function actionHints(touch,action,attacking){
  const bar=$('shortcuts')
  if(mode!==bar.dataset.mode){
   bar.dataset.mode=mode
-  const moves=mode==='grip'?['E','내려놓기']:mode==='club'?['좌클릭','양손 스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
-    mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?['우클릭','날아차기','좌클릭',p.stationaryJump?'되돌려차기':'날아차기']:
+  const moves=mode==='grip'?['E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
+    mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?['우클릭','날아차기','좌클릭',p.stationaryJump?'되돌려차기':'날아차기','T','점프 회전킥']:
     mode==='run'?['좌클릭','러닝 훅','우클릭','드롭킥','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
     mode==='coffee'?['좌클릭','마시기 취소']:['Shift','달리기','Space','점프','좌클릭','훅','우클릭','발차기','T','뒤돌려차기']
   for(let i=0;i<5;i++){
@@ -2122,10 +2161,10 @@ function actionCamera(){
  const a=p.root.rotation.y,dx=S(a),dz=C(a)
  const tuck=r?T.MathUtils.smoothstep(r.t,.05,.39)*(1-T.MathUtils.smoothstep(r.t,.62,.96)):0
  const arc=high?1-T.MathUtils.smoothstep(s.t,.32,.68):0
- const forward=s?.dive?.44:r?.09:club?.71:fly?.43:throwTime?.23:p.pos.distanceTo(s.target)*.5
+ const forward=s?.dive?.44:r?.09:club?(high?.29:.49):fly?.43:throwTime?.23:p.pos.distanceTo(s.target)*.5
  const height=s?.dive?.96-.38*T.MathUtils.smoothstep(s.t,.24,.48)*(1-T.MathUtils.smoothstep(s.t,.64,.92)):r?.912-.41*tuck:high?1.14+.60*arc:club?1.29:fly?1.51:throwTime?1.26:s.leg?1.16:1.51
- const radius=s?.dive?2.39:r?2.11-.62*tuck:high?2.02+.28*arc:club?1.69:fly?1.88:throwTime?2.16:s.leg?1.62:1.07
- const width=s?.dive?1.55:r?.85:club?1.19:fly?1.06:.94
+ const radius=s?.dive?2.39:r?2.11-.62*tuck:high?2.39+.29*arc:club?2.08:fly?1.88:throwTime?2.16:s.leg?1.62:1.07
+ const width=s?.dive?1.55:r?.85:club?1.38:fly?1.06:.94
  const dist=max(radius,width/(camera.aspect*Math.tan(camera.fov*PI/360)))
  shotFocus.set(p.pos.x+dx*forward,height,p.pos.z+dz*forward)
  for(const side of [s?.side||-1,-(s?.side||-1)]){
@@ -2197,7 +2236,7 @@ function view(){
  ui.update(active&&lobby.offer(elapsed),(active||gunMode)&&lobby.found&&!!p.hp,gunMode)
 
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
- const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom,carZ,floors.riding,gunMode,walkHome.active?walkHome.clip:floors.clip,lockers.clip)
+ const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom,carZ,floors.riding,gunMode,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
  const close=cinema&&!gunMode&&!lockers.active&&actionCamera()
  if(gunMode)acquire()
  if(floors.focus)panelLens.apply(floors.focus,floors.side)

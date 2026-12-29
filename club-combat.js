@@ -1,9 +1,9 @@
-// Each swing has one impact, centred on the head crossing the target.
+// Each target can be hit once as the club crosses the target.
 // +X is the actor's left. The backhand sends the target to the right.
 export const swings={
- sweep:{label:'가로 스윙',duration:.63,damage:38,deflection:.24,limit:3},
- overhead:{label:'내려찍기',duration:.74,damage:48,deflection:0,limit:1},
- outward:{label:'바깥 스윙',duration:.65,damage:36,deflection:-.36,limit:3}
+ sweep:{label:'가로 스윙',duration:.70,damage:38,deflection:.24,limit:3},
+ overhead:{label:'내려찍기',duration:.84,damage:48,deflection:0,limit:1},
+ outward:{label:'바깥 스윙',duration:.73,damage:36,deflection:-.36,limit:3}
 }
 const tools={
  umbrella:{
@@ -28,7 +28,7 @@ export function weaponOffset(node){
 export function nextSwing(right,guard,previous){
  return right?'outward':guard||previous==='sweep'?'overhead':'sweep'
 }
-export function swingVictims(p,npcs,style,clear){
+export function swingVictims(p,npcs,style,clear,limit=true){
  const a=p.root.rotation.y,fx=Math.sin(a),fz=Math.cos(a)
  const reach=weaponOffset(p.club),contacts=[]
  for(const k of npcs){
@@ -41,5 +41,37 @@ export function swingVictims(p,npcs,style,clear){
   const priority=style==='overhead'?d:Math.abs(d-1.49-reach)+Math.abs(side)*.15
   contacts.push({k,priority})
  }
- return contacts.sort((a,b)=>a.priority-b.priority).slice(0,weaponSwing(p.club,style).limit).map(c=>c.k)
+ return contacts.sort((a,b)=>a.priority-b.priority).slice(0,limit?weaponSwing(p.club,style).limit:undefined).map(c=>c.k)
+}
+
+// Track the striking part of the shaft and the iron between rendered poses.
+// Sample the moving segment in time, including both ends on a slow frame.
+export function traceClub(o,s,actors,clear,hit){
+ if(!o.club||s.glassAim||s.t<.268||s.t>.63)return
+ const limit=swings[s.style].limit
+ const trace=s.trace??={shaft:o.pos.clone(),iron:o.pos.clone(),prevA:o.pos.clone(),prevB:o.pos.clone(),hits:new Set(),ready:false}
+ if(trace.hits.size>=limit)return
+ const {shaft,iron,prevA,prevB,hits}=trace
+ o.club.localToWorld(shaft.set(0,-.175,0))
+ o.club.localToWorld(iron.set(.065,-.995,0))
+ if(trace.ready){
+  const steps=Math.max(1,Math.ceil(Math.max(iron.distanceTo(prevB),shaft.distanceTo(prevA))/.102))
+  const victims=swingVictims(o,actors,s.style,clear,false)
+  for(let i=1;i<=steps&&hits.size<limit;i++){
+   const f=i/steps
+   const x=prevA.x+(shaft.x-prevA.x)*f,y=prevA.y+(shaft.y-prevA.y)*f,z=prevA.z+(shaft.z-prevA.z)*f
+   const dx=prevB.x+(iron.x-prevB.x)*f-x,dy=prevB.y+(iron.y-prevB.y)*f-y,dz=prevB.z+(iron.z-prevB.z)*f-z
+   for(const k of victims){
+    if(hits.has(k))continue
+    const rx=k.pos.x-x,rz=k.pos.z-z
+    const t=Math.min(1,Math.max(0,(rx*dx+rz*dz)/Math.max(.00001,dx*dx+dz*dz)))
+    const h=y+t*dy,top=1.71-.41*(k.seatBlend||0)
+    const radius=(h>top-.2?.178:.273)+(t>.91?.084:.012)
+    if(h>top+.085||h<.48||(rx-dx*t)**2+(rz-dz*t)**2>radius*radius)continue
+    hits.add(k);hit(k)
+    if(hits.size===limit)break
+   }
+  }
+ }
+ trace.ready=true;prevA.copy(shaft);prevB.copy(iron)
 }

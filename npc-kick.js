@@ -21,20 +21,20 @@ export function kickHeight(t){
  return 4.905*sec*((.758-.155)*duration-sec)
 }
 
-export function tryFlyingKick(o,p,elapsed,dist){
+export function tryFlyingKick(o,p,elapsed,dist,runUp=false){
  // Stable subset across visits, with a per-character override for variants.
  const id=o.i??0
- const skilled=o.flying??(id%5===4||o.mz&&id===2)
+ const skilled=o.flying??(id%5===4||o.mz&&id===2||o.responder&&id===7||o.join&&id%5===3)
  if(!skilled||o.client||o.security||o.unarmedGuard||o.golf||o.gun||o.club)return false
  if(!o.count||!o.hp||!p.hp||p.down||o.lost||o.seatBlend||o.riseAt||o.down||o.flight||
     o.holding||o.throwTime||o.swing||o.hit>.08||o.cd>0||elapsed<o.quietUntil||
-    elapsed<o.nextFlyingKick||!(dist>=1.54&&dist<=2.16))return false
+    elapsed<o.nextFlyingKick||!(dist>=1.54&&dist<=(runUp?2.65:2.16)))return false
  const n=o.flyingCount||0
  o.msg=calls[(id+n)%calls.length]
  o.time=1.13
  o.nextShout=elapsed+2.8
  o.flyingCount=n+1
- o.nextFlyingKick=elapsed+7.1+.57*(id%4)
+ o.nextFlyingKick=elapsed+5.9+.57*(id%4)
  o.nextThrow=Math.max(o.nextThrow||0,elapsed+2.34)
  o.cd=1.84
  o.block=0

@@ -3,16 +3,18 @@ const {sin,cos,tan}=Math
 // The camera knows about the controls and obstructions, never the opponent,
 // striking hand, animation progress or impulse. Heading remains independent
 // of where the character aims his hands, even very close to a wall.
-export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, gun, clip, cabinetClip){
+export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, gun, clip, cabinetClip, motion){
  const portrait=camera.aspect<.8
- const side=riding?0:MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat)
- const anchor=player.clone().setY(1.31-.105*seat)
+ const ordinary=!riding&&!gun&&!seat&&(carZ> -12.4||carZ< -17.4)&&motion
+ const side=(riding?0:MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat))+(ordinary?motion.side*(portrait?.62:1):0)
+ const anchor=player.clone().setY(1.31-.105*seat+(ordinary?motion.up:0))
  const shoulder=anchor.clone()
  shoulder.x+=cos(yaw)*side
  shoulder.z+=sin(yaw)*side
  anchor.lerp(shoulder,Math.min(clip(anchor,shoulder),cabinetClip(anchor,shoulder)))
  const back=new Vector3(-sin(yaw),0,cos(yaw))
  let range=MathUtils.lerp(3.1-close*(portrait?.64:.96),portrait?2.09:1.90,seat)
+ if(ordinary)range+=motion.back
  if(carZ< -12.4&&carZ> -17.4){range=1.52;anchor.y=1.42}
  if(riding){
   anchor.y=1.63

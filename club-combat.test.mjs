@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {nextSwing,swings,swingVictims} from './club-combat.js'
+import {nextSwing,swings,swingVictims,traceClub} from './club-combat.js'
 test('Forehand into overhead, a direct guarded overhead and an independent backhand',()=>{
  assert.equal(nextSwing(false,false,null),'sweep')
  assert.equal(nextSwing(false,false,'sweep'),'overhead')
@@ -19,5 +19,26 @@ test('Lateral swings can catch a group. The overhead stops at one central target
   const clear=(a,b)=>b!==blocked.pos
   assert.deepEqual(swingVictims(p,people,'overhead',clear),[c])
   for(const style of ['sweep','outward'])assert.deepEqual(new Set(swingVictims(p,people,style,clear)),new Set([c,l,r]))
+ }
+})
+
+import {Group,Vector3} from 'three'
+test('The iron crosses the near side first, even on a slow frame. No repeated or rear hits.',()=>{
+ const p={pos:new Vector3(),root:new Group(),club:new Group()}
+ const actor=(x,z)=>({pos:new Vector3(x,0,z),hp:100})
+ const left=actor(.89,1.19),right=actor(-.89,1.19),centre=actor(0,1.47)
+ const blocked=actor(-.67,1.2),behind=actor(.07,-.68),far=actor(0,1.89)
+ const people=[left,blocked,far,centre,right,behind]
+ const clear=(_,v)=>v!==blocked.pos
+ for(const style of ['sweep','outward','overhead']){
+  const direction=style==='outward'?-1:1,hit=[],s={style}
+  for(const i of [0,1,2,3,4,5,6,7,8]){
+   s.t=.295+.04*i
+   const yaw=(i-4)*.29*direction
+   p.club.position.set(Math.sin(yaw)*.49,1.26,Math.cos(yaw)*.49)
+   p.club.rotation.set(-Math.PI/2,yaw,0,'YXZ')
+   traceClub(p,s,people,clear,k=>hit.push(k))
+  }
+  assert.deepEqual(hit,style==='overhead'?[centre]:direction>0?[right,centre,left]:[left,centre,right])
  }
 })

@@ -9,12 +9,19 @@ function clothTile(){
  let seed=9833
  function noise(){return (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296}
  const runs=Array.from({length:512},()=>noise()-.5)
+ // Coarse yarn bundles interrupt the finer tuft lines. A low frequency
+ // layer keeps some relief visible after mip sampling at shoulder height.
+ const yarn=Array.from({length:64*32},()=>noise()-.5)
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const flip=(x>>8)^(y>>8),i=(y*n+x)*4,u=flip?y:x,v=flip?x:y
   const a=(u&255),b=(v&255)
   const seam=Math.min(a,b,255-a,255-b)
-  const tint=(seam<1?-13:seam<3?-5:0)+flip*4+18*runs[u]+11*runs[u>>2]+
-     21*(noise()-.5)+4*Math.sin(u*1.57+.25*Math.sin(v*.15))+4*runs[(u>>4)*2+(v>>4)]
+  const trim=seam===0?-20:seam<3?-6:seam<5?3:0
+  const tuft=yarn[(u>>3)+(v>>4)*64]
+  const fleck=noise()
+  const tint=trim+flip*4+16*runs[u]+12*runs[u>>2]+8*tuft+
+     20*(fleck-.5)+(fleck>.985?22:0)+5*Math.sin(u*1.57+.67*Math.sin(v*.15))+
+     6*runs[(u>>4)*2+(v>>4)]
   rgba[i]=70+tint;rgba[i+1]=83+tint;rgba[i+2]=94+tint;rgba[i+3]=255
  }
  g.putImageData(data,0,0)
@@ -40,6 +47,10 @@ function underlay(){
   spot(7*side,0,.74,16,.34,.9)
   spot(6.65*side,0,.83,8.12,.16,.9)
   spot(0,8*side,14,.32,.14,.76)
+  // Recesses below the skirting, window ledge, cabinets and base rails.
+  spot(side*6.957,0,.175,16,.064,.95)
+  spot(side*3.89,-7.32,.94,.82,.084,.84)
+  spot(0,7.935*side,14,.105,.037,.86)
   for(const z of [-4.8,-1.35,2.1,5.55]){
    spot(side*3.21,z,4.25,1.32,.34,.62)
    for(const x of [side*2.17,side*4.25]){
@@ -47,6 +58,28 @@ function underlay(){
     for(const j of [-1,1])spot(x+.94*j,z,.113,.881,.043,.95)
    }
   }
+ }
+ // Preserve the red occlusion channel while storing traffic in green.
+ // Feather the busy route in from the exit, across each row of desks and
+ // around the swivel bases. No extra textures or projected decal draws.
+ g.filter='none'
+ g.globalCompositeOperation='multiply'
+ function traffic(x,z,w,d,amount){
+  g.save()
+  g.translate((7+x)*scale,(8+z)*scale)
+  g.scale(w*scale,d*scale)
+  const fade=g.createRadialGradient(0,0,0,0,0,1)
+  fade.addColorStop(0,'rgba(255,0,255,'+amount+')')
+  fade.addColorStop(.36,'rgba(255,0,255,'+(amount*.7)+')')
+  fade.addColorStop(1,'rgba(255,0,255,0)')
+  g.fillStyle=fade;g.fillRect(-1,-1,2,2)
+  g.restore()
+ }
+ traffic(.06,-4.7,.86,7.8,.86)
+ traffic(-.04,2.3,.75,6,.59)
+ for(const z of [-4.8,-1.35,2.1,5.55]){
+  traffic(0,z+1.55,5.7,.86,.64)
+  for(const x of [-4.25,-2.17,2.17,4.25])traffic(x,z+1.09,.69,.73,.55)
  }
  const tex=new T.CanvasTexture(c)
  tex.anisotropy=4
@@ -59,13 +92,21 @@ export function carpetFloor(){
   s.uniforms.underDesk={value:ao}
   s.fragmentShader='uniform sampler2D underDesk;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 p=cameraPosition-vViewPosition * mat3(viewMatrix);
-    float shadow=texture2D(underDesk,vec2(p.x/14.+.5,.5-p.z/16.)).r;
+    vec2 floorMask=texture2D(underDesk,vec2(p.x/14.+.5,.5-p.z/16.)).rg;
+    float wear=max(0.,floorMask.r-floorMask.g);
+    // Tuft direction follows the alternating half-metre carpet tiles.
+    float direction=mod(dot(floor(2.*p.xz),vec2(1.)),2.);
+    vec3 eye=normalize(cameraPosition-p);
+    float sheen=mix(eye.x*eye.x,eye.z*eye.z,direction);
     float lane=1.-smoothstep(.885,.902,abs(p.x));
     float piping=1.-smoothstep(.007,.014,abs(abs(p.x)-.922));
-    float nap=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+    float nap=pow(clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.);
+    outgoingLight*=.98+.052*sheen;
+    outgoingLight+=wear*vec3(.011,.010,.008);
     outgoingLight*=mix(vec3(1.),vec3(.67,.77,.84),lane);
     outgoingLight+=vec3(.10,.103,.106)*piping;
-    outgoingLight=(outgoingLight+nap*vec3(.029,.035,.04))*(.22+.78*shadow);
+    nap*=(.71+.73*sheen)*(1.-.31*wear);
+    outgoingLight=(outgoingLight+nap*vec3(.029,.035,.04))*(.22+.78*floorMask.r);
     #include <opaque_fragment>`)
  }
  return mat
@@ -83,7 +124,15 @@ function ceilingMaterial(){
   ctx.fillRect(512*random(),512*random(),1.1+random()*1.5,1.5)
  }
  for(let x=6;x<510;x+=8)for(let y=6;y<510;y+=8){
-  ctx.fillStyle='#363b4059';ctx.fillRect(x,y,2.8,2.8)
+  ctx.fillStyle='#fff9';ctx.fillRect(x+.6,y+.8,2.9,2.9)
+  ctx.fillStyle='#363b4063';ctx.fillRect(x,y,2.8,2.8)
+ }
+ // Rolled acoustic-board edges read as bevels beside the metal T bars.
+ for(let i=0;i<4;i++){
+  ctx.fillStyle='#38475460';ctx.fillRect(0,0,512,4)
+  ctx.fillStyle='#43526027';ctx.fillRect(0,4,512,4)
+  ctx.fillStyle='#ffffff94';ctx.fillRect(0,8,512,1.7)
+  ctx.translate(512,0);ctx.rotate(Math.PI/2)
  }
  const map=new T.CanvasTexture(cv)
  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(14,16)
@@ -94,20 +143,48 @@ function ceilingMaterial(){
    vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
    float ax=abs(p.x);
    float soffit=smoothstep(5.44,6.96,ax);
-   float wash=1.-smoothstep(.0,.98,abs(ax-3.21));
-   float down=1.-smoothstep(.08,.87,abs(mod(p.z+1.725+1.35,3.45)-1.725));
+   // A broad diffused return from each suspended fluorescent bank,
+   // with a narrower core that falls off beyond the two end caps.
+   float bank=abs(ax-3.21);
+   float dz=abs(mod(p.z+1.725+1.35,3.45)-1.725);
+   float wash=1.-smoothstep(.74,2.18,bank);
+   float down=1.-smoothstep(.08,1.29,dz);
+   float track=1.-smoothstep(.046,.15,abs(ax-.76));
+   vec2 grille=abs(vec2(ax-1.33,mod(p.z+1.59,3.18)-1.59));
+   float recess=1.-smoothstep(0.,.12,max(grille.x-.26,grille.y-.17));
    float centre=1.-smoothstep(.3,1.8,ax);
    outgoingLight*=.79+.23*centre;
-   outgoingLight+=vec3(.29,.32,.37)*wash*(.42+.58*down)+vec3(.41,.26,.13)*soffit;
+   outgoingLight*=1.-.27*track-.39*recess;
+   outgoingLight+=vec3(.23,.26,.29)*wash*(.09+.91*down*down)+vec3(.41,.26,.13)*soffit;
    outgoingLight+=vec3(.32,.235,.166)*smoothstep(4.4,8.,p.z);
    #include <opaque_fragment>`)
  }
  return mat
 }
 
+// Single unlit batch for the lamp covers. The recessed ridges cast a
+// narrow rim shadow while the middle of the diffuser stays luminous.
+function diffuser(){
+ const c=document.createElement('canvas')
+ c.width=512;c.height=32
+ const g=c.getContext('2d'),pixels=g.createImageData(512,32)
+ for(let y=0;y<32;y++)for(let x=0;x<512;x++){
+  const i=(y*512+x)*4
+  const edge=Math.min(y,31-y,x,511-x)
+  const bevel=edge<1?54:edge<2?23:edge<3?10:0
+  const tube=6*Math.cos((y-8)*Math.PI/8)+3*Math.sin(x*Math.PI/2)
+  const cover=(x&127)<2?22:0
+  const v=tube-bevel-cover
+  pixels.data[i]=247+v;pixels.data[i+1]=253+v;pixels.data[i+2]=260+v;pixels.data[i+3]=255
+ }
+ g.putImageData(pixels,0,0)
+ const map=new T.CanvasTexture(c)
+ map.colorSpace=T.SRGBColorSpace
+ return new T.MeshBasicMaterial({map})
+}
 export function architecture(box){
  const dark=0x202931,rail=0x46505a,trim=0xbebfbc
- const frosted=new T.MeshBasicMaterial({color:0xf1f8ff})
+ const frosted=diffuser()
  const amber=new T.MeshBasicMaterial({color:0xffe4b7})
  const steel=brushedMetal(0x8d9395)
  const cylinder=new T.CylinderGeometry(.5,.5,1,12)

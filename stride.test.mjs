@@ -73,3 +73,52 @@ test('running counter-rotation keeps the gaze steady and wrists recover after br
  for(let i=0;i<42;i++)step(1/60,0)
  assert.ok(Math.abs(l.hand.rotation.y)<.002&&Math.abs(p.torso.rotation.x)<.003)
 })
+
+test('braking holds the support foot, catches the other leg, and returns both soles to rest',()=>{
+ for(const fps of [30,60,120]){
+  const {p,step}=runner(),dt=1/fps
+  for(let i=0;i<fps;i++)step(dt,6.65)
+  const leg=p.limbs[1]
+  while(leg.shoe.getWorldPosition(new Vector3()).y>.065)step(dt,6.65)
+  const foot=leg.shoe.getWorldPosition(new Vector3())
+  const previous=p.limbs.map(l=>l.knee.rotation.x)
+  const lean=p.torso.rotation.x
+  for(let i=1;i<=Math.ceil(.41*fps);i++){
+   step(dt,0)
+   if(i*dt<.10)assert.ok(leg.shoe.getWorldPosition(new Vector3()).distanceTo(foot)<.002)
+   if(i===1)assert.ok(p.torso.rotation.x>lean*.86,'instant torso reset at '+fps)
+   for(const [k,l] of p.limbs.entries()){
+    assert.ok(Math.abs(l.knee.rotation.x-previous[k])*fps<21,'braking jerk at '+fps)
+    previous[k]=l.knee.rotation.x
+    for(const z of [-.075,.185]){
+     const sole=l.shoe.localToWorld(new Vector3(0,-.055,z))
+     assert.ok(sole.y>=-.001&&Number.isFinite(sole.y))
+     if(i*dt>.36)assert.ok(sole.y<.008)
+    }
+   }
+  }
+ }
+})
+
+test('a turning runner banks into the bend, keeps the gaze level and recovers on a straight',()=>{
+ for(const side of [-1,1]){
+  const {p,step}=runner(),dt=1/60
+  for(let i=0;i<60;i++)step(dt,6.65)
+  function move(yaw){
+   p.root.rotation.y=yaw
+   p.pos.x+=6.65*dt*Math.sin(yaw)
+   p.pos.z+=6.65*dt*(Math.cos(yaw)-1)
+   step(dt,6.65)
+  }
+  for(let i=1;i<=24;i++)move(side*i*.065)
+  assert.ok(p.footwork.bank*side>.67)
+  assert.ok(p.torso.rotation.z*side<-.034)
+  assert.ok(Math.abs(p.head.localToWorld(new Vector3(1,0,0)).y-p.head.getWorldPosition(new Vector3()).y)<.103)
+  for(let i=0;i<36;i++)move(side*24*.065)
+  assert.ok(Math.abs(p.footwork.bank)<.005)
+  for(let i=0;i<4;i++)step(dt,0)
+  const before=p.limbs.map(l=>l.shoe.getWorldPosition(new Vector3()).sub(p.pos))
+  move(side*24*.065)
+  for(const [j,l] of p.limbs.entries())assert.ok(l.shoe.getWorldPosition(new Vector3()).sub(p.pos).distanceTo(before[j])<.105)
+ }
+})

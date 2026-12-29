@@ -266,7 +266,10 @@ export function createPose({p,dist,state}){
   else o.offset=0
   o.lastLift=lift
  }
- const w=pace(o,dt),gait=(o.stride||0)*(1-ss(down,0,.12))*(1-ss(lift,0,.29))
+ const freeRun=me&&!loaded&&!club&&!o.gun&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge
+ const w=pace(o,dt,freeRun&&!swing&&!air&&!(o.hit>0)&&!guarded)
+ const coast=w.stop?w.stop.stride*(1-ss(w.stop.age,.018,.252)):0
+ const gait=max(o.stride||0,coast)*(1-ss(down,0,.12))*(1-ss(lift,0,.29))
  const walk=gait*C(w.phase+.394*w.run)
  const bob=gait*(.5-.5*C(2*w.phase+.68*w.run-.94*w.fast))
  const running=me&&(o.sprinting||o.moving&&w.run>.58)
@@ -330,7 +333,7 @@ export function createPose({p,dist,state}){
  const dash=w.fast*gait*(1-effort)*(1-ss(lift,0,.39))
  // Fade the stride overlay before a strike, when the contact solvers take over.
  const free=swing?1-ss(swing.t,0,.245)*(1-ss(swing.t,.77,1)):1
- const flow=me&&!loaded&&!club&&!o.gun&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge?
+ const flow=freeRun?
   gait*(w.run*.34+w.fast*.66)*free*(1-ss(lift,0,.15)):0
  const brace=heavy||finish?.item.bulky
  const pitch=throwing&&!brace
@@ -539,10 +542,13 @@ export function createPose({p,dist,state}){
   const angle=j*(.061+.133*base)
   const clubTurn=driving&&me&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
    bell(swing.t,.157,.531,.901)*(1-gait):0
-  const toe=angle+(leg?j:-j)*(knee?.29:.52)*pivot+clubTurn*(clubTurn*j<0?.237:.062)
+  let toe=angle+(leg?j:-j)*(knee?.29:.52)*pivot+clubTurn*(clubTurn*j<0?.237:.062)
   // Pivot about the planted forefoot as the rear hip comes around.
   let x=j*(.116+.072*base+.04*squat+.035*dip)+w.dx*stride+.152*(S(angle)-S(toe))
   let z=j*(.145*base+.057*squat)+w.dz*stride+.152*(C(angle)-C(toe))
+  // Sprint with the feet below the centre of mass. On the way back the
+  // ankle swings out past its opposite calf before the next touchdown.
+  if(flow>0)x+=j*flow*((swinging?.044*bell(u,0,.316,.913):0)-.036)
   if(swinging)z+=w.dz*dash*(1-flow)*(.114*bell(u,.38,.79,1)-.081*bell(u,0,.21,.4))
   let footPitch=(swinging?.235*(1-ss(u,0,.24))+.54*bell(u,0,.26,.769)-.12*ss(u,.67,.95):.235*ss(u,.659,1)-.12*(1-ss(u,0,.174)))*gait
   footPitch+=swinging?(.415*w.run+.176*w.fast)*bell(u,0,.275,.745)*gait:0
@@ -553,6 +559,7 @@ export function createPose({p,dist,state}){
   const heelLift=footPitch>0?(.203-.019*flow)*S(footPitch):-.076*S(footPitch)
   const plantStrike=sprint*(leg&&!active?1:leg?0:.78)
   let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast-.063*flow)+heelLift,.063,plantStrike)
+  if(swinging&&flow>0)y+=flow*(.047*bell(u,0,.269,.636)-.008*bell(u,.635,.838,1))
   // Solve the base stance in the same moving frame as the pelvis. A
   // ground-level target would force both knees straight as soon as the
   // feet leave the floor, just before the chamber pose folds them again.
@@ -586,6 +593,46 @@ export function createPose({p,dist,state}){
    const roll=max(0,footPitch)
    z+=flow*(.184*(1-C(roll))+.054*S(roll))*ss(roll,0,.16)*(swinging?1-ss(u,.002,.192):1)
   }
+  // Hold the weight-bearing sole, then roll it inward with a short
+  // settling step. The airborne foot comes down first to take the load.
+  if(w.stop&&l.lastStep){
+   const last=l.lastStep,age=w.stop.age
+   const lift=last.planted?.036*bell(age,.128,.173,.248):0
+   const settle=last.planted?ss(age,.128,.248):ss(age,0,last.leading?.122:.161)
+   x=lerp(last.x,j*.116,settle)
+   z=lerp(last.z,0,settle)
+   y=lerp(last.y,.061,settle)+lift
+   footPitch=last.pitch*(1-settle)
+   const rest=l.stopStep??={}
+   rest.x=x;rest.y=y;rest.z=z;rest.pitch=footPitch
+  }else if(w.lastRun){
+   if(w.restart&&l.stopStep){
+    const q=ss(w.restart,0,.088),rest=l.stopStep
+    x=lerp(x,rest.x,q);z=lerp(z,rest.z,q)
+    y=lerp(y,rest.y,q);footPitch=lerp(footPitch,rest.pitch,q)
+    l.plant=null
+   }
+   const last=l.lastStep??={}
+   last.x=x;last.z=z;last.y=y;last.pitch=footPitch
+   last.planted=!swinging&&y<.133;last.leading=phase>.68
+  }
+  if(me&&club&&!leg&&!seat&&!down&&!o.roll&&!o.dodge){
+   // Keep the lead sole fixed, using the forefoot as the trailing pivot.
+   const ready=(1-gait)*(1-ss(lift,0,.1))
+   const reverse=swing?.style==='outward',over=swing?.style==='overhead'
+   const lead=j===(reverse?-1:1)
+   const turn=driving?ss(swing.t,.242,.514)*(1-ss(swing.t,.687,.977)):0
+   const press=ready*turn*(lead?0:over?.51:1)
+   const twist=press*(reverse?-.43:.43)
+   const pivot=.196,initial=j*.205,angle=initial+twist
+   toe=lerp(toe,angle,ready)
+   x=lerp(x,j*.186+pivot*(S(initial)-S(angle)),ready)
+   z=lerp(z,j*.092+pivot*(C(initial)-C(angle)),ready)
+   const roll=.294*press
+   footPitch+=roll
+   y+=pivot*S(roll)
+   z+=pivot*(1-C(roll))
+  }
   if(seat&&!me){
    support(thigh,shin,shoe,body,lerp(x,j*.14,seat),lerp(y,.061,seat),
     lerp(z,.407+j*.038,seat),toe,footPitch)
@@ -606,7 +653,7 @@ export function createPose({p,dist,state}){
   if(leg&&active){
    const load=ss(t,0,.232)*(1-(fly?ss(t,.546,leap?.864:.921):ss(t,.62,.976)))
    const flying=fly&&me
-   const fire=spin?ss(raw,.28,hitAt)*(1-ss(raw,hitAt,.842)):
+   const fire=spin?ss(raw,.24,.515)*(1-ss(raw,.646,.873)):
     flying?ss(t,.219,.43)*(1-ss(t,.466,.724)):ss(t,.172,.43)*(1-ss(t,.46,.742))
    // Chamber first. Apply the extension once in the foot solver; doing
    // it in both spaces bends and straightens the same knee twice.
@@ -629,10 +676,11 @@ export function createPose({p,dist,state}){
     }else{
      if(spin){
       // Continue the arc across the target instead of parking the heel.
-      const sweep=j*.449*S(clamp((hitAt-raw)*8.33,-1.57,1.57))
-      goal.x+=sweep;goal.z-=sweep*sweep*.68
+      const sweep=j*clamp((hitAt-raw)*8.62,-1.41,1.41)
+      const radius=clamp(goal.z,.61,.89)
+      goal.x+=radius*S(sweep);goal.z+=radius*(C(sweep)-1)
      }
-     const pitch=spin?1.26:fly?-1.41:-1.286,yaw=spin?PI+j*.166:j*.122
+     const pitch=spin?1.26:fly?-1.41:-1.286,yaw=spin?PI+j*(.166+clamp((hitAt-raw)*6.3,-1.13,1.13)):j*.122
      q1.setFromAxisAngle(up,yaw).multiply(q2.setFromAxisAngle(right,pitch))
      a.set(0,spin?heelY:soleY,spin?heelZ:soleZ).applyQuaternion(q1)
      goal.sub(a)
@@ -786,18 +834,8 @@ export function createPose({p,dist,state}){
    knuckles(torso,arm,elbow,hand,goal,j,t,strike)
    fingers.rotation.z=lerp(fingers.rotation.z,-j*2.236,strike)
   }
-  if(club&&club.visible&&me){
+  if(club&&club.visible){
    clubHand(o,l)
-  }else if(club&&club.visible&&!me){
-   goal.set(0,j*.052,0).applyQuaternion(club.quaternion).add(club.position)
-   root.localToWorld(goal)
-   palm(o,l,goal,1,.57,-.86)
-   // Roll the wrist into the grip as the club crosses the body. Bound the
-   // roll when the shaft is parallel to the forearm to avoid a 180° flip.
-   a.copy(up).applyQuaternion(club.quaternion).applyQuaternion(root.quaternion)
-    .applyQuaternion(elbow.getWorldQuaternion(q1).invert())
-   hand.rotation.y=Math.atan2(a.x,max(.45,a.z))
-   fingers.rotation.z=-j*2.06
   }else if(o.role&&!o.count&&((alarm&&(!loaded||j===1))||seat)){
    goal.set(j*(.15+.08*alarm),(.68+.64*alarm)+(seat?0:.22),.29)
    root.localToWorld(goal)

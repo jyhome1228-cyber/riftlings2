@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {upholsteredFoam} from './studio-seat.js'
 import {offices} from './directory.js'
 import {screenGlass} from './props.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -105,8 +106,21 @@ function graphics(){
   rect([black,blue,'#6989ac','#cc7151',red,'#fcc68b','#224440','#357567','#81a489','#625541','#91745b','#dbc8b9'][i],x,y,57,41)
   rect(black,x,y+44,28,3)
  }
+ // The unused strip below the shelf insert holds two printed job tickets.
+ const tickets=[[0,1320,161,111],[170,1320,161,111]]
  const spine=[0,1200,336,112],print=[348,1200,578,236]
  function printForms(office){
+  tickets.forEach(([x,y,w,h],i)=>{
+   rect('#f5f1e6',x,y,w,h)
+   rect(office.bg,x,y,w,23)
+   label('#ffffff',office.name+'     '+(i?'02':'01'),x+10,y+17,12)
+   label(office.bg,office.tasks[i*3],x+10,y+47,18)
+   for(let j=0;j<4;j++){
+    rect('#647175',x+10,y+56+j*13,6,6)
+    rect('#9ca09f',x+22,y+58+j*13,106-j*10,2)
+   }
+   rect(i?'#af5946':'#548476',x+131,y+78,19,19)
+  })
   rect('#f1f1ed',...spine);rect(black,0,1200,24,112)
   label(office.bg,office.name+' 자료실',44,1253,29);label(black,'ARCHIVE',44,1288,22)
   rect('#f9f7ef',...print);label(office.bg,office.form,380,1261,36)
@@ -303,7 +317,7 @@ function graphics(){
   drawScreens(office)
   art.map.needsUpdate=display.map.needsUpdate=true
  }
- return {paper:art,display,repaint,posters,monitors,clock,board,palette,spine,print,brief,legends,phones,serial,brand,markers}
+ return {paper:art,display,repaint,tickets,posters,monitors,clock,board,palette,spine,print,brief,legends,phones,serial,brand,markers}
 }
 
 // All furniture dimensions are in metres. The lights, loose objects and collision volumes live in main.js.
@@ -343,6 +357,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  const cube=new T.BoxGeometry,rod=new T.CylinderGeometry(.5,.5,1,10),wheel=new T.CylinderGeometry(.5,.5,1,8,1,false).rotateX(PI/2)
  const rim=new T.CylinderGeometry(.5,.5,1,32).rotateX(PI/2)
  const panels=new Map(),paints=new Map()
+ const inset=new T.PlaneGeometry()
  // Low-amplitude orange peel on the moulded ABS catches a grazing light.
  const grain=document.createElement('canvas')
  grain.width=grain.height=128
@@ -360,7 +375,22 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  const shell=new T.MeshPhongMaterial({vertexColors:true,bumpMap:tooth,bumpScale:.00027,shininess:33,specular:0x373e46})
  const glaze=new T.MeshPhongMaterial({vertexColors:true,bumpMap:tooth,bumpScale:.00059,shininess:68,specular:0x596062})
  // The same satin finish appears on drawer pulls, exposed shafts and leg extrusions.
- const satin=new T.MeshPhongMaterial({vertexColors:true,specular:0x98a2a7,shininess:59})
+ // Brushing follows the metal in object UV space even when a desk folds
+ // or a chair is thrown. Use a tiny mipmapped strip, shared by all metals.
+ const lines=new Uint8Array(64*128*4)
+ for(let y=0;y<128;y++){
+  seed=Math.imul(seed,1664525)+1013904223>>>0
+  const streak=139+(seed>>>26)+(y%37===0?42:0)
+  for(let x=0;x<64;x++){
+   const i=(y*64+x)*4
+   seed=Math.imul(seed,1664525)+1013904223>>>0
+   lines[i]=lines[i+1]=lines[i+2]=streak+(seed>>>28);lines[i+3]=255
+  }
+ }
+ const polish=new T.DataTexture(lines,64,128)
+ polish.generateMipmaps=true;polish.minFilter=T.LinearMipmapLinearFilter;polish.magFilter=T.LinearFilter
+ polish.wrapS=polish.wrapT=T.RepeatWrapping;polish.needsUpdate=true
+ const satin=new T.MeshPhongMaterial({vertexColors:true,specular:0xb4bdc2,specularMap:polish,shininess:59})
  for(const [mat,gloss] of [[shell,.068],[glaze,.22]]){
   mat.customProgramCacheKey=()=>'sealed-finish-'+gloss
   mat.onBeforeCompile=s=>{
@@ -378,9 +408,10 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
    float strip = 1.-smoothstep(.015,.22,abs(r.y-.48));
-   float rolloff = pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
-   outgoingLight*=.74+.21*smoothstep(-.36,.34,r.y);
-   outgoingLight+=vec3(.93,.98,1.)*(.21*strip+.12*rolloff);
+   float rolloff = pow(clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.);
+   float brush=specularStrength-.7;
+   outgoingLight*=(.74+.21*smoothstep(-.36,.34,r.y))*(1.+.29*brush);
+   outgoingLight+=vec3(.93,.98,1.)*((.21+.28*brush)*strip+.12*rolloff);
    #include <opaque_fragment>`)
  }
  // Thread orientation alternates in adjacent tufts. Muted warp and weft
@@ -391,34 +422,37 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  weave.fillStyle='#848484';weave.fillRect(0,0,256,256)
  for(let y=0;y<256;y+=4)for(let x=0;x<256;x+=4){
   const warp=(x+y)%8,shade=Math.round(213+16*sin(x*1.75)+12*cos(y*2.01)+9*cos((x+y)*.36))
-  weave.fillStyle='rgb('+shade+','+shade+','+shade+')'
+  seed=Math.imul(seed,1664525)+1013904223>>>0
+  const dye=shade+(seed>>>27)-15
+  weave.fillStyle='rgb('+dye+','+dye+','+dye+')'
   weave.fillRect(x,y,warp?3:4,warp?4:3)
   weave.fillStyle='#ffffff77';weave.fillRect(x+1,y+1,warp?1:3,warp?3:1)
  }
  const thread=new T.CanvasTexture(swatch)
  thread.wrapS=thread.wrapT=T.RepeatWrapping;thread.repeat.set(2,2);thread.anisotropy=4
  const cloth=new T.MeshPhongMaterial({map:thread,bumpMap:thread,bumpScale:.00033,vertexColors:true,specular:0x20242b,shininess:9})
- cloth.onBeforeCompile=s=>{
-  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-   // Light caught by fibres, strongest near the silhouettes of cushions.
-   float pile=clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.);
-   outgoingLight+=diffuseColor.rgb*.39*pile*pile+vec3(.013,.015,.016)*pile*pile*pile;
-   #include <opaque_fragment>`)
- }
  paintOffice=office=>{
   art.repaint(office)
   cloth.color.setHex(office.fabric)
  }
  // Upholstery has a fibre sheen at grazing angles and a softer,
  // darker fade towards the welt. Partitions use the same tightly woven cloth.
- cloth.customProgramCacheKey=()=>'upholstery'
+ cloth.customProgramCacheKey=()=>'upholstery-twill'
  cloth.onBeforeCompile=s=>{
   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
    float edge=1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.);
-   vec2 st=abs(fract(vMapUv*.5)-.5);
-   float seam=max(st.x,st.y);
-   outgoingLight*=1.-.105*smoothstep(.448,.52,seam);
-   outgoingLight+=vec3(.045,.047,.05)*edge*edge;
+   vec2 st=vMapUv*.5;
+   // Folded hems and short stitches fade below a pixel on distant chairs.
+   vec2 folded=abs(fract(st)-.5);
+   float margin=max(folded.x,folded.y);
+   vec2 aa=fwidth(st);
+   float blend=1.-smoothstep(.006,.022,max(aa.x,aa.y));
+   float threadPos=(folded.x>folded.y?st.y:st.x)*54.;
+   float threadMask=smoothstep(.08,.23,fract(threadPos))*(1.-smoothstep(.65,.86,fract(threadPos)));
+   float welt=1.-smoothstep(.002,.009,abs(margin-.442));
+   outgoingLight*=1.-.14*smoothstep(.435,.501,margin)-.3*blend*welt;
+   outgoingLight+=diffuseColor.rgb*(.32*edge*edge+.76*blend*welt*threadMask);
+   outgoingLight+=vec3(.025,.028,.031)*edge*edge*edge;
    #include <opaque_fragment>`)
  }
  function solid(ink,x,y,z,w,h,d,shape=cube){
@@ -457,16 +491,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
   m.rotation.set(pitch,yaw,angle,'YXZ')
   return m
  }
- const cushion=new RoundedBoxGeometry(.504,.088,.49,1,.041)
- const seatBack=new RoundedBoxGeometry(.49,.586,.067,1,.032)
+ const cushion=upholsteredFoam(),seatBack=upholsteredFoam(true)
  const pads=new RoundedBoxGeometry(.067,.041,.29,1,.017)
- // Curve the backrest around the torso, with a narrower waist and a reclined shoulder panel.
- const pos=seatBack.attributes.position
- for(let j=0;j<pos.count;j++){
-  const x=pos.getX(j),y=pos.getY(j)
-  pos.setXYZ(j,x*(.945+.21*y),y,pos.getZ(j)-x*x*.89+y*.132)
- }
- seatBack.computeVertexNormals()
  const piping=new T.TubeGeometry(new T.CatmullRomCurve3([
   [-.22,.075,-.19],[-.234,.074,.12],[-.199,.073,.223],[.199,.073,.223],
   [.234,.074,.12],[.22,.075,-.19],[.19,.073,-.221],[-.19,.073,-.221]
@@ -486,6 +512,14 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
   solid(alu,x,.34,z,.053,.123,.053,rod)
   solid(steel,x,.572,z+.244,.067,.368,.059).rotation.x=.12
   solid(black,x,.744,z+.258,.303,.055,.032)
+  // The lumbar adjuster and detents are part of the same chair rig.
+  solid(slate,x,.73,z+.284,.048,.15,.016)
+  solid(black,x,.734,z+.293,.037,.131,.006)
+  for(let j=-2;j<=2;j++)solid(steel,x,.725+j*.017,z+.297,.022,.005,.003)
+  solid(steel,x,.766,z+.3,.077,.026,.018)
+  solid(alu,x,.768,z+.31,.052,.003,.003)
+  solid(0xa47949,x+.161,1.024,z+.264,.03,.043,.009).rotation.set(-.13,-.31,0)
+  solid(0xe4c499,x+.161,1.031,z+.27,.019,.002,.001).rotation.set(-.13,-.31,0)
   for(const j of [-1,1]){
    solid(black,x+j*.277,.669,z,1,1,1,pads)
    solid(steel,x+j*.274,.534,z,.034,.245,.074)
@@ -493,6 +527,8 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
    solid(slate,x+j*.081,.803,z+.261,.029,.267,.027).rotation.set(.14,0,-j*.68)
    solid(alu,x+j*.274,.588,z,.03,.093,.057)
    solid(alu,x+j*.109,.809,z+.277,.012,.012,.005,wheel)
+   solid(0x121a1e,x+j*.109,.809,z+.28,.007,.0018,.002).rotation.z=.65
+   solid(0x151e22,x+j*.283,.611,z+.038,.018,.017,.007)
   }
   for(let j=0;j<5;j++){
    const a=j*tau/5+sin(id%4)*.55,s=sin(a),c=cos(a)
@@ -601,14 +637,35 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
    solid(steel,x+s*.881,.813,z-.491,.045,.127,.009)
    solid(alu,x+s*.881,.832,z-.497,.009,.009,.004,wheel)
   }
-  const marker=x+(station<8?1:-1)*.844
+  const aisle=station<8?1:-1
+  const marker=x+aisle*.844
   solid(steel,marker,1.188,z-.49,.117,.073,.009)
   solid(alu,marker,1.188,z-.495,.109,.066,.003)
   image(art.markers[station],marker,1.188,z-.497,.098,.060,PI)
+  // The aisle face has a narrow document holder. The printed job tickets
+  // use the shared atlas and travel with the divider when a desk collapses.
+  if(id%3!==2){
+   const px=x+aisle*(id%2?.561:.446)
+   solid(steel,px,.988,z-.494,.294,.148,.01)
+   solid(0xeae5d9,px-.007,1.052,z-.507,.258,.19,.011).rotation.z=.044
+   solid(id%2?0xe6a95b:0x81989d,px+.068,1.153,z-.512,.071,.033,.004)
+   image(art.tickets[id%2],px,1.046,z-.515,.261,.178,PI)
+   solid(slate,px,.95,z-.527,.295,.08,.014)
+   solid(alu,px,.989,z-.536,.294,.006,.003)
+   for(const j of [-1,1])solid(slate,px+.145*j,.95,z-.51,.006,.08,.04)
+  }else{
+   const px=x+aisle*.602
+   image(art.tickets[station%2],px,1.069,z-.491,.194,.135,PI,0,.071*aisle)
+   solid(0xc7a375,px,1.134,z-.494,.069,.019,.004).rotation.z=-.086
+  }
   solid(0x333e42,x-.725,.705,z-.258,.22,.09,.238)
   solid(black,x,0,z,1,1,1,cable)
-  solid(steel,x-.119,.792,z-.277,.021,.014,.029)
-  solid(alu,x-.119,.792,z-.258,.013,.006,.012)
+  // A loose USB lead curves back into the cable grommet, independent
+  // of the movable monitor and its stand.
+  solid(steel,x-.119,.79,z-.277,.021,.014,.029)
+  solid(black,x-.119,.79,z-.297,.012,.011,.019)
+  solid(black,x-.119,.794,z-.255,.009,.002,.003)
+  solid(alu,x-.119,.79,z-.258,.013,.006,.012)
   solid(alu,x-.184,.784,z-.35,.098,.005,.098,band)
   solid(steel,x-.184,.787,z-.35,.086,.002,.086,band)
   solid(black,x-.192,.788,z-.35,.042,.002,.042,rod)
@@ -792,6 +849,12 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
     wall(0xc9cdcb,u+k*.285,.721,.573,.563,1.17,.027)
     wall(steel,u+k*.061,.92,.61,.022,.145,.027)
     wall(alu,u+k*.061,.92,.624,.012,.139,.006)
+    // Recessed base vents and a cylinder on each lockable door.
+    for(let r=0;r<4;r++)solid(0x61686a,(6.95-.588)*side,.228+r*.017,(u+k*.285)*side,.281,.005,1,inset).rotation.y=yaw
+    if(k>0){
+     solid(alu,(6.95-.593)*side,.787,(u+.061)*side,.018,.024,.024,rod).rotation.z=PI/2
+     wall(steel,u+.061,.787,.606,.003,.012,.003)
+    }
    }
    print(art.spine,u-.381,1.18,.589,.167,.055)
    if((j+side)%3===0){

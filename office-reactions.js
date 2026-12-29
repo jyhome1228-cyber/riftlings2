@@ -6,7 +6,7 @@ function owns(o,d){
  return o.seat&&Math.abs(o.seat.x-d.x)<.05&&Math.abs(o.seat.z-d.z)<.05
 }
 const free=o=>o.hp>0&&!o.golf&&!o.client&&!o.security&&!o.reinforcement&&!o.unarmedGuard&&
- !o.down&&!o.flight&&!o.swing&&!o.count&&!o.riseAt&&!o.holding
+ !o.down&&!o.flight&&!o.flee&&!o.swing&&!o.count&&!o.riseAt&&!o.holding
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 
 const brokenLines=[

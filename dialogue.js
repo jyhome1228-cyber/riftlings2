@@ -4,7 +4,7 @@ import {makeBabble} from './babble.js'
 const $=id=>document.getElementById(id)
 const palettes=['#eed5ae','#bbd9df','#b9ceec','#c2dcd0','#e8c5bf','#d5c8e3']
 const summons='박 대리, 이걸 시안이라고 보냈어? 지금 당장 내 자리로 와.'
-const reply='나도 반격해 볼까?'
+const reply='아.. 진짜 아프다.. 나도 진짜 한 대 패고 아.. 그냥 다 패버릴까?'
 
 // One active line, one voice. During simultaneous reactions, the victim's
 // reaction wins over nearby exclamations. Don't build a backlog of old lines.
@@ -78,8 +78,8 @@ export function conversation(){
    stage=phase
    if(phase==='thought'||phase==='counter'){
     const text=phase==='thought'?thought:reply
-    p.msg=text;p.time=phase==='thought'?2.2:1.72
-    show(p,text,now,p.time,'혼잣말',5)
+    p.msg=text;p.time=phase==='thought'?2.2:4.95
+    show(p,text,now,p.time,phase==='counter'?'속마음':'혼잣말',5)
    }else if(phase==='message'){
     p.time=0
     show(kim,summons,now,Infinity,'디자인팀  ·  지금',5,true)
