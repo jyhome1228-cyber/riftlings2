@@ -895,5 +895,12 @@ header{justify-content:flex-end;gap:5px}
 }
 @media(orientation:portrait){.notices:has(#notification:not([data-remote=yes]):not([hidden])){width:91vw;bottom:29vh}}
 </style>
+<style>
+/* Keep combat feedback out of the speaking area. */
+body:has(#notification:not([data-remote=yes]):not([hidden])) .prompts{
+ left:var(--left);top:calc(var(--top) + clamp(94px,20vh,156px));bottom:auto;
+ transform:none;align-items:flex-start;max-width:32vw;text-align:left}
+body:has(#notification:not([data-remote=yes]):not([hidden])) #grip{flex-wrap:wrap;max-width:100%;gap:5px}
+</style>
 </body>
 </html>
