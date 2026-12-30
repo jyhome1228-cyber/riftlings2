@@ -39,7 +39,7 @@ function session(mobile,fullFourth=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:()=>{yaw=0},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
@@ -231,6 +231,7 @@ test('Golf: counter Kim, repel first wave, escape the next wave through the corr
   assert.ok(!team.some(o=>o.hp>0),JSON.stringify([at(state().p),...team.map(at)]))
  }
  function centre(){
+  state().lookDownAisle()
   const x=state().p.pos.x
   if(Math.abs(x)<.24)return
   // Do not steer straight through a desk after a knockback into the
@@ -534,7 +535,7 @@ test('Full touch sprint still drops to the floor on a miss, recovers without tur
 
 test('E selects named coffee, drinks once and drops the empty cup',()=>{
  const {counter,state,walk,stop,use,step,until,tap,byId}=session(false)
- counter()
+ counter();state().lookDownAisle()
  walk(true)
  until(s=>s.p.pos.z<-.78);stop()
  assert.equal(state().p.hp,94)
@@ -816,7 +817,9 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | coffee restores 
  use();step()
  assert.ok(!p.club)
 
- walk(true);until(()=>floors.near(p.pos));stop()
+ // Leave the window diagonally, clearing the first desk before going straight.
+ state().lookDownAisle(.48);walk(true);until(()=>p.pos.x>-.43)
+ state().lookDownAisle();until(()=>floors.near(p.pos));stop()
  const door=floors.near(p.pos)
  const chairs=items.filter(it=>it.kind==='chair'&&!it.owner&&!it.live)
  const place=()=>{
@@ -1186,7 +1189,7 @@ for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobi
 
 for(const mobile of [false,true])for(const style of ['sweep','outward'])test((mobile?'Touch':'PC')+' | side view keeps the full iron and both grips in frame through the '+style+' backswing',()=>{
  const {state,step,counter,use,tap,byId,hit,kick}=session(mobile)
- counter();step(8);use();step(3)
+ counter();step(8);use();state().lookDownAisle();step(3)
  const {p,kim,camera,club}=state()
  p.pos.set(0,0,5.42);kim.pos.set(0,0,3.68)
  p.root.rotation.y=Math.PI;kim.root.rotation.y=.04;kim.cd=6

@@ -46,6 +46,7 @@ const rate=24000, tau=2*Math.PI
 // add two inharmonic modes of the metal shaft. No samples or oscillator nodes.
 function bake(ctx,kind){
  const [,,pitch,decay,snap,ring]=profiles[kind]
+ const solid=!['guard','shot','roll'].includes(kind)
  const n=6864,buffer=ctx.createBuffer(2,n,rate)
  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
  let seed=pitch*307,phase=0,low=0,mid=0,previous=0
@@ -64,7 +65,12 @@ function bake(ctx,kind){
   const metallic=ring?ring*buzz*(Math.sin(tau*926*t)+.61*Math.sin(tau*2174*t)):0
   // Keep the initial edge crisp even on a phone speaker. Leave headroom
   // for nearby reactions and the sound of glass.
-  const s=attack+.62*shell+.46*cloth+metallic
+  // A short, delayed mid-bass knock keeps the attack audible on small
+  // speakers. Bake it into the same buffer to avoid extra voices in crowds.
+  const u=Math.max(0,t-.012)
+  const knock=solid?(1-Math.exp(-350*u))*Math.exp(-27*u)*
+   (.44*Math.sin(tau*(70+pitch*.32)*u)+.24*Math.sin(tau*(165+pitch*.5)*u)):0
+  const s=attack*(solid?1.26:1)+(solid?.79:.62)*shell+.46*cloth+metallic+knock
   left[i]=.63*Math.tanh(s)*Math.min(1,i/10,(n-1-i)/480)
   phase+=tau*pitch*(.65+1.25*sweep)/rate
   previous=noise;crack*=dc;envelope*=de;sweep*=ds;buzz*=db

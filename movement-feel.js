@@ -25,12 +25,12 @@ export function movementFeel(){
   armed=MathUtils.damp(armed,p.club&&!p.roll?1:0,13,dt)
   shock=Math.max(0,shock-dt*5.6)
   const scale=mutedMotion?0:1
-  view.back=scale*(.225*run+.085*shock*shock)+.137*armed
+  view.back=scale*(.225*run+.108*shock*shock)+.137*armed
   // One short lateral kick and a smaller return. Never change the
   // camera bearing or apply the recoil to the movement controls.
-  const recoil=.039*side*shock*shock*Math.cos(7.6*(1-shock))
+  const recoil=.046*side*shock*shock*Math.cos(7.6*(1-shock))
   view.side=.155*armed+scale*(.017*gait*Math.cos(phase-.29)+recoil)
-  view.up=.077*armed+scale*(.015*gait*Math.cos(phase*2-.93)+.025*shock)
+  view.up=.077*armed+scale*(.015*gait*Math.cos(phase*2-.93)+.031*shock)
  }
  return {impact,sample,view}
 }

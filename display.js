@@ -100,10 +100,10 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
 // or a depth map left behind by the moving outdoor light.
 export function shadowClock(renderer,mobile,compact){
  let floor,last=-Infinity,x=0,z=0
- return (time,level,target,limited)=>{
+ return (time,level,target,limited,crowded=false)=>{
   const map=renderer.shadowMap
   map.autoUpdate=false
-  const rate=compact||limited?12:mobile?20:24
+  const rate=crowded?(compact||limited?8:15):compact||limited?12:mobile?20:24
   if(level!==floor||time<last||time-last>=.98/rate||
      Math.abs(x-target.x)+Math.abs(z-target.z)>.12||map.needsUpdate){
    map.needsUpdate=true

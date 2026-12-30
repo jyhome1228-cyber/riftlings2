@@ -96,6 +96,7 @@ const finish=common+`
   // propagate darkening across objects at different depths.
   vec3 glow=vec3(0.);
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+   if(economy>1.5&&(x!=0||y!=0))continue;
    if(economy>.5&&abs(x)+abs(y)>1)continue;
    vec2 offset=vec2(float(x),float(y));
    vec2 uv=vUv+offset*px*1.82;
@@ -149,8 +150,8 @@ export function makeLens(renderer,camera,compact=false){
  occlude.material.toneMapped=false
  const desired=new T.Vector2()
  const samples=target.samples
- const prepare=limited=>{
-  uniforms.economy.value=limited||mobile||compact?1:0
+ const prepare=(limited,crowded=false)=>{
+  uniforms.economy.value=crowded&&(limited||compact||mobile)?2:limited||mobile||compact||crowded?1:0
   if(!samples)return
   const next=limited?0:samples
   if(next!==target.samples){

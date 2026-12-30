@@ -761,9 +761,11 @@ function grabCandidate(){
  const follow=npcs.filter(k=>k.hookUntil>elapsed)
  const comboTarget=follow.length&&collarTarget(p,follow,yaw,blocks,canSee,false,true)
  if(comboTarget)return comboTarget
- const club=clubNear()
- const priority=club&&nearWeapon()?.node.userData.kind!=='bat'||nearestItem()?.kind==='coffee'
- if(club&&nearWeapon()?.node.userData.kind==='golf'&&current===3&&story.phase==='counter'&&story.time<.82)return
+ // A distant tool behind the intended opponent must not steal E.
+ const weapon=nearWeapon(),club=!!weapon&&p.pos.distanceToSquared(weapon.spot)<1.21&&
+  (weapon.spot.x-p.pos.x)*S(yaw)-(weapon.spot.z-p.pos.z)*C(yaw)>0
+ const priority=club&&weapon.node.userData.kind!=='bat'||nearestItem()?.kind==='coffee'
+ if(club&&weapon.node.userData.kind==='golf'&&current===3&&story.phase==='counter'&&story.time<.82)return
  return collarTarget(p,npcs,yaw,blocks,canSee,priority)
 }
 function confront(k){
@@ -1511,6 +1513,16 @@ function updateItems(dt){
 }
 function impact(){thud(audio,'shot',.8)}
 // Count confirmed contacts, never button presses. The camera is not involved.
+let lastPulse=-1
+const pulseToggle=$('pulseToggle')
+if(pulseToggle&&touchGPU&&typeof globalThis.navigator?.vibrate==='function'){
+ pulseToggle.hidden=false
+ pulseToggle.onclick=()=>{
+  const enabled=pulseToggle.getAttribute('aria-pressed')!=='true'
+  pulseToggle.setAttribute('aria-pressed',String(enabled))
+  pulseToggle.textContent=enabled?'진동 켜짐':'진동 꺼짐'
+ }
+}
 let chainCount=0,chainUntil=0,hitAnimation
 function resetChain(){
  chainCount=chainUntil=0
@@ -1518,7 +1530,12 @@ function resetChain(){
 }
 function hitCue(o,k,feel,blocked){
  const label=$('hit'), counter=$('streak')
- if(!blocked&&feel.weight>.61){
+ if(!blocked&&feel.weight>=.5){
+  if(!reduceMotion.matches&&touchGPU&&pulseToggle&&!pulseToggle.hidden&&elapsed-lastPulse>.13&&
+     pulseToggle.getAttribute?.('aria-pressed')==='true'&&(k===p||o===p)){
+   lastPulse=elapsed
+   globalThis.navigator?.vibrate?.(feel.weight>=.9?[29,22,16]:feel.weight>.66?25:15)
+  }
   const side=feel.kind==='club'?(o.swing?.style==='outward'?-1:1):feel.kind==='spin'?-.72:feel.kind==='cross'?.58:0
   motionCue.impact(feel.weight,side)
  }
@@ -2233,6 +2250,14 @@ function update(dt,moreSteps=false){
    o.poseLag=(o.poseLag||0)+dt
    continue
   }
+  // A running pursuer uses position and heading for navigation. Only solve
+  // the full skeleton on the last substep, except for contact participants.
+  if(moreSteps&&elapsed<crowdUntil&&o!==p&&o.count&&o.moving&&!o.swing&&!o.hit&&!o.down&&!o.flight&&
+     !o.holding&&!o.throwTime&&!o.gun&&!o.riseAt&&!o.grabbing&&o!==dispute.actor&&o!==collar.target&&
+     o!==p.swing?.target&&o.pos.distanceToSquared(p.pos)>4){
+   o.poseLag=(o.poseLag||0)+dt
+   continue
+  }
   const poseTime=dt+(o.poseLag||0)
   if(o!==p&&!o.count&&!o.down&&!o.flight&&!o.holding&&!o.riseAt&&!o.swing&&!o.hit&&!o.time&&!o.golf&&!o.witness&&!o.moving&&dist(o)>5){
    // A distant seated worker does not need a new finger/cloth pose on
@@ -2461,6 +2486,7 @@ function hudText(element,value){
  if(element.textContent!==value)element.textContent=value
 }
 const tagPosition=new V()
+let crowdUntil=-1
 function view(){
  const z=p.pos.z,carZ=z-liftZ,touch=touchControls.matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
@@ -2515,13 +2541,15 @@ function view(){
  camera.updateMatrixWorld()
  const currentSpeaker=chat.current?.who
  showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
-  currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=1240&&innerHeight>=620))||!$('counterKeys').hidden||story.waiting||phone?.paused))
+  currentSpeaker||story.phase==='stung'||story.phase==='reflection'||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused))
  let used=[]
  let bubbles=0,labels=0
  const cueVisible=!$('objective').hidden
+ let threats=0
  visibleOrder.length=0
  for(const actor of npcs){
   actor.hudDistanceSq=actor.pos.distanceToSquared(p.pos)
+  if(actor.hp&&actor.hudDistanceSq<36&&(actor.count||actor.swing||actor.security&&lobby.active))threats++
   visibleOrder.push(actor)
  }
  for(let o of visibleOrder.sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||a.hudDistanceSq-b.hudDistanceSq)){
@@ -2556,6 +2584,7 @@ function view(){
  const lower=(chat.current?minTag:54)+(speaking?(compact?59:82):caption?49:23)
  if(caption&&!brawling&&(y<lower-21||x<185&&y<202&&p.hp<p.maxHP)){o.tag.hidden=true;continue}
  y=max(lower,y)
+ if(!$('playTip').hidden&&x+margin>innerWidth-280&&y<188&&o!==currentSpeaker){o.tag.hidden=true;continue}
  if(cueVisible&&abs(x-innerWidth/2)<min(330,innerWidth*.38)+margin&&y<innerHeight*.4+52){o.tag.hidden=true;continue}
  if(used.some(([a,b,w])=>abs(a-x)<margin+w&&abs(b-y)<(speaking?94:62))){o.tag.hidden=true;continue}
  used.push([x,y,margin])
@@ -2580,9 +2609,13 @@ function view(){
  updateContext({player:p,level:current,camera,touch,held:collar.target,releasing:collar.releasing,slamming:collar.slamming,
   opening:busy||current===1||z<3.95?null:nearbyOpening(),
   ready:!!(!collar.slamming&&collar.target&&!collar.releasing&&canWindowThrow()),falling,ended:ended&&!won,fell:playerFell(),busy})
- refreshSun(elapsed,current,sun.target.position,screenLoop.limited)
- draw.prepare?.(screenLoop.limited)
- planar.update(elapsed,current,!busy&&!screenLoop.limited&&!walkHome.active)
+ // Hold the cheaper pass through short gaps between attacks. No target
+ // reallocation or shader recompilation when a fighter enters or leaves.
+ if(threats>=2)crowdUntil=elapsed+1.25
+ const crowded=elapsed<crowdUntil
+ refreshSun(elapsed,current,sun.target.position,screenLoop.limited,crowded)
+ draw.prepare?.(screenLoop.limited,crowded)
+ planar.update(elapsed,current,!busy&&!crowded&&!screenLoop.limited&&!walkHome.active)
  phone?.hud(story.phase,markerPoint.copy(kim.pos).setY(2.13).project(camera))
  draw(scene,camera)
 }
