@@ -122,8 +122,19 @@ const captains=[null,
  ['striker','조기축구회장'],
  ['chair','최종 결재권자']
 ]
+// Use standing staff in the hall. The sales manager and the design team's
+// scripted responders retain their usual entrances and equipment.
+const fieldTeam={
+ 2:{'강 주임':'rush','구 인턴':'bat','양 과장':'timber'},
+ 4:{'남 주임':'rush','정 책임':'bat','장 선임':'timber'},
+ 5:{'서 사원':'rush','홍 팀장':'bat','이 주임':'timber'},
+ 6:{'남 사원':'rush','김 주임':'timber'}
+}
 function rank(floor,i,name){
  if(floor===3&&name==='유 인턴')return {sprinter:true,nickname:'육상부 출신',flying:false}
+ const job=fieldTeam[floor]?.[name]
+ if(job==='rush')return {sprinter:'mz',flying:false}
+ if(job)return {staffWeapon:job,flying:false}
  if(i!==(floor===1?5:0))return
  const [boss,nickname]=captains[floor]
  return {boss,nickname,displayName:'◆ '+name,flying:boss==='striker'}

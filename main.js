@@ -21,9 +21,10 @@ import {isRearOpener,flightSpeed} from './attack-path.js'
 import {scold} from './advice.js'
 import {policeResponse} from './police-response.js'
 import {manualAim} from './manual-aim.js'
-import {intercept,tacticalGear} from './intercept.js'
+import {intercept,tacticalGear,coverStep,sidestep} from './intercept.js'
+import {shieldPose,strikeShield} from './riot-shield.js'
 import {entrance} from './commute.js'
-import {cleanerPose} from './cleaner.js'
+import {cleanerPose,fitCleaner,sheathe,challenge,lunge,bladeContact} from './cleaner.js'
 import {washroomProps,washroomPose} from './washroom-pose.js'
 import {strikeFeedback} from './impact.js'
 import {officeReactions} from './office-reactions.js'
@@ -46,6 +47,7 @@ import {windowLight} from './daylight.js'
 import {carpetFloor,architecture} from './architecture.js'
 import {rally} from './washroom.js'
 import {rush} from './sprinter.js'
+import {swingAtPlayer} from './staff-bat.js'
 import {officeTactics} from './office-tactics.js'
 import {opening,officeEscalation,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub} from './golf.js'
@@ -55,7 +57,7 @@ import {stageStudio} from './studio.js'
 import {setDepartment} from './corridor.js'
 import {crowd} from './crowd.js'
 import {storeys} from './storeys.js'
-import {equipment} from './kit.js'
+import {createSling} from './gun-sling.js'
 import {towerUI} from './tower-ui.js'
 import {liftChime,liftLens} from './lift-view.js'
 import {provoke,lobbyEncounter} from './encounter.js'
@@ -387,6 +389,7 @@ p.nickname=myNote
 const outfit=washroomProps(batch)
 const occupants=crowd(actor,p,uniform,(base,o)=>{
  outfit(base,o)
+ if(o.role==='clean')fitCleaner(base,o)
  tacticalGear(base,o,{mesh,group,oval,batch})
  dressBoss(base,o,mesh,group,oval,batch)
  base.styles??={}
@@ -440,7 +443,7 @@ for(const node of [room,parked,patches,board.root,lockers.root,floors.interiors]
 for(const item of items)if(item.slot)skipHiddenBranch(item.node)
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
-const lobby=lobbyEncounter(),supply=equipment(scene,group,mesh,batch)
+const lobby=lobbyEncounter()
 // Reception has its own stock. The office mesh pool is recycled by storeys.
 const reception=[]
 for(const x of [-3.48,3.48]){
@@ -492,10 +495,13 @@ const nearWeapon=()=>!p.club&&!holding&&!story.locked&&!attackBusy()&&(!gunMode|
  !dispute.actor&&!p.flight&&!p.down&&!p.swing&&!p.roll&&!p.dodge&&!air&&!pendingThrow&&rack.closest(p.pos,weaponSight)
 const clubNear=()=>!!nearWeapon()
 const weaponName=()=>p.club?.name||nearWeapon()?.node.name||'무기'
+const freeForTool=(x,z)=>floors.valid(x,z)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.045&&abs(z-b)<h+.045)
+function dropStaffWeapon(o){
+ if(o.staffWeapon&&o.club)rack.drop(o,current,PI-o.root.rotation.y,freeForTool)
+}
 function takeOffClub(){
  if(!p.club)return
- const free=(x,z)=>floors.valid(x,z)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.045&&abs(z-b)<h+.045)
- const entry=rack.drop(p,current,yaw,free)
+ const entry=rack.drop(p,current,yaw,freeForTool)
  if(!entry)return
  if(entry.node===club)clubFloor=current
  clubQueued=false;overheadUntil=0
@@ -513,7 +519,7 @@ function takeClub(){
 // Dedicated equipment action leaves E available for people, doors and chairs.
 function weaponKey(){
  if(!p.hp||ended||story.locked||seated||rise||gunMode&&!automatic||p.swing||p.roll||p.dodge||air||drinking||holding||
-    p.drawTime||p.pocket||collar.target||floors.riding||floors.choosing||lockers.active||throwTime)return
+    p.drawTime||collar.target||floors.riding||floors.choosing||lockers.active||throwTime)return
  takeClub()
 }
 function occupied(x,z){
@@ -610,20 +616,23 @@ function notifyStory(touch){
 }
 lightRig(scene)
 let automatic=false,trigger=null,fireDrag=null,slung=null
+const sling=createSling(p)
 const refillSeconds=3
 // Keep the same receiver, barrel state, ammunition and running refill when
 // a two-handed action borrows the hands. G is a separate manual holster.
 function freeHands(){
  if(!gunMode||!automatic||!p.gun)return
  slung=p.gun
- stow(p)
+ sling.hang(slung)
+ trigger=fireDrag=null
+ p.gun=p.muzzle=null;p.drawTime=0
  gunMode=false
 }
 function regrip(){
  if(!slung||!p.hp||p.down||ended||p.flight||p.roll||p.dodge||p.swing||drinking||holding||throwTime||
     p.club||collar.target||seated||rise||lockers.active||floors.riding||floors.choosing)return
- p.gun=slung;slung=null;p.root.add(p.gun);p.muzzle=p.gun.userData.muzzle
- p.drawTime=.25;fireWait=max(.25,fireWait);gunMode=true;guarded=false
+ p.gun=slung;slung=null;p.muzzle=p.gun.userData.muzzle
+ p.drawTime=sling.draw();fireWait=max(p.drawTime,fireWait);gunMode=true;guarded=false
 }
 let secretCleared=false,volleyAt=0,staffAlertUntil=0
 function missionComplete(victim){
@@ -639,8 +648,10 @@ function alertEmployees(){
  volleyAt=elapsed+2.1
  for(const o of npcs){
   if(!o.hp||o.ceo||o.client||o.police||o.street)continue
+  dropStaffWeapon(o)
   if(o.holding)release(o,true)
   o.swing=null;o.flee=null;o.throwTime=0;o.witness=null
+  if(o.role==='clean')sheathe(o)
   o.onWatch=true
   if(o.seatBlend)o.riseAt=1.07
   if(!o.gun)pistol(o)
@@ -768,7 +779,7 @@ function travel(n){
  $('hit').textContent=''
 }
 function arrive(floor){
- detail.reset();wanted=false;patrol.length=0;dispatchAt=dispatchCount=0
+ detail.reset();wanted=false;patrol.length=0;dispatchAt=dispatchCount=patrolShot=0
  pendingLanding=0
  landingArt=null
  clearRagdolls()
@@ -778,12 +789,10 @@ function arrive(floor){
  if(floor===1)for(const cup of reception)if(!cup.absent){
   items.push(cup);cup.node.visible=true
  }
- const index=blocks.indexOf(supply.block)
- if(index!==-1)blocks.splice(index,1)
- if(floor===2)blocks.push(supply.block)
+ rack.leave(staff)
  occupants.enter(floor);syncVanities();speaker=null
  if(floor===3)waves.restore(staff,elapsed)
- rack.enter(floor)
+ rack.enter(floor,staff)
  board.enter(floor,staff)
  tables.arrive(current,floor)
  squad=[]
@@ -801,25 +810,20 @@ function arrive(floor){
  selected=selectionOrigin=null;choices=[]
  p.pos.set(0,0,liftZ-14.7);orient()
 }
-const nearKit=()=>!floors.riding&&(current===2&&!lobby.found&&supply.near(p.pos)||current===7&&!automatic&&board.near(p.pos))
-function holster(){
+const nearKit=()=>current===7&&!floors.riding&&!automatic&&board.near(p.pos)
+function takeMinigun(){
  if(!nearKit()||holding||p.swing||air||!p.hp)return
  if(p.club)takeOffClub()
  lobby.find()
- if(current===7){
-  automatic=true;rounds=magazine();reload=fireWait=0
-  gunMode=true;guarded=false;p.drawTime=p.pocket=0
-  board.weapon.visible=false
-  pistol(p);alertEmployees()
-  $('bossProgress').textContent='비상 경보  ·  전 직원 권총 무장'
-  $('bossResult').textContent='전 직원이 박 대리를 경계합니다'
-  $('bossClear').hidden=false;bannerUntil=elapsed+3.2
- }else{
-  face(p,{pos:supply.cart.position})
-  p.pocket=.68
- }
+ automatic=true;rounds=magazine();reload=fireWait=0
+ gunMode=true;guarded=false;p.drawTime=0
+ board.weapon.visible=false
+ pistol(p);alertEmployees()
+ $('bossProgress').textContent='비상 경보  ·  전 직원 권총 무장'
+ $('bossResult').textContent='전 직원이 박 대리를 경계합니다'
+ $('bossClear').hidden=false;bannerUntil=elapsed+3.2
  thud(audio,'metal',.35)
- $('hit').textContent=automatic?'미니건 획득 · 80발  /  ∞':'권총을 품에 넣었습니다';notice=1.65
+ $('hit').textContent='미니건 획득 · 80발  /  ∞';notice=1.65
 }
 function chooseFists(){
  if(!lobby.offer(elapsed))return
@@ -829,7 +833,7 @@ function chooseFists(){
 function toggleGun(){
  if(collar.target||slung)return
  if(p.roll||p.dodge||p.swing?.dive)return
- if((current!==1&&!automatic)||floors.riding||floors.choosing||!p.hp||ended||!lobby.found||holding||drinking||p.pocket||seated||lockers.active)return
+ if((current!==1&&!automatic)||floors.riding||floors.choosing||!p.hp||ended||!lobby.found||holding||drinking||seated||lockers.active)return
  if(walkHome.active||crossed||automatic){gunMode=!gunMode;lobby.decline()}
  else{
   if(!lobby.toggle(elapsed))return
@@ -877,7 +881,14 @@ function fire(from,to){
  from.kickback=.14
  thud(audio,'shot',from===p&&automatic?.49:.8)
  if(shot){
-  if(shot.target)damage(p,shot.target,'사격')
+  if(shot.part==='shield'){
+   const o=shot.target
+   if(strikeShield(o,end,elapsed)){
+    thud(audio,'metal',o.shieldHP?.47:.96)
+    $('hit').textContent=o.shieldHP?'방패  ·  '+o.shieldHP+' / 10':'방패 파손!'
+    notice=o.shieldHP?.56:.96
+   }
+  }else if(shot.target)damage(p,shot.target,'사격')
  }else if(to.hp&&canSee(from.pos,to.pos))damage(from,to,'사격')
 }
 function shoot(){
@@ -891,7 +902,7 @@ function shoot(){
 // Reinforcements reuse three rigs. The initial security roster alone
 // controls the street exit, so another patrol cannot lock it again.
 const patrol=[]
-let dispatchAt=0,dispatchCount=0
+let dispatchAt=0,dispatchCount=0,patrolShot=0
 function dispatch(){
  if(!exitClear()||walkHome.active||crossed||!p.hp||floors.riding||floors.choosing)return
  if(!dispatchAt){
@@ -908,12 +919,12 @@ function dispatch(){
  const old=patrol[slot]
  if(old)stow(old)
  const record={police:true,security:true,entering:true,name:'경찰 '+(++dispatchCount),
-  nickname:'112 신고 출동',line:'경찰입니다! 멈추세요!',x:3.48+.52*slot,z:entrance-3.7,
-  hp:78,maxHP:78,coat:0x163659,client:false}
+  nickname:slot===0?'방패 지원':'112 신고 출동',line:'경찰입니다! 멈추세요!',x:3.48+.52*slot,z:entrance-3.7,
+  hp:94,maxHP:94,coat:0x163659,client:false,shieldBearer:slot===0}
  const officer=old?occupants.replaceOfficer(record,old):occupants.add(record)
  patrol[slot]=officer
- officer.cd=.85
- dispatchAt=elapsed+2.6
+ pistol(officer);officer.cd=1.75;officer.drawTime=.36
+ dispatchAt=elapsed+2.18
 }
 function security(o,dt){
  o.moving=false
@@ -925,7 +936,7 @@ function security(o,dt){
  if(o.police){
   if(crossed)return
   if(o.entering){
-   const z=o.pos.z+dt*3.5
+   const z=o.pos.z+dt*4.96
    if(!route.valid(o.pos.x,z))return
    o.pos.z=z;o.moving=true;o.root.rotation.y=0
    if(z>entrance+.84){
@@ -945,6 +956,19 @@ function security(o,dt){
   pistol(o);o.drawTime=.5;o.cd=.78+.23*(o.i%3);o.msg='무기 내려놔!';o.time=1
  }
  if(o.gun){
+  if(o.police){
+   if(!sight||d>10.8){navigate(o,p.pos,dt,5.46);return}
+   face(o,p)
+   if(!floors.inCab&&!floors.choosing&&!o.drawTime&&o.cd<=0&&elapsed>=patrolShot&&
+      !p.roll&&!p.dodge&&!p.down&&!p.hit&&elapsed>=protectedUntil){
+    fire(o,p);o.cd=1.52+(o.i%3)*.13;patrolShot=elapsed+.65
+    o.msg='멈춰!';o.time=.72
+    coverStep(o,elapsed)
+   }
+   if(elapsed<o.strafeUntil)sidestep(o,p,move,dt,elapsed)
+   else if(d>(o.shieldHP?2.26:4.5+(o.i%3)*.68))navigate(o,p.pos,dt,4.38)
+   return
+  }
   if(!sight||d>7)navigate(o,p.pos,dt,2.95)
   else{
    face(o,p)
@@ -1004,7 +1028,7 @@ const mechanism=type=>type==='arrive'||type==='select'?liftChime(audio,type):doo
 // Resolve the prompt and the actual action in the same priority order.
 // Doors and the lift remain usable without dropping what is in your hand.
 function grabCandidate(){
- if(collar.target||selected||p.down||p.swing||p.roll||p.dodge||air||drinking||throwTime||p.drawTime||p.pocket||floors.inCab||crossed)return
+ if(collar.target||selected||p.down||p.swing||p.roll||p.dodge||air||drinking||throwTime||p.drawTime||floors.inCab||crossed)return
  const follow=npcs.filter(k=>k.hookUntil>elapsed)
  const comboTarget=follow.length&&collarTarget(p,follow,yaw,blocks,canSee,false,true)
  if(comboTarget)return comboTarget
@@ -1057,6 +1081,7 @@ function leaveTower(){
 const clearedFloors=new Set()
 let bannerUntil=0
 function recordBoss(o){
+ dropStaffWeapon(o)
  missionComplete(o)
  if(o.ceo&&o.club)o.club.visible=false
  if(!o.boss||o.hp||clearedFloors.has(current))return
@@ -1109,7 +1134,7 @@ function interact(){
  if(windowFallActive())return
  if(floors.choosing||floors.riding)return
  if(ended||seated)return stand()
- if(drinking||p.roll||p.dodge||air||rise||p.swing||throwTime||!p.hp||p.drawTime||p.pocket)return
+ if(drinking||p.roll||p.dodge||air||rise||p.swing||throwTime||!p.hp||p.drawTime)return
  choices=nearbyItems()
  const action=interaction()
  if(action==='letGo')return collar.release()
@@ -1125,7 +1150,7 @@ function interact(){
  if(action==='home')return comeHome()
  if(action==='lift')return floors.request()
  if(action==='sip')return drinkCoffee()
- if(action==='kit')return holster()
+ if(action==='kit')return takeMinigun()
  if(action==='exit'||action==='hide'){
   if(lockers.toggle(p,audio,(x,z)=>!staff.some(o=>o.hp&&hypot(x-o.pos.x,z-o.pos.z)<.58))){
    if(lockers.active)freeHands()
@@ -1143,7 +1168,7 @@ function interact(){
  else if(action==='pick')pick(p,nearestItem())
 }
 function stanceReady(){
- return !collar.target&&!ended&&!story.locked&&!floors.riding&&!floors.choosing&&!lockers.active&&!p.roll&&!p.dodge&&!air&&!rise&&!p.swing&&!throwTime&&p.hp&&!holding&&!drinking&&!p.pocket&&!walkHome.active
+ return !collar.target&&!ended&&!story.locked&&!floors.riding&&!floors.choosing&&!lockers.active&&!p.roll&&!p.dodge&&!air&&!rise&&!p.swing&&!throwTime&&p.hp&&!holding&&!drinking&&!walkHome.active
 }
 function seatReady(){return stanceReady()&&(!gunMode||automatic)&&!p.club}
 function nearbyChair(){
@@ -1312,7 +1337,7 @@ const clock=()=>max(last,performance.now())
 let nextEvade=0,spinQueued=false
 const advancing=()=>intent().y>.38
 function canManeuver(){
- return !collar.target&&!p.swing?.dive&&!story.locked&&!ended&&p.hp&&!rise&&!seated&&!holding&&!drinking&&!throwTime&&!p.pocket&&!p.drawTime&&
+ return !collar.target&&!p.swing?.dive&&!story.locked&&!ended&&p.hp&&!rise&&!seated&&!holding&&!drinking&&!throwTime&&!p.drawTime&&
   !lockers.active&&!floors.riding&&!floors.choosing&&!p.roll&&!p.dodge
 }
 function evade(side){
@@ -1442,7 +1467,7 @@ function swingClub(style,follow=null){
 function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  if(p.roll||p.dodge)return
  if(drinking){finishDrink(true);if(slung)return}
- if(lockers.active||floors.choosing||floors.riding||p.drawTime||p.pocket)return
+ if(lockers.active||floors.choosing||floors.riding||p.drawTime)return
  if(seated||ended)return stand()
  if(!p.hp||rise||throwTime||floors.riding||story.locked)return
  p.combatUntil=elapsed+2.2
@@ -1521,7 +1546,7 @@ function alternateHere(){
 // This path deliberately never dispatches through the nearby door or lift.
 function quickItem(){
  if(!p.hp||ended||story.locked||seated||rise||gunMode&&!automatic||p.swing||p.roll||p.dodge||air||drinking||
-    p.drawTime||p.pocket||floors.riding||floors.choosing||lockers.active||throwTime||pendingThrow)return
+    p.drawTime||floors.riding||floors.choosing||lockers.active||throwTime||pendingThrow)return
  if(holding)return release(p,true)
  if(p.club)return takeOffClub()
  choices=nearbyItems()
@@ -1584,7 +1609,7 @@ let drinking=null,refreshUntil=0
 function coffeeNear(){
  if(collar.target)return null
  if(p.roll||p.dodge||ended||!p.hp||story.locked||seated||rise||gunMode&&!automatic||lockers.active||air||floors.inCab||
-    floors.riding||floors.choosing||p.swing||throwTime||p.pocket||pendingThrow)return null
+    floors.riding||floors.choosing||p.swing||throwTime||pendingThrow)return null
  if(holding)return holding.kind==='coffee'&&holding.full?holding:null
  // Lobby cups are above the counter surface, inside its walking footprint.
  if(current===1&&!walkHome.active&&!crossed)return reachableCup(reception,p,selectable,()=>true)
@@ -1966,7 +1991,11 @@ function damage(o,k,type,prop=null){
    waves.start(staff,elapsed)
    floors.summon();fightTime=elapsed
   }
-  if(!k.security)provoke(k,elapsed,insult)
+  if(k.role==='clean'&&!k.onWatch){
+   if(!k.hp)sheathe(k)
+   else if(k.revealAt==null){k.msg='거기 박 대리! 지금 나 쳤어?';k.time=1.2}
+   else if(k.swing?.knife)k.swing=null
+  }else if(!k.security)provoke(k,elapsed,insult)
   if(k.secret&&k.hp){k.msg='아무한테도 말 안 한다니까!';k.time=1.3}
   if(o===p){
    witness(k)
@@ -1979,7 +2008,7 @@ function damage(o,k,type,prop=null){
  if(o===p&&current!==1&&current!==7&&!blocked&&(sweep||type==='날아차기'||swing||prop?.bulky))
   scatterWitnesses(staff,p,k,elapsed,canSee)
  if(k.flee)k.flee=null
- if(k.sprinter)k.runUp=null
+ if(k.sprinter){k.runUp=null;k.followKick=0}
  const heavy=type==='낚시가방'||type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
  k.pushAngle=a;k.lost=false;k.search=null
  const fall=o===p&&!blocked&&(type==='내동댕이'?'hook':dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
@@ -1991,6 +2020,7 @@ function damage(o,k,type,prop=null){
   else k.root.rotation.y=a+PI
   k.swing=null;k.cd=max(k.cd,heavy?.53:.32);k.nextThrow=max(k.nextThrow||0,elapsed+.38)
   if(fall){
+   dropStaffWeapon(k)
    k.impactSide=swing?.deflection<0?-1:1
    k.down=1.65;k.tumble=fall;k.block=0;k.cd=1.96;k.recoil=0
   }
@@ -2034,7 +2064,7 @@ function damage(o,k,type,prop=null){
  if(perfect){$('hit').textContent='정확한 가드  ·  지금 반격!';notice=1}
  else if(blocked)$('hit').textContent='가드  −1'
  else if(punish){$('hit').textContent='반격  −'+amount;notice=.8}
- if(swing){
+ if(swing&&!blocked){
   $('hit').textContent=swing.label+'  −'+amount
  }
  if(o===p&&!blocked)officeNoise(type,k,swing?o.swing.weapon:prop)
@@ -2060,6 +2090,7 @@ function damage(o,k,type,prop=null){
 const basePose=createPose({p,dist,state:()=>({seated,seating,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime})})
 function pose(o,dt){
  basePose(o,dt)
+ if(o.shield)shieldPose(o,elapsed)
  if(o===p&&o.swing?.link&&o.swing.t<.22){
   const w=1-T.MathUtils.smoothstep(o.swing.t,0,.22),link=o.swing.link
   for(const [joint,q] of link.rotations)joint.quaternion.slerp(q,w)
@@ -2078,6 +2109,7 @@ function pose(o,dt){
  }
  if(o===p&&o.swing?.dive)divePose(o)
  else if(o===p)agilityPose(o)
+ if(o===p)sling.pose(dt,slung)
  if(o.street)walkHome.pose(o)
  if(o!==p)impactPose(o,elapsed)
  if(o.caseRig)casePose(o)
@@ -2128,10 +2160,12 @@ function chase(o,dt){
  }
  o.moving=false
  if(o.director&&!o.count)return
- if(o.sprinter&&!o.count&&story.phase==='brawl'&&!floors.riding&&!lockers.active&&p.hp&&
-    p.pos.z< -7.7&&dist(o)<4.8&&canSee(o.pos,p.pos)){
+ if((o.sprinter||o.staffWeapon&&o.club)&&!o.count&&story.phase==='brawl'&&!floors.riding&&!floors.inCab&&
+    !lockers.active&&p.hp&&(current!==2||secretCleared)&&p.pos.z< -7.7&&
+    dist(o)<(o.sprinter?4.8:2.75)&&canSee(o.pos,p.pos)){
   o.join=true;o.count=1;o.lost=false;o.witness=o.flee=null
-  o.quietUntil=elapsed+.35;o.time=1.3;o.msg='대리님, 벌써 퇴근하세요?'
+  o.quietUntil=elapsed+(o.staffWeapon?.76:.35);o.time=1.3
+  o.msg=o.staffWeapon?'거기 서!':o.sprinter==='mz'?'저랑 한 판 떠요!':'대리님, 벌써 퇴근하세요?'
   o.record.incidentActive=true
  }
  if(walkHome.active&&!o.count){
@@ -2139,15 +2173,21 @@ function chase(o,dt){
   return
  }
  if(o.reinforcement&&floors.ascending)return
+ if(o.role==='clean'){
+  const d=dist(o)
+  const visible=p.hp&&!crossed&&!floors.riding&&!floors.inCab&&!lockers.active&&d<5.4&&canSee(o.pos,p.pos)
+  if(o.count||visible&&d<3.5&&(p.swing||p.combatUntil>elapsed||p.hit)){
+   const cue=challenge(o,p,elapsed,dt,visible,move,face,navigate)
+   if(cue==='warn')remarkFrom(o)
+   else if(cue==='draw')thud(audio,'metal',.42)
+  }else if(visible){
+   const target=Math.atan2(p.pos.x-o.pos.x,p.pos.z-o.pos.z)-o.root.rotation.y
+   o.root.rotation.y+=Math.atan2(S(target),C(target))*(1-Math.exp(-dt*6))
+   if(scold(o,p,elapsed,holding,air,crouch))remarkFrom(o)
+  }else o.pending=null
+  return
+ }
  if(o.role&&!o.count){
-  if(o.role==='clean'){
-   if(p.hp&&!floors.riding&&!floors.inCab&&!lockers.active&&dist(o)<5.4&&canSee(o.pos,p.pos)){
-    const target=Math.atan2(p.pos.x-o.pos.x,p.pos.z-o.pos.z)-o.root.rotation.y
-    o.root.rotation.y+=Math.atan2(S(target),C(target))*(1-Math.exp(-dt*6))
-    if(scold(o,p,elapsed,holding,air,crouch))remarkFrom(o)
-   }else o.pending=null
-   return
-  }
   if(o.startled>elapsed){
    if(!o.seatBlend)face(o,p)
    if(o.holding&&!o.reachTime&&!o.throwTime){
@@ -2253,6 +2293,7 @@ function chase(o,dt){
   return
  }
  if(o.sprinter)return rush(o,p,elapsed,dt,sight,move,face,navigate)
+ if(o.staffWeapon&&o.club)return swingAtPlayer(o,p,dt,elapsed,d,sight,npcs,face,move,navigate,flanks.target(o,p,flankFree))
  if(o.boss)return duel(o,p,dt,elapsed,d,sight,npcs,face,move,navigate)
  if(o.fetchItem&&o.waveCoffee!=='seek'&&tactics.fetch(o,p,elapsed,dt,canSee,unoccupied,navigate,pick))return
  // A leaping attacker needs a clear take-off lane and a short warning.
@@ -2358,7 +2399,6 @@ const flightRules={
 function react(o,dt){
  if(o!==p&&!o.hp&&(o.settled||o.rest))return
  if(o.drawTime)o.drawTime=max(0,o.drawTime-dt)
- if(o.pocket)o.pocket=max(0,o.pocket-dt)
  if(o.floorSound>0){
   o.floorSound-=dt
   if(o.floorSound<=0)thud(audio,'land',.82)
@@ -2537,11 +2577,10 @@ function update(dt,moreSteps=false){
   (a,b)=>canSee(a,b)&&directLane(a,b),navigate,face)
  if(collar.target)guarded=false
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
- const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime&&!p.pocket)
+ const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime)
  // The body turns into the stride. The camera stays on the player's bearing.
  const direction=PI-yaw-(sprint&&!gunMode&&!throwTime?Math.atan2(x,y):0)
- const pocketAt=current===7?board.weapon.position:supply.cart.position
- const goal=p.pocket?Math.atan2(pocketAt.x-p.pos.x,pocketAt.z-p.pos.z):reachTime&&holding?Math.atan2(holding.start.x-p.pos.x,holding.start.z-p.pos.z):direction
+ const goal=reachTime&&holding?Math.atan2(holding.start.x-p.pos.x,holding.start.z-p.pos.z):direction
  const delta=Math.atan2(S(goal-p.root.rotation.y),C(goal-p.root.rotation.y))
  look=T.MathUtils.damp(look,T.MathUtils.clamp(delta,-1.18,1.18),18,dt)
  tilt=T.MathUtils.damp(tilt,pitch-.15,15,dt)
@@ -2553,8 +2592,7 @@ function update(dt,moreSteps=false){
   const a=yaw+Math.atan2(x,y),s=p.swing
   const ox=p.pos.x,oz=p.pos.z
   let speed=(WALK_SPEED+(RUN_SPEED-WALK_SPEED)*p.pace)*dt*min(1,hypot(x,y))
-  if(p.pocket)speed*=.13
-  else if(reachTime)speed*=.12
+  if(reachTime)speed*=.12
   else if(throwTime)speed*=.22
   else if(s){
    if(s.type==='날아차기'||!s.done&&(s.target||s.glassAim))speed=0
@@ -2617,7 +2655,8 @@ function update(dt,moreSteps=false){
   const step=flightSpeed(s)*dt
   move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)
  }
- if(!s.dive&&s.target?.hp&&!s.target.down&&s.t<contact){
+ if(s.knife)lunge(o,s,dt,move)
+ else if(!s.dive&&s.target?.hp&&!s.target.down&&s.t<contact){
   face(o,s.target)
   const d=o.pos.distanceTo(s.target.pos)
   // The head extends about 1.55m at impact. Leave space for the
@@ -2669,7 +2708,9 @@ function update(dt,moreSteps=false){
    smash(prop,tip,new V(S(a)*6,1,C(a)*6))
   }
  }
- const landed=!s.club&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&(s.bag?caseGap(o,s):contactGap(o,s))<=.065
+ const landed=!s.club&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&
+  (s.knife?bladeContact(o,s.target):(s.bag?caseGap(o,s):contactGap(o,s))<=.065)
+ if(s.knife)o.openUntil=elapsed+(landed?.83:1.14)
  if(landed)damage(o,s.target,s.type)
  if(s.dive)landDive(o,!!landed)
  }
@@ -2832,11 +2873,11 @@ function actionHints(touch,action,attacking){
  }
 }
 function attackBusy(){
- return !p.hp||ended||seated||rise||floors.riding||floors.choosing||drinking||p.drawTime||p.pocket||throwTime
+ return !p.hp||ended||seated||rise||floors.riding||floors.choosing||drinking||p.drawTime||throwTime
 }
 function controls(touch,area,glazing){
  const action=interaction(),target=closest(),item=nearestItem(),door=floors.near(p.pos)
- const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'책상 아래 · 기관총 집기':'권총 집기',
+ const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:'책상 아래 · 기관총 집기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
  hudText($('sit'),touch&&action==='pick'&&item?item.label+' 집기':touch&&action==='kit'&&current===7?'미니건 집기':label||'사용')
@@ -2891,7 +2932,6 @@ function controls(touch,area,glazing){
    return lobby.found?(touch?'맨손 격투  ·  총 꺼내기':'맨손 격투  ·  G 총 꺼내기'):(touch?'맨손 격투  ·  가드':'맨손 격투  ·  Q 가드')
   }
   if(current===7&&p.pos.z> -7.6){
-   if(p.pocket)return '기관총 챙기는 중'
    if(!automatic&&!target)return '창가의 대표이사 책상으로 이동'
    if(!target)return '복도 너머 엘리베이터로 돌아가세요'
   }
@@ -2901,7 +2941,7 @@ function controls(touch,area,glazing){
   if(area==='남자화장실'||area==='여자화장실')return '안쪽 칸이나 출입문 가까이 가세요'
   if(area==='회의실'||area==='탕비실')return '복도로 돌아가세요'
   if(p.pos.z< -7.65)return area==='승강기 홀'?
-   current===2&&!lobby.found?'승강기 홀의 보안 장비함을 확인하세요':C(yaw)<0?'복도 끝 '+departments[current]:'엘리베이터에 탑승하세요'
+   C(yaw)<0?'복도 끝 '+departments[current]:'엘리베이터에 탑승하세요'
    :C(yaw)<0?'직진 · '+departments[current]:'직진 · 엘리베이터'
   return C(yaw)<0?'뒤돌아 복도 출입문으로 이동하세요':'복도 출입문에 다가가세요'
  }
@@ -3025,9 +3065,6 @@ function view(){
  room.visible=parked.visible=patches.visible=officeInView&&current!==7
  board.root.visible=officeInView&&current===7
  lockers.root.visible=current!==1
- supply.cart.visible=current===2
- supply.kit.visible=!lobby.found
- supply.led.material.color.set(lobby.found?0x506474:0xffbc58)
  hudText($('where'),won?'우리 집':walkHome.active?walkHome.area:floors.riding?floors.level+' · 이동 중':floors.floor+'F · '+area)
  if(chainCount&&(elapsed>=chainUntil||ended||floors.riding))resetChain()
  const action=controls(touch,area,glazingAhead)
@@ -3039,7 +3076,7 @@ function view(){
  }
  coffeeUI(touch)
  actionHints(touch,action,attacking)
- const active=(automatic||crossed||walkHome.active||lobby.active)&&p.hp&&!ended&&!p.pocket
+ const active=(automatic||crossed||walkHome.active||lobby.active)&&p.hp&&!ended
  ui.update(active&&!automatic&&lobby.offer(elapsed),(active||gunMode)&&!slung&&lobby.found&&!!p.hp,gunMode)
 
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
@@ -3188,7 +3225,7 @@ function releaseGuard(e){
 }
 $('guard').onpointerup=$('guard').onpointercancel=$('guard').onlostpointercapture=releaseGuard
 const panelLens=liftLens(camera,liftZ)
-const ui=towerUI(floors,{restricted:()=>!secretCleared,travel,reset:resetInput,orient,draw:toggleGun,decline:chooseFists,hasKit:n=>n===7?automatic:lobby.found,chime:mechanism,population:occupants.population})
+const ui=towerUI(floors,{restricted:()=>!secretCleared,travel,reset:resetInput,orient,draw:toggleGun,decline:chooseFists,hasKit:()=>automatic,chime:mechanism,population:occupants.population})
 let contactBook
 const directory=$('directory'),guide=$('guide')
 function help(){
@@ -3516,11 +3553,11 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
 
 // Read-only route diagnostics. No simulation or drawing controls.
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
- equipment:p.gun?.name||'',reticle:!$('aim').hidden,collapsed:tables.desks.filter(d=>d.level===2&&!d.inactive).length,
+ equipment:(p.gun||slung)?.name||'',slung:!!slung,reticle:!$('aim').hidden,collapsed:tables.desks.filter(d=>d.level===2&&!d.inactive).length,
  settled:npcs.filter(o=>!o.hp&&(o.settled||o.rest)).length,
  attackers:staff.filter(o=>o.hp&&o.count).map(o=>[o.name,o.fetchItem?.label,o.holding?.label,o.swing?.type,o.passes||0]),
  thrown:items.filter(it=>it.thrower&&!it.dropped&&!it.debris).map(it=>[it.thrower.name,it.label,it.elapsed]),
- secretCleared,watching:npcs.filter(o=>o.onWatch&&o.hp&&o.gun).length,swing:p.swing?.type||'',down:!!p.down,busy:!!(p.drawTime||p.pocket||p.roll||p.dodge||air),x:p.pos.x,z:p.pos.z,yaw,pitch,t:elapsed,hp:p.hp,phase:story.phase,floor:current,action:interaction(),choosing:floors.choosing,riding:floors.riding,nearKit:!!nearKit(),automatic,gunMode,rounds,reload,drinking:!!drinking,npcs:npcs.filter(o=>o.hp).map(o=>[o.name,o.pos.x,o.pos.z,o.hp,!!o.security,!!o.police]),street:walkHome.active,won,ended,n:dispatchCount})
+ secretCleared,watching:npcs.filter(o=>o.onWatch&&o.hp&&o.gun).length,swing:p.swing?.type||'',down:!!p.down,busy:!!(p.drawTime||p.roll||p.dodge||air),x:p.pos.x,z:p.pos.z,yaw,pitch,t:elapsed,hp:p.hp,phase:story.phase,floor:current,action:interaction(),choosing:floors.choosing,riding:floors.riding,nearKit:!!nearKit(),automatic,gunMode,rounds,reload,drinking:!!drinking,npcs:npcs.filter(o=>o.hp).map(o=>[o.name,o.pos.x,o.pos.z,o.hp,!!o.security,!!o.police]),street:walkHome.active,won,ended,n:dispatchCount})
 
 // End of game setup
 }

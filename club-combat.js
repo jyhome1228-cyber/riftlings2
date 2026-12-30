@@ -6,6 +6,16 @@ export const swings={
  outward:{label:'바깥 스윙',duration:.90,damage:36,deflection:-.36,limit:3}
 }
 const tools={
+ timber:{
+  sweep:{label:'각목 휘두르기',duration:.94,damage:37,deflection:.24,limit:2},
+  overhead:{label:'각목 내려찍기',duration:.97,damage:49,deflection:0,limit:1},
+  outward:{label:'각목 바깥 스윙',duration:.95,damage:35,deflection:-.29,limit:2}
+ },
+ baseball:{
+  sweep:{label:'방망이 풀스윙',duration:.85,damage:34,deflection:.28,limit:3},
+  overhead:{label:'방망이 내려찍기',duration:.83,damage:43,deflection:0,limit:1},
+  outward:{label:'방망이 바깥 스윙',duration:.84,damage:32,deflection:-.34,limit:3}
+ },
  bat:{
   sweep:{label:'몽둥이 풀스윙',duration:.91,damage:36,deflection:.28,limit:3},
   overhead:{label:'몽둥이 내려찍기',duration:.86,damage:46,deflection:0,limit:1},
@@ -23,7 +33,7 @@ const tools={
  }
 }
 export function weaponSwing(node,style){
- const kind=node?.userData?.kind
+ const kind=node?.userData?.profile||node?.userData?.kind
  return (tools[kind]||swings)[style]
 }
 export const fullSwingWeapon=node=>['golf','bat'].includes(node?.userData?.kind)

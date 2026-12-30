@@ -28,11 +28,11 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,re
    b.disabled=n===floors.floor||restricted()&&n!==2
    b.dataset.locked=restricted()&&n!==2&&n!==floors.floor?'yes':'no'
    b.classList?.remove('selected')
-   const count=population(n),kit=!hasKit()
-   const detail=n===floors.floor?'현재 층':restricted()?n===2?'필수':'잠김':!count?'완료':n===1?'출구':n===2&&kit?'장비함':''
+   const count=population(n)
+   const detail=n===floors.floor?'현재 층':restricted()?n===2?'필수':'잠김':!count?'완료':n===1?'출구':''
    b.lastChild.textContent=count+'명'+(detail?' · '+detail:'')
    if(n===7)b.dataset.equipment=restricted()?'':!hasKit(7)?'책상 아래 · 기관총':''
-   b.title=b.dataset.equipment||(n===2&&kit?'보안 장비함':departments[n])
+   b.title=b.dataset.equipment||departments[n]
   }
   const assignment=$('assignment')
   if(assignment)assignment.hidden=!restricted()

@@ -241,7 +241,7 @@ export function createPose({p,dist,state}){
  const {seated,seating=0,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime}=state()
  const {root,body,head,torso,limbs}=o,me=o===p
  resetShoulders(o)
- const swing=o.swing?.dive?null:o.swing
+ const swing=o.swing?.dive||o.swing?.knife?null:o.swing
  const item=me?holding:o.holding,reach=.78-((me?reachTime:o.reachTime)||0)
  const tail=(me?throwTime:o.throwTime)||0,throwing=tail>0,toss=throwing?.54-tail:0
  const heavy=!!item?.bulky
@@ -402,7 +402,7 @@ export function createPose({p,dist,state}){
  }
  if(flow>0)runTorso(o,w,flow)
  if(catching)takeWeight(o,response,recoil,bodyBlow)
- if(driving&&(me||o.ceo))clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
+ if(driving)clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
  else if(hook)hookChain(o,t,side,aim)
  else if(grounded&&leg)kickChain(o,t,side,knee)
  else if(fly&&me&&!club)jumpChain(o,t,side)
@@ -555,9 +555,6 @@ export function createPose({p,dist,state}){
  if(frame)fit(o,frame)
  const draw=ss(.5-(o.drawTime||0),.11,.5)
  if(o.gun)o.gun.visible=!swing&&!down&&draw>.17
- const pocket=me&&o.pocket?bell(.68-o.pocket,0,.335,.68):0
- torso.rotation.x+=.36*pocket
- torso.rotation.y+=.31*pocket
  if(o.drawTime)torso.rotation.y+=.22*(1-draw)
  o.kickback=max(0,(o.kickback||0)-dt)
  if(!me&&seat){
@@ -586,7 +583,7 @@ export function createPose({p,dist,state}){
   const liftOff=swinging?S(u*PI)*gait:0
   const pivot=(leg?(!active?turn:0):active?turn*.51:0)*(1-gait)*(fly||spin?0:1)
   const angle=j*(.061+.133*base)
-  const clubTurn=driving&&(me||o.ceo)&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
+  const clubTurn=driving&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
    bell(swing.t,.157,.531,.901)*(1-gait):0
   let toe=angle+(leg?j:-j)*(knee?.29:.52)*pivot+clubTurn*(clubTurn*j<0?.237:.062)
   // Pivot about the planted forefoot as the rear hip comes around.
@@ -694,7 +691,7 @@ export function createPose({p,dist,state}){
    footPitch=lerp(footPitch,roll,hold)
    y=lerp(y,.061*C(roll)+.19*S(roll),hold)
   }
-  if((me||o.ceo)&&club&&!leg&&!seat&&!down&&!o.roll&&!o.dodge){
+  if((me||o.ceo||o.staffWeapon)&&club&&!leg&&!seat&&!down&&!o.roll&&!o.dodge){
    // Keep the lead sole fixed, using the forefoot as the trailing pivot.
    const ready=(1-gait)*(1-ss(lift,0,.1))
    const reverse=swing?.style==='outward',over=swing?.style==='overhead'
@@ -938,14 +935,7 @@ export function createPose({p,dist,state}){
    elbow.rotation.x=lerp(j<0?-2.31:-.64,-.34,reach)
    hand.rotation.x=lerp(-.25,.07,reach);fingers.rotation.z=-j*1.76
   }
-  if(pocket&&j<0){
-   const t=.68-o.pocket,grasp=ss(t,0,.238)*(1-ss(t,.53,.68))
-   const tuck=ss(t,.255,.54)
-   goal.set(lerp(-.105,.077,tuck),lerp(.92,1.317,tuck)+.128*bell(t,.263,.364,.535),lerp(.786,.194,tuck))
-   root.localToWorld(goal)
-   palm(o,l,goal,grasp,1,-.49)
-   fingers.rotation.z=1.73*ss(t,.18,.275)*(1-ss(t,.537,.65))
-  }else if(!me&&!swing&&!o.down&&elapsed<o.quietUntil&&j===1){
+  if(!me&&!swing&&!o.down&&elapsed<o.quietUntil&&j===1){
    const flinch=ss(o.quietUntil-elapsed,0,.32)*ss(1.32-(o.quietUntil-elapsed),0,.39)
    elbow.rotation.x=lerp(elbow.rotation.x,-1.93,flinch)
    arm.rotation.x=lerp(arm.rotation.x,-.31,flinch)

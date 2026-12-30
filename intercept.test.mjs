@@ -103,7 +103,9 @@ test('SWAT advances, observes sight and evasion, pauses on re-entry and spaces i
  step(100)
  assert.ok(detail.team.some(o=>o.pos.z< -60))
  assert.ok(shots.length>n)
- for(let i=1;i<shots.length;i++)assert.ok(shots[i][0]-shots[i-1][0]>=1.66)
+ const gaps=shots.slice(1).map(([time],i)=>time-shots[i][0])
+ assert.ok(gaps.every(t=>t>=.78),'No overlapping team shots')
+ assert.ok(gaps.some(t=>t<1),'A free teammate fires within one second')
 })
 
 test('SWAT equipment follows the aiming hand and reuses the carbine across patrol replacements',()=>{

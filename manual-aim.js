@@ -1,4 +1,5 @@
 import {Matrix4,Vector3} from 'three'
+import {shieldWidth,shieldDepth,shieldHeight} from './riot-shield.js'
 
 const {min,max,abs,sqrt,hypot}=Math
 const eye=new Vector3(),dir=new Vector3(),line=new Vector3(),offset=new Vector3()
@@ -48,6 +49,17 @@ function coverDistance(rects,from,ray,limit,height){
   limit=slab(from,ray,limit,r[0],r[1],r[2],r[3],r[4]??height)
  }
  return limit
+}
+
+function panelDistance(o,from,ray,limit){
+ const panel=o.shield
+ if(!o.shieldHP||!panel?.visible)return Infinity
+ panel.updateWorldMatrix(true,false)
+ inv.copy(panel.matrixWorld).invert()
+ a.copy(from).applyMatrix4(inv)
+ b.copy(from).add(ray).applyMatrix4(inv).sub(a)
+ const t=slab(a,b,limit,0,0,shieldWidth*.5,shieldDepth*.5,shieldHeight*.5,-shieldHeight*.5)
+ return t===limit?Infinity:t
 }
 
 function obstruction(from,ray,limit,{floors,blocks,lockers,walkHome,items},result){
@@ -122,6 +134,7 @@ export function manualAim(camera,muzzle,npcs,world={}){
   offset.subVectors(o.pos,eye);offset.y+=1
   const along=offset.dot(dir)
   if(along<near-2||along>distance+2||offset.lengthSq()-along*along>4)continue
+  test(o,'shield',panelDistance(o,eye,dir,distance))
   test(o,'head',surface(o.head,0,.147,-.004,.099,.143,.116))
   test(o,'neck',surface(o.head,0,.034,-.006,.056,.086,.054))
   test(o,'torso',min(surface(o.torso,0,.38,0,.21,.209,.155),surface(o.torso,0,.168,0,.169,.216,.133)))
@@ -138,7 +151,19 @@ export function manualAim(camera,muzzle,npcs,world={}){
  // In third person the barrel can be behind a corner even when the
  // crosshair is clear. A second trace may stop a shot, never acquire one.
  line.subVectors(result.point,muzzle)
- const length=line.length()
- if(length>EPS)obstruction(muzzle,line.multiplyScalar(1/length),length,world,result)
+ let length=line.length()
+ if(length>EPS){
+  line.multiplyScalar(1/length)
+  // At close range the barrel's path can cross a shield even though the
+  // camera sees past its edge. It can absorb that bullet but never steer it.
+  for(const o of npcs){
+   if(!o.shieldHP||!o.hp||o.down||!o.root.visible)continue
+   const t=panelDistance(o,muzzle,line,length)
+   if(t>=length-EPS)continue
+   length=t;result.target=o;result.part='shield';result.glass=null
+   result.point.copy(muzzle).addScaledVector(line,t)
+  }
+  obstruction(muzzle,line,length,world,result)
+ }
  return result
 }

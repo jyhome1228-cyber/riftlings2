@@ -1,15 +1,17 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {unequipClub} from './golf.js'
+import {equipClub,unequipClub} from './golf.js'
 
 const {sin,cos,PI}=Math
-const colours={umbrella:'장우산',mop:'대걸레',bat:'나무 몽둥이'}
+const colours={umbrella:'장우산',mop:'대걸레',bat:'나무 몽둥이',timber:'각목'}
 
 // Each tool is assembled once. Floor copies share the two merged meshes
 // and their finishes. Their grip centre is the same origin as the iron.
 export function createTool(kind){
  const group=new T.Group(),hard=[],soft=[]
- group.userData.kind=kind
+ // The timber and the bat have the same reach, grip and contact trace.
+ group.userData.kind=kind==='timber'?'bat':kind
+ if(kind==='timber')group.userData.profile=kind
  group.name=colours[kind]
  const add=(list,geo,color,x=0,y=0,z=0)=>{
   if(geo.index)geo=geo.toNonIndexed()
@@ -62,6 +64,19 @@ export function createTool(kind){
    const width=.103+.026*cos(5.81*j)
    cord(soft,yarn[j%4],[leg(0,1.102,.051),leg(.12,1.165,.083),leg(.21,h-.019,width),leg(.35,h,width-.01),leg(.47,h-.037,width*.48),leg(.42,1.119,.042)],.012,9)
   }
+ }else if(kind==='timber'){
+  // Planed pine, squared end, taped handle and a pair of red paint marks.
+  add(hard,new T.BoxGeometry(.07,.91,.094),0xd99a58,0,-.556)
+  for(const j of [-1,1]){
+   for(let i=0;i<4;i++){
+    const x=(i-1.5)*.015
+    cord(hard,i%2?0xbc8041:0xf2bd7c,[[x,-.188,j*.047],[x+.006,-.56,j*.047],[x,-1,j*.047]],.0016,7)
+   }
+   add(hard,new T.BoxGeometry(.003,.88,.061),0xbd8047,.035*j,-.56)
+  }
+  for(const y of [-.93,-.875])add(soft,new T.BoxGeometry(.076,.027,.102),0x932f22,0,y)
+  ring(hard,0xd1965e,.009,.288,.025,.026)
+  for(let i=0;i<14;i++)ring(soft,i%2?0x36404c:0x22262a,.114-i*.018,.02,.027)
  }else if(kind==='bat'){
   // A tapered hardwood training club, wrapped at the grip; two shared materials.
   const profile=[[.025,.16],[.032,.135],[.018,.105],[.018,-.155],[.027,-.33],[.038,-.54],[.052,-.76],[.055,-.955],[.045,-1.002],[.004,-1.02]]
@@ -74,7 +89,7 @@ export function createTool(kind){
  }else throw new Error('Unknown tool '+kind)
  for(const pieces of [hard,soft]){
   const finish=pieces===hard?
-   new T.MeshPhongMaterial({vertexColors:true,specular:kind==='bat'?0x4b2919:0xf9f3df,shininess:kind==='bat'?12:51}):
+   new T.MeshPhongMaterial({vertexColors:true,specular:group.userData.kind==='bat'?0x4b2919:0xf9f3df,shininess:group.userData.kind==='bat'?12:51}):
    new T.MeshStandardMaterial({vertexColors:true,roughness:kind==='mop'?.92:.76})
   const part=new T.Mesh(mergeGeometries(pieces),finish)
   part.castShadow=part.receiveShadow=true
@@ -118,11 +133,33 @@ export function meleeRack(scene,club,clubSpot){
    records.push({node:stick,floor,spot:new T.Vector3(x,0,z)})
   }
  }
+ const staffModels={bat}
  let nearby
- function enter(floor){
+ // Crowd skeletons are pooled across floors. Park owned props before
+ // rebinding them, but leave dropped weapons where the fight ended.
+ function leave(staff){
+  for(const o of staff)if(o.staffWeapon&&o.club){
+   const node=o.club
+   unequipClub(node,scene)
+   node.visible=false
+  }
+ }
+ function enter(floor,staff=[]){
+  for(const o of staff){
+   if(!o.staffWeapon||!o.hp||o.record.disarmed||o.club||o.gun)continue
+   let r=records.find(r=>r.carrier===o.record)
+   if(!r){
+    const model=staffModels[o.staffWeapon]??=createTool(o.staffWeapon)
+    const node=model.clone()
+    if(o.staffWeapon==='bat'){node.name='야구 방망이';node.userData.profile='baseball'}
+    r={node,floor,spot:new T.Vector3(),carrier:o.record}
+    records.push(r)
+   }
+   equipClub(r.node,o)
+  }
   for(const h of holders)h.holder.visible=h.floor===floor
   nearby=records.filter(r=>r.floor===floor)
-  for(const r of records)if(r.node.parent===scene)r.node.visible=r.floor===floor
+  for(const r of records)if(r.node.parent===scene)r.node.visible=!r.carrier&&r.floor===floor
  }
  enter(3)
  function closest(pos,clear,range=0){
@@ -148,6 +185,7 @@ export function meleeRack(scene,club,clubSpot){
  function drop(p,floor,yaw,free){
   const node=p.club,r=records.find(i=>i.node===node)
   if(!r)return
+  if(r.carrier){r.carrier.disarmed=true;r.carrier=null}
   unequipClub(node,scene)
   r.floor=floor
   const length=node===club||node.userData.kind==='bat'?1.04:node.userData.kind==='mop'?1.29:.86
@@ -171,5 +209,5 @@ export function meleeRack(scene,club,clubSpot){
   enter(floor)
   return r
  }
- return {enter,closest,drop}
+ return {enter,leave,closest,drop}
 }

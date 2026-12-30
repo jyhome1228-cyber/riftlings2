@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3,Color} from 'three'
 import {createPose} from './motion.js'
-import {cleanerPose} from './cleaner.js'
+import {cleanerPose,fitCleaner,challenge,lunge,bladeContact,sheathe} from './cleaner.js'
 import {crowd} from './crowd.js'
 
 const group=(parent,x=0,y=0,z=0)=>{
@@ -124,4 +124,63 @@ test('Real cleaner geometry, clothing and both portrait levels are retained on 1
   for(let j=0;j<pos.count;j++)if(pos.getZ(j)<-.146&&pos.getY(j)>.185&&ink.getX(j)>.19)bun++
   assert.ok(bun>70,'silver bun survives distant simplification')
  }
+})
+
+test('Hidden glove tool, pocket reach, committed attack and dodge follow the real hand at different ranges',async()=>{
+ const {dressActor}=await import('./tailor.js')
+ const o=rig(13,'최 여사님',0,0,65,0x247e78,'','clean')
+ Object.assign(o,dressActor({...o,group,oval:(parent,m,...v)=>group(parent,...v),coat:0x247e78}))
+ const p=rig(0,'박 대리',0,0,100)
+ const state={elapsed:0,air:0,rise:0,look:0,tilt:0}
+ const pose=createPose({p,state:()=>state,dist:()=>o.pos.distanceTo(p.pos)})
+ const move=(n,x,z)=>{n.pos.x+=x;n.pos.z+=z}
+ const face=(n,v)=>{n.root.rotation.y=Math.atan2(v.pos.x-n.pos.x,v.pos.z-n.pos.z)}
+ const walk=()=>assert.fail('already in range')
+ const base={limbs:o.limbs}
+ for(const [dist,angle] of [[.61,0],[.87,.5],[1.61,-1.7]]){
+  o.pos.set(0,0,0)
+  p.pos.set(Math.sin(angle)*dist,0,Math.cos(angle)*dist)
+  o.count=o.cd=0
+  fitCleaner(base,o)
+  assert.equal(o.knife.visible,false)
+  assert.equal(o.knife.parent,o.limbs[0].hand)
+  assert.equal(challenge(o,p,0,.016,true,move,face,walk),'warn')
+  let chimes=0
+  for(let i=0;i<=70;i++){
+   state.elapsed=i/60
+   if(challenge(o,p,state.elapsed,1/60,true,move,face,walk)==='draw')chimes++
+   pose(o,1/60)
+   cleanerPose(o,state.elapsed,1/60)
+   assert.equal(o.knife.visible,i>=22)
+   if(i===20){
+    const wrist=o.torso.worldToLocal(o.limbs[0].hand.getWorldPosition(new Vector3()))
+    assert.ok(wrist.z<.23&&Math.abs(wrist.x)<.1)
+   }
+   if(i<63)assert.ok(!o.swing)
+  }
+  assert.equal(chimes,1)
+  const s=o.swing
+  assert.ok(s.knife&&s.power>0&&s.duration*s.contact>.35)
+  while(s.t<s.contact){
+   lunge(o,s,1/60,move)
+   s.t=Math.min(s.contact,s.t+1/60/s.duration)
+   pose(o,1/60)
+   cleanerPose(o,state.elapsed+s.t*s.duration,1/60)
+   assert.ok(Number.isFinite(o.knife.getWorldPosition(new Vector3()).x))
+  }
+  assert.ok(bladeContact(o,p),'failed contact at range '+dist)
+  p.pos.x+=.68*Math.cos(angle);p.pos.z-=.68*Math.sin(angle)
+  assert.equal(bladeContact(o,p),false)
+  challenge(o,p,2,1/60,false,move,face,walk)
+  assert.equal(o.count,0)
+  assert.equal(o.swing,null)
+  assert.equal(o.knife.visible,false)
+ }
+ assert.equal(o.limbs[0].hand.children.filter(n=>n.name===o.knife.name).length,1)
+ o.revealAt=0;o.count=1;o.knife.visible=true
+ o.onWatch=true;o.gun=group(o.limbs[0].hand)
+ cleanerPose(o,1.5,1/60)
+ assert.equal(o.knife.visible,false)
+ sheathe(o)
+ assert.equal(o.revealAt,null)
 })

@@ -30,7 +30,7 @@ export function confrontation(){
    }
    if(!available||now<ready||p.down||p.swing||p.roll||p.dodge||p.hit)return
    for(const o of staff){
-    if(!o.hp||o.golf||o.sprinter||o.fetchItem||o.role||o.security||o.client||o.reinforcement||o.seatBlend||o.riseAt||
+    if(!o.hp||o.golf||o.club||o.sprinter||o.fetchItem||o.role||o.security||o.client||o.reinforcement||o.seatBlend||o.riseAt||
        o.flight||o.down||o.hit||o.holding||o.swing||o.throwTime||o.lost||o.flee||o.witness)continue
     const d=o.pos.distanceTo(p.pos)
     if(d>2.75||!visible(o.pos,p.pos))continue

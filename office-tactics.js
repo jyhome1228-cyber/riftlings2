@@ -50,7 +50,7 @@ export function officeTactics(){
   // Let the closest fighter engage while a colleague breaks away.
   team.sort((a,b)=>distance(b.pos,p.pos)-distance(a.pos,p.pos))
   for(const o of team){
-   if(busy(o)||o.sprinter||o.boss||o.secret||o.golf||o.seatBlend||o.riseAt||o.fetchItem||
+   if(busy(o)||o.club||o.sprinter||o.boss||o.secret||o.golf||o.seatBlend||o.riseAt||o.fetchItem||
       o.waveCoffee==='seek'||now<o.quietUntil||now<o.nextThrow||o.cd>.53||distance(o.pos,p.pos)<1.34)continue
    const choices=[]
    for(const it of items){
