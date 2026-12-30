@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=19.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=20.1.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -495,9 +495,36 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #actions button:focus-visible,nav button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media(pointer:coarse),(max-width:720px){#seatAction{display:none!important}#actionProgress{font-size:11px;padding:4px 7px;min-width:98px}#actionProgress i{width:60px}}
 </style>
-<body>
-<div id="boot" role="status" style="position:fixed;inset:0;z-index:998;background:#101b29;color:white;display:grid;place-content:center;text-align:center;gap:14px"><strong style="letter-spacing:.18em">RIFTLINGS</strong><span style="font-size:13px">사무실을 준비하고 있습니다</span><progress style="accent-color:#ffcf80;width:210px"></progress></div>
-<style>.gpuUnavailable #boot{display:none!important}</style>
+<body class="prologue">
+<style>
+.gpuUnavailable #boot{display:none!important}
+.prologue:not(.gpuUnavailable)>:not(#boot,canvas,script,style){visibility:hidden}
+#boot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 46%,#172c44,#080f19 82%);transition:opacity .45s}
+#boot .brand{font-size:clamp(32px,min(10vw,15vh),102px);gap:.29em;letter-spacing:-.065em;animation:enterLogo .72s cubic-bezier(.17,.79,.26,1) both}
+#boot .brand:before{width:1.01em;height:.72em;animation:openMark .65s both}
+#boot .cover{transform:translateY(-4vh)}
+#boot .cover small{display:block;margin-top:1.35em;font-size:clamp(12px,2.3vh,18px);letter-spacing:.32em;color:var(--gold);padding-left:.32em}
+#boot button{position:absolute;bottom:max(12vh,var(--bottom));padding:12px 26px;color:#0e1a2a;background:var(--gold);font-weight:750;min-width:146px;min-height:46px}
+#boot button:disabled{background:transparent;color:#c9d4e2;border:none;font-size:13px;cursor:default}
+#boot button:focus-visible{outline:2px solid white;outline-offset:5px}
+#boot .script{display:none}
+#boot.reading .cover{display:none}
+#boot.reading .script{display:block}
+#boot.reading button{background:transparent;color:#c6d0dc;font-size:13px;bottom:var(--bottom);right:var(--right);padding:10px;min-width:90px;border:none}
+#boot time{font:700 13px/1.3 Arial;letter-spacing:.18em;color:var(--gold)}
+#boot p{font-size:clamp(18px,min(5.25vw,5.6vh),35px);line-height:1.55;letter-spacing:-.04em;white-space:pre-line;margin:1em 0 0;min-height:3.1em}
+#boot.reveal{opacity:0}
+#notification[data-remote=yes]{border-left:5px solid #ffdc37;background:#fffcf0}
+#notification[data-remote=yes] #channel{display:inline;color:#705925}
+@keyframes enterLogo{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes openMark{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){#boot{transition:none}#boot .brand,#boot .brand:before{animation:none}}
+</style>
+<div id="boot">
+ <div class="cover"><b class="brand">RIFTLINGS</b><small>퇴근 1분 전</small></div>
+ <div class="script"><time datetime="17:59">PM 05:59</time><p aria-live="polite"></p></div>
+ <button type="button" disabled>사무실 준비 중…</button>
+</div>
 <div class="notices">
 <section id="notification" hidden role="status" aria-live="polite" aria-atomic="true">
  <svg class="profile" id="profile" viewBox="0 0 48 48" aria-hidden="true">
@@ -592,6 +619,6 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 </style>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=19.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=20.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

@@ -1,4 +1,3 @@
-import {intro as thought} from './nicknames.js'
 import {makeBabble} from './babble.js'
 
 const $=id=>document.getElementById(id)
@@ -18,7 +17,7 @@ export function conversation(){
   active=null;banner.hidden=true;played=false
  }
  function play(now){
-  if(!active||!enabled||played||!synth||now>=active.end)return
+  if(!active||active.remote||!enabled||played||!synth||now>=active.end)return
   const span=synth.say(active.who.voiceKey||active.who.name,active.text,active.remote?.78:.91)
   played=true
   spokenUntil=now+span
@@ -43,7 +42,7 @@ export function conversation(){
   if(active&&active.who!==who){active.who.voiceUntil=0;active.who.speechLevel=undefined}
   active={who,text,end:now+duration,rank,remote}
   played=false
-  name.textContent=who.displayName||(who.nickname?who.nickname+' '+who.name:who.name)
+  name.textContent=remote?who.name:who.displayName||(who.nickname?who.nickname+' '+who.name:who.name)
   line.textContent=text
   meta.textContent=who.role==='clean'?who.workFloor+'F · 청소 담당':channel
   banner.dataset.self=who.i===0?'yes':'no'
@@ -76,13 +75,12 @@ export function conversation(){
   }
   if(phase!==stage){
    stage=phase
-   if(phase==='thought'||phase==='counter'){
-    const text=phase==='thought'?thought:reply
-    p.msg=text;p.time=phase==='thought'?2.2:4.95
-    show(p,text,now,p.time,phase==='counter'?'속마음':'혼잣말',5)
+   if(phase==='counter'){
+    p.msg=reply;p.time=4.95
+    show(p,reply,now,p.time,'속마음',5)
    }else if(phase==='message'){
     p.time=0
-    show(kim,summons,now,Infinity,'디자인팀  ·  지금',5,true)
+    show(kim,summons,now,Infinity,'카카오톡 · 지금',5,true)
    }else if(phase==='confront'||phase==='brawl'){
     if(active)stop()
     next=now

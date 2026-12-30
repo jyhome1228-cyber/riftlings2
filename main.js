@@ -1,3 +1,4 @@
+import {titles as showOpening,chatPing} from './opening-screen.js'
 import {planarReflections} from './reflections.js'
 import {catchImpact,impactPose} from './impact-pose.js'
 import {contextHUD} from './context-hud.js'
@@ -432,7 +433,7 @@ function intro(dt){
  const close=!rise&&!seated&&dist(kim)<1.49&&abs(p.pos.x)<.995
  const action=story.step(dt,close)
  if(action==='notify'){
-  mechanism('stop')
+  if(chat.enabled)chatPing(audio)
  }else if(action==='complain'){
   guarded=false;crouch=false;air=0;combo=0
   kim.practice=false
@@ -2644,6 +2645,8 @@ $('evade').onpointerdown=()=>evade(joyX<-.18?-1:1)
 $('jump').onpointerdown=jump
 $('jab').onpointerdown=()=>strike(false)
 $('special').onpointerdown=()=>strike(true)
+const cover=document.querySelector?.('#boot')
+let openingScreen=!!cover
 let last=performance.now()
 function frame(t){
  if(directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
@@ -2668,7 +2671,7 @@ function frame(t){
   if(map)uploads.upload(map)
   else landingArt=null
  }
- view();screenLoop.end();requestAnimationFrame(frame)
+ view();screenLoop.end();if(!openingScreen)requestAnimationFrame(frame)
 }
 // Render the seated player, working colleagues and golf practice on the first paint.
 chat.update(0,story,p,kim,npcs,dist,canSee,false,current)
@@ -2676,4 +2679,19 @@ for(const o of all)pose(o,0)
 last=performance.now()
 frame(last)
 if(typeof requestIdleCallback==='function')requestIdleCallback(warmAdjacent)
-if(document.querySelector?.('#boot'))requestAnimationFrame(()=>document.querySelector('#boot')?.remove())
+if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
+ openingScreen=false
+ resetInput()
+ // A slow GPU should not stretch the pause before the phone rings.
+ function cue(){
+  if(story.phase!=='thought')return
+  if(document.hidden||guide.open||directory.open){setTimeout(cue,300);return}
+  if(story.notify()){
+   chat.update(elapsed,story,p,kim,npcs,dist,canSee,false,current)
+   if(chat.enabled)chatPing(audio)
+  }
+ }
+ setTimeout(cue,1150)
+ last=performance.now()
+ requestAnimationFrame(frame)
+}))
