@@ -41,7 +41,7 @@ import {carpetFloor,architecture} from './architecture.js'
 import {rally} from './washroom.js'
 import {opening,officeEscalation,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub} from './golf.js'
-import {departments,remark,insult,liftReinforcements} from './tenants.js'
+import {departments,remark,insult,staffBanter,liftReinforcements} from './tenants.js'
 import {uploadQueue,wetRoomVisible} from './initial-upload.js'
 import {stageStudio} from './studio.js'
 import {setDepartment} from './corridor.js'
@@ -766,6 +766,16 @@ function speak(o){
 let touchRun=false
 let cinema=false,air=0,combo=0,queueHook=false,crouch=false,closeView=false,seatX=-2.17,seatZ=3.05,exitX=-.63,exitZ=3.05,seating=0,seatFrom=null;let seated=true,rise=0,yaw=0,pitch=.175,joyX=0,joyY=0,freeze=0,elapsed=0,notice=0,audio,ended=false,won=false
 p.root.rotation.y=PI
+const heckles=['찐따가 까부네','맨날 혼자 다니더니 왜 설치는 거야?','너 오늘 회사 그만두냐?','야, 너 지금 선 넘었어','평소엔 눈도 못 마주치더니','뭐야, 갑자기 왜 저래?','일할 때도 그렇게 좀 해봐','아까부터 진짜 거슬리네']
+const drawBarb=staffBanter()
+let banterCount=0
+function staffShout(o,throwing=false){
+ if(o.client||o.security||o.unarmedGuard)return insult(o)
+ const pool=throwing?heckles:insults
+ if(o.golf||o.director||o.role==='clean'||++banterCount%4===0)
+  return pool[Math.floor(Math.random()*pool.length)]
+ return drawBarb()
+}
 const chat=conversation()
 const score=streetScore()
 function toggleMix(){
@@ -1870,9 +1880,7 @@ function chase(o,dt){
    if(!o.reachTime){
     if(sight&&d<9.1){
      o.throwTime=.54;o.nextThrow=elapsed+5.2
-     const heckles=['찐따가 까부네','맨날 혼자 다니더니 왜 설치는 거야?','너 오늘 회사 그만두냐?','야, 너 지금 선 넘었어','평소엔 눈도 못 마주치더니','뭐야, 갑자기 왜 저래?','일할 때도 그렇게 좀 해봐','아까부터 진짜 거슬리네']
-     o.taunt=((o.taunt??o.i)+3)%heckles.length
-     o.msg=o.waveCoffee==='carrying'?'박 대리 미친 거 아니에요?!':heckles[o.taunt];o.time=1.48
+     o.msg=o.waveCoffee==='carrying'?'박 대리 미친 거 아니에요?!':staffShout(o,true);o.time=2.3
      if(o.waveCoffee==='carrying'){o.waveCoffee='done';remarkFrom(o)}
     }else if(d>1.05)navigate(o,p.pos,dt,2.96)
     else release(o,true)
@@ -1885,7 +1893,7 @@ function chase(o,dt){
     !blocks.some(([x,z,w,h])=>abs((p.pos.x+o.pos.x)*.5-x)<w+.16&&abs((p.pos.z+o.pos.z)*.5-z)<h+.16)&&
     tryFlyingKick(o,p,elapsed,d,true)){face(o,p);remarkFrom(o);return}
  if(o.time<=0&&elapsed>(o.nextShout||0)&&o.waveCoffee!=='seek'){
-  o.shouts=(o.shouts||0)+1;o.msg=o.client?insult(o):insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.56;o.nextShout=elapsed+3.74
+  o.msg=staffShout(o);o.time=2.3;o.nextShout=elapsed+3.74
  }
  // The next office wave really fetches and throws a coffee cup. Use
  // the existing pickup rig, ballistic release and breakable prop path.

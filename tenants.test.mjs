@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {departments,roster,insult,remark,liftReinforcements} from './tenants.js'
+import {departments,roster,insult,remark,officeBarbs,staffBanter,liftReinforcements} from './tenants.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 test('Independent floor rosters, with the busiest sales floor at 2F',()=>{
@@ -116,5 +116,17 @@ test('Independent 3F elevator incident with three sales staff and two unarmed gu
   assert.ok(o.hp>=45&&o.hp<=60&&o.hp===o.maxHP)
   assert.ok(Math.abs(o.x)<=1.18&&o.z>=-25.7&&o.z<=-23.6)
   assert.ok(riders.every(k=>k===o||distance(o,k)>.8))
+ }
+})
+
+test('Office staff share forty distinct barbs without a repeat at round boundaries',()=>{
+ const draw=staffBanter()
+ assert.equal(new Set(officeBarbs).size,40)
+ let last
+ for(let i=0;i<5;i++){
+  const round=Array.from({length:40},draw)
+  assert.notEqual(round[0],last)
+  assert.deepEqual(new Set(round),new Set(officeBarbs))
+  last=round.at(-1)
  }
 })
