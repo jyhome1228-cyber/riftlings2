@@ -72,6 +72,7 @@ import * as T from 'three'
 import {createBatcher,instanceAccessories} from './gpu.js'
 import {display,shadowClock} from './display.js'
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
+const touchControls=matchMedia('(pointer:coarse),(max-width:720px)')
 const motionCue=movementFeel(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const scene=new T.Scene, camera=new T.PerspectiveCamera(56,1,.047,90), renderer=startRenderer()
 function startRenderer(){
@@ -516,7 +517,7 @@ function notifyStory(touch){
   $('mission').hidden=!!mode||!title
   $('mission').textContent=mode?'':title
  }
- const tool=!collar.target&&!ended&&!holding&&!drinking&&!gunMode&&(nearWeapon()||nearWeapon(5))
+ const tool=cue.hidden&&!collar.target&&!ended&&!holding&&!drinking&&!gunMode&&(nearWeapon()||nearWeapon(5))
  if(tool){
   const q=tool.spot.clone().setY(tool.node.position.y>.5?tool.node.position.y+.32:.29).project(camera)
   if(q.z>0&&q.z<1&&abs(q.x)<.9&&abs(q.y)<.85){
@@ -903,11 +904,19 @@ function sitKey(){
  p.root.rotation.y=PI
  seated=true;seating=1;crouch=false;guarded=false;yaw=0
 }
-let riseYaw=0
+// Integrate a short acceleration, steady pan and matching deceleration.
+// Incremental turn leaves any manual mouse/stick adjustment intact.
+let riseTurn=0
+function pan(t){
+ const a=.18
+ return t<a?t*t/(2*a*(1-a)):t>1-a?1-(1-t)**2/(2*a*(1-a)):(t-a/2)/(1-a)
+}
 function stand(){
  if(ended){location.reload();return}
  if(!seated||seating>0)return
- seated=false;rise=1;riseYaw=yaw
+ seated=false;rise=1
+ const bearing=Math.atan2(kim.pos.x+.78-exitX,exitZ-kim.pos.z)
+ riseTurn=current===3&&story.locked?Math.atan2(S(bearing-yaw),C(bearing-yaw)):0
 }
 let fallState=null,throwElapsed=.4
 function windowFallActive(){return !!fallState&&!ended}
@@ -1523,7 +1532,7 @@ function hitCue(o,k,feel,blocked){
   }
  }
  label.dataset.kind=blocked?'guard':k===p?'received':feel.kind
- if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+ if(!reduceMotion.matches){
   if(feel.kind==='dive'){
    const puff=contactDust(strikePoint(o),o.root.rotation.y)
    scene.add(puff.line)
@@ -1691,7 +1700,6 @@ function navigate(o,target,dt,speed,flank=false){
 function chase(o,dt){
  if(o.golf&&!o.count){
   if(!story.waiting)o.moving=false
-  if(story.phase==='counter')face(o,p)
   return
  }
  o.moving=false
@@ -1979,7 +1987,7 @@ function roomEvents(){
   if(it&&pick(o,it)&&o.role==='lip')o.reachTime+=.32
  }
 }
-function update(dt){
+function update(dt,moreSteps=false){
  for(const o of npcs)if(o.windowFlight&&o.windowFlight.advance(dt)){
   o.windowFlight=null;o.root.visible=false
  }
@@ -2045,11 +2053,11 @@ function update(dt){
   const u=T.MathUtils.smoothstep(1-seating,0,.82)
   p.pos.set(T.MathUtils.lerp(seatFrom.x,seatX,u),0,T.MathUtils.lerp(seatFrom.z,seatZ,u))
  }else if((x||y)&&seated)stand()
- if(rise){rise=max(0,rise-dt/1.12);const step=T.MathUtils.smoothstep(1-rise,.39,1)
- if(current===3&&story.locked){
-  const bearing=Math.atan2(kim.pos.x+.78-exitX,exitZ-kim.pos.z)
-  yaw=riseYaw+Math.atan2(S(bearing-riseYaw),C(bearing-riseYaw))*T.MathUtils.smoothstep(1-rise,.08,1)
- }
+ if(rise){
+ const previous=1-rise
+ rise=max(0,rise-dt/(riseTurn?1.18:1.12))
+ const step=T.MathUtils.smoothstep(1-rise,.32,1)
+ yaw+=riseTurn*(pan(1-rise)-pan(previous))
  p.pos.x=seatX+(exitX-seatX)*step;p.pos.z=T.MathUtils.lerp(seatZ,exitZ,step)+(seatFrom ? .16 : .31)*S(step*PI)}
  if(story.locked&&!seated&&!rise){
   guarded=false
@@ -2219,13 +2227,20 @@ function update(dt){
  // Accumulate time only for distant idle rigs. Simulation, hits and throws
  // continue at full rate. Refresh immediately when the camera sees them.
  if(!posed){
+  // During catch-up, animate undisturbed seated staff once per display
+  // frame. Preserve elapsed pose time and every combat/physics substep.
+  if(o!==p&&o.seatBlend===1&&!o.riseAt&&!o.count&&!o.hit&&!o.swing&&!o.holding&&moreSteps){
+   o.poseLag=(o.poseLag||0)+dt
+   continue
+  }
+  const poseTime=dt+(o.poseLag||0)
   if(o!==p&&!o.count&&!o.down&&!o.flight&&!o.holding&&!o.riseAt&&!o.swing&&!o.hit&&!o.time&&!o.golf&&!o.witness&&!o.moving&&dist(o)>5){
    // A distant seated worker does not need a new finger/cloth pose on
    // every substep. Active characters always run the full contact solver.
    o.poseLag=(o.poseLag||0)+dt
    if(o.poseLag<(o.root.visible?(screenLoop.limited?.09:.06):.15))continue
   }
-  pose(o,o.poseLag||dt);o.poseLag=0
+  pose(o,poseTime);o.poseLag=0
  }
  }
  collar.pose(elapsed)
@@ -2440,13 +2455,14 @@ function routeHUD(){
 }
 const updateContext=contextHUD($,document.body,()=>{if(ended)location.reload()})
 const planar=planarReflections({scene,camera,renderer,glass,windows,compact,mobile:touchGPU,p,npcs})
+const visibleOrder=[],markerPoint=new V()
 const showPlayTip=tipRotation($('playTip'))
 function hudText(element,value){
  if(element.textContent!==value)element.textContent=value
 }
 const tagPosition=new V()
 function view(){
- const z=p.pos.z,carZ=z-liftZ,touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
+ const z=p.pos.z,carZ=z-liftZ,touch=touchControls.matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
  const area=floors.zone(p.pos)
  streetBackdrop.visible=current!==1
@@ -2474,7 +2490,8 @@ function view(){
  ui.update(active&&lobby.offer(elapsed),(active||gunMode)&&lobby.found&&!!p.hp,gunMode)
 
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
- const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom,carZ,floors.riding,gunMode,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
+ const turning=rise&&riseTurn&&!reduceMotion.matches?S(PI*rise)**2:0
+ const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom+(1-zoom)*.67*turning,carZ,floors.riding,gunMode,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
  const close=cinema&&!gunMode&&!lockers.active&&actionCamera()
  if(gunMode)acquire()
  if(floors.focus)panelLens.apply(floors.focus,floors.side)
@@ -2501,7 +2518,13 @@ function view(){
   currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=1240&&innerHeight>=620))||!$('counterKeys').hidden||story.waiting||phone?.paused))
  let used=[]
  let bubbles=0,labels=0
- for(let o of [...npcs].sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||dist(a)-dist(b))){
+ const cueVisible=!$('objective').hidden
+ visibleOrder.length=0
+ for(const actor of npcs){
+  actor.hudDistanceSq=actor.pos.distanceToSquared(p.pos)
+  visibleOrder.push(actor)
+ }
+ for(let o of visibleOrder.sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||a.hudDistanceSq-b.hudDistanceSq)){
  if(o.record.windowGone){
   o.floor.visible=false;o.tag.hidden=true;o.root.visible=!!o.windowFlight&&!floors.riding
   continue
@@ -2533,7 +2556,7 @@ function view(){
  const lower=(chat.current?minTag:54)+(speaking?(compact?59:82):caption?49:23)
  if(caption&&!brawling&&(y<lower-21||x<185&&y<202&&p.hp<p.maxHP)){o.tag.hidden=true;continue}
  y=max(lower,y)
- if(!$('objective').hidden&&abs(x-innerWidth/2)<min(330,innerWidth*.38)+margin&&y<innerHeight*.4+52){o.tag.hidden=true;continue}
+ if(cueVisible&&abs(x-innerWidth/2)<min(330,innerWidth*.38)+margin&&y<innerHeight*.4+52){o.tag.hidden=true;continue}
  if(used.some(([a,b,w])=>abs(a-x)<margin+w&&abs(b-y)<(speaking?94:62))){o.tag.hidden=true;continue}
  used.push([x,y,margin])
  o.tag.style.left=x+'px';o.tag.style.top=y+'px'
@@ -2560,7 +2583,7 @@ function view(){
  refreshSun(elapsed,current,sun.target.position,screenLoop.limited)
  draw.prepare?.(screenLoop.limited)
  planar.update(elapsed,current,!busy&&!screenLoop.limited&&!walkHome.active)
- phone?.hud(story.phase,kim.pos.clone().setY(2.13).project(camera))
+ phone?.hud(story.phase,markerPoint.copy(kim.pos).setY(2.13).project(camera))
  draw(scene,camera)
 }
 $('voice').onclick=()=>chat.mute(elapsed)
@@ -2747,7 +2770,7 @@ function frame(t){
  // Keep only the portion of this frame spent inside the contact pause.
  const held=min(freeze,rest);freeze-=held;rest-=held
  while(!ended&&rest>.00001){
- const dt=min(.034,rest);rest-=dt;update(dt)
+ const dt=min(.034,rest);rest-=dt;update(dt,rest>.00001)
  if(floors.choosing)break
  if(freeze>0){freeze=max(0,freeze-rest);break}
  }

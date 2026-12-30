@@ -39,7 +39,7 @@ function session(mobile,fullFourth=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:()=>{yaw=0},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
@@ -1148,7 +1148,7 @@ for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(inpu
 
 for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobile?'Touch':'PC')+(moving?' advance':'')+' | jump into a two-foot dropkick, one contact, shoulder landing and buffered roll',()=>{
  const {state,counter,step,jump,kick,hit,until,walk,stop,byId}=session(mobile)
- counter();step(8)
+ counter();state().lookDownAisle();step(8)
  const {p,kim,camera}=state(),heading=camera.quaternion.clone()
  p.pos.set(0,0,5.38);kim.pos.set(0,0,3.48)
  kim.root.rotation.y=.43;kim.cd=5

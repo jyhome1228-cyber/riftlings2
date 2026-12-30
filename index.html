@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=23.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=23.1.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -570,7 +570,22 @@ body:has(#phoneScene[open]) :is(.notices,.tag,#tip,#markerKim,#actions,#grip,#se
 body[data-call=seek] #mission{background:#ffcf70;color:#142236}
 body[data-call=counter] #jab{background:#ffcf70;color:#142236;box-shadow:0 0 0 2px #fff}
 body[data-call=seek] #markerKim{display:block}
-#objective[data-mode=seek]{top:22%}
+#objective[data-mode=seek],#objective[data-mode=counter]{top:20%}
+#objective[data-mode=danger]{top:24%;padding-block:6px}
+#objective[data-mode=danger] small{display:none}
+@media(max-height:540px){
+ #objective[data-mode=danger]{top:25%;padding-block:4px}
+ #objective[data-mode=counter],#objective[data-mode=seek]{top:19%}
+}
+@media(orientation:portrait){
+ #objective[data-mode=danger]{top:26%}
+ #objective[data-mode=counter]{top:24%}
+}
+@media(max-height:410px) and (orientation:landscape){
+ body:has(#objective[data-mode=danger]:not([hidden])) #notification{padding-block:4px}
+ body:has(#objective[data-mode=danger]:not([hidden])) #notification .words>div{display:none}
+ #objective[data-mode=danger]{top:22%}
+}
 @media(max-width:540px) and (orientation:portrait){#objective[data-mode=seek]{top:26%}}
 #markerKim{display:none;position:fixed;z-index:4;pointer-events:none;background:#ffcf70;color:#142236;padding:6px 12px;transform:translate(-50%,-100%);font-weight:800}
 #markerKim:after{content:'';position:absolute;left:calc(50% - 6px);top:100%;border:6px solid transparent;border-top-color:#ffcf70}
@@ -764,6 +779,6 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 </style>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=23.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=23.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>
