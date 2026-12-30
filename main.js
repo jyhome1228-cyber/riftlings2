@@ -669,12 +669,20 @@ function resetInput(keepLine=false){
  else chat.stop()
  clearControls()
 }
-function clearControls(){
+const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'])
+function clearControls(keepMovement=false){
  trigger=null
  if(drag&&canvas.hasPointerCapture?.(drag.id))canvas.releasePointerCapture(drag.id)
  if(guardPointer!=null&&$('guard').hasPointerCapture?.(guardPointer))$('guard').releasePointerCapture(guardPointer)
  guardPointer=null;cameraPress=undefined
- taps.clear();keys.clear();guarded=false;joyX=joyY=0;touchRun=false;stick.classList.remove('running');drag=null
+ taps.clear();guarded=false;drag=null
+ // A held direction resumes on standing. Leave the live stick captured
+ // so releasing it during the fall still cancels movement.
+ if(keepMovement===true){
+  for(const code of keys)if(!movementKeys.has(code))keys.delete(code)
+  return
+ }
+ keys.clear();joyX=joyY=0;touchRun=false;stick.classList.remove('running')
  stick.firstChild.style.transform=''
  if(stickControl!==null&&stick.hasPointerCapture(stickControl))stick.releasePointerCapture(stickControl)
  stickControl=null
@@ -1888,7 +1896,7 @@ let comebackUsed=false,knockedAt=null,protectedUntil=0
 function faint(){
  comebackUsed=true
  knockedAt=elapsed
- resetInput();cancelCombo()
+ chat.stop();clearControls(true);cancelCombo()
  if(dispute.actor)dispute.release(elapsed)
  if(holding)release(p,true)
  if(seated||rise||seating)p.pos.set(exitX,0,exitZ)
@@ -1920,7 +1928,7 @@ function recovery(){
  p.hp=Math.ceil(p.maxHP/2)
  protectedUntil=elapsed+2.5
  $('secondWind').dataset.stage='safe'
- clearControls()
+ clearControls(true)
 }
 function damage(o,k,type,prop=null){
  if(!k.hp||k===p&&(elapsed<protectedUntil||lockers.active||floors.riding||evading(p,type)))return

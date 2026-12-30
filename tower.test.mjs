@@ -1539,6 +1539,30 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | worker comeback 
  assert.ok(card.hidden)
 })
 
+for(const mobile of [false,true])for(const released of [false,true])
+test((mobile?'Touch':'PC')+' | comeback honors '+(released?'released':'held')+' movement through the fall',()=>{
+ const {state,counter,until,step,walk,stop}=session(mobile)
+ counter()
+ const {p,kim,damage,lookDownAisle}=state()
+ p.pos.set(0,0,-3)
+ lookDownAisle()
+ p.hp=1
+ walk(true)
+ damage(kim,p,'오른훅')
+ step(30)
+ assert.equal(p.hp,0)
+ assert.equal(p.pos.z,-3)
+ if(released)stop()
+ until(()=>p.hp>0)
+ step(10)
+ if(released)assert.equal(p.pos.z,-3)
+ else assert.ok(p.pos.z< -3.5)
+ stop()
+ const z=p.pos.z
+ step(6)
+ assert.equal(p.pos.z,z)
+})
+
 test('Reception recovery, pedestrian hit and courier bag throw',()=>{
  const {headForLift,ride,state,tap,use,hit,step,until,byId}=session(false)
  headForLift();ride(1)
