@@ -1606,10 +1606,16 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | automatic hold, 
  button.onpointerdown(e)
  until(s=>s.reload>0,550)
  assert.equal(state().rounds,0)
+ assert.ok(state().reload>2.96&&state().reload<=3)
+ assert.equal(byId('refill').hidden,false)
+ assert.match(byId('refillText').textContent,/재충전/)
+ step(85)
+ assert.equal(state().rounds,0)
  until(s=>s.rounds>0,120)
+ assert.equal(byId('refill').hidden,true)
  button.onpointerup(e)
  const r=state().rounds
- assert.ok(r>=78&&r<=80)
+ assert.equal(r,79)
  step(12);assert.equal(state().rounds,r)
 })
 
@@ -1656,8 +1662,12 @@ for(const market of [false,true])test('Armed exit deploys a single pursuit team 
  const swat=()=>state().npcs.filter(o=>o.swat)
  until(()=>swat().length===3)
  assert.equal(state().guards.length,market?0:3)
- step(30)
+ const before=p.hp
+ until(()=>swat().some(o=>o.kickback>0),65)
+ assert.equal(p.hp,before-4)
  assert.equal(swat().length,3)
+ assert.ok(swat().every(o=>o.gun?.name==='특공대 카빈'&&o.muzzle))
+ assert.match(byId('score').textContent,/특공대 50 \/ 50/)
  hit();assert.equal(state().rounds,78)
  if(market){
   p.pos.set(0,0,-141);use();step()
@@ -1938,4 +1948,101 @@ test('Touch | resting the look thumb cannot punch, a lost look pointer frees the
  canvas.onpointerup(next)
  assert.ok(state().yaw>yaw+.18)
  assert.ok(!p.swing)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | minigun aim and desk coffee without a manual holster',()=>{
+ const {state,step,headForLift,ride,use,until,byId,tap}=session(mobile)
+ headForLift();ride(7)
+ const {p,board,canvas}=state()
+ p.pos.set(0,0,board.weapon.position.z-.94);step(2)
+ use();step(24);state().lookDownAisle();step(2)
+ assert.ok(state().automatic&&state().gunMode&&p.gun?.userData.rotor)
+ const button=mobile?byId('jab'):canvas
+ const fire={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button,clientX:640,clientY:335,preventDefault(){}}
+ const move={...fire,clientX:708,clientY:303}
+ if(!mobile){
+  const pre=state()
+  canvas.onpointermove({...fire,buttons:0})
+  canvas.onpointermove({...move,buttons:0})
+  assert.ok(state().yaw>pre.yaw+.1&&state().pitch<pre.pitch-.07)
+  assert.equal(state().rounds,pre.rounds)
+  canvas.onpointerleave()
+  canvas.onpointermove({...fire,buttons:0})
+  assert.equal(state().yaw,pre.yaw+.34)
+ }
+ const start=state()
+ // No pointer lock in this renderer. The same pointer aims and fires.
+ button.onpointerdown(fire)
+ button.onpointermove(move);step(6)
+ assert.ok(state().yaw>start.yaw+.05&&state().pitch<start.pitch-.03)
+ assert.ok(state().rounds<start.rounds-1)
+ button.onpointerup(move)
+ const released=state()
+ button.onpointermove({...move,clientX:758});step(6)
+ assert.equal(state().rounds,released.rounds)
+ assert.equal(state().yaw,released.yaw)
+ if(mobile){
+  const look={...fire,currentTarget:canvas,pointerId:9,clientX:270,clientY:120}
+  canvas.onpointerdown(look)
+  button.onpointerdown(fire)
+  canvas.onpointermove({...look,clientX:200});step(4)
+  assert.ok(state().yaw<released.yaw-.05)
+  canvas.onpointerup(look)
+  const before=state().rounds
+  step(6);assert.ok(state().rounds<before,'lifting look thumb must not release fire')
+  button.onpointerup(fire);step(4)
+ }
+ p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
+ ride(5)
+ // Isolate healing from enemy damage while leaving the real desk and cup in place.
+ for(const o of state().staff)o.cd=99
+ p.pos.set(-.81,0,-1.12);p.hp=44;state().lookDownAisle();step(5)
+ assert.equal(byId('drink').hidden,false)
+ button.onpointerdown(fire);step(4)
+ const left=state().rounds
+ if(mobile)byId('drink').onpointerdown({pointerId:7,preventDefault(){}})
+ else tap('KeyH')
+ const cup=state().holding
+ assert.ok(state().drinking&&cup?.kind==='coffee')
+ step(8)
+ assert.ok(state().drinking)
+ assert.equal(state().rounds,left)
+ until(s=>!s.drinking&&s.gunMode&&p.gun,110)
+ assert.ok(state().automatic&&p.gun.userData.rotor&&cup.empty&&!state().holding)
+ assert.equal(p.hp,69)
+ // The original trigger is still physically down and must remain disarmed.
+ step(20);assert.equal(state().rounds,left)
+ button.onpointerup(fire)
+ button.onpointerdown(fire);button.onpointerup(fire);step(5)
+ assert.equal(state().rounds,left-1)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | manual sight misses a nearby silhouette and hits only after turning',()=>{
+ const {state,step,headForLift,ride,use,hit,byId}=session(mobile)
+ headForLift();ride(7)
+ const {p,board,camera}=state()
+ p.pos.set(0,0,board.weapon.position.z-.94);step(2);use();step(24)
+ const target=state().npcs.find(o=>o.hp&&!o.seatBlend)
+ for(const o of state().npcs)o.cd=99
+ p.pos.set(0,0,-12.9)
+ state().lookDownAisle();step(4)
+ // While the target is well inside the former assist radius, the
+ // horizontal gap between its shoulder and the reticle is clear.
+ const x=camera.position.x+.71,z=p.pos.z-3.25
+ target.pos.set(x,0,z);step(2)
+ const hp=target.hp,angle=p.root.rotation.y
+ assert.equal(byId('aim').style.left,undefined)
+ assert.equal(byId('aim').style.top,undefined)
+ hit()
+ assert.equal(state().rounds,79)
+ assert.equal(target.hp,hp)
+ assert.equal(state().yaw,0)
+ assert.equal(p.root.rotation.y,angle)
+ const dx=target.pos.x-p.pos.x,dz=p.pos.z-target.pos.z,offset=camera.position.x-p.pos.x
+ const yaw=Math.atan2(dx,dz)-Math.asin(offset/Math.hypot(dx,dz))
+ state().lookDownAisle(yaw);step(4)
+ hit()
+ assert.equal(state().yaw,yaw)
+ assert.equal(state().rounds,78)
+ assert.equal(target.hp,hp-26)
 })

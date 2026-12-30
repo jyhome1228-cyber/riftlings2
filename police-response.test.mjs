@@ -49,4 +49,40 @@ test('Dispatch shares one car, reflects in intact sheets only, moves to road and
  effect.update(false,true,p,10,audio)
  assert.ok(!car.visible)
  assert.equal(voices,0)
+ assert.ok(!scene.getObjectByName('경찰특공대 장갑차'))
+ effect.update(true,false,p,11,audio,false,true)
+ const van=scene.getObjectByName('경찰특공대 장갑차')
+ assert.ok(van.visible)
+ const door=van.getObjectByName('장갑차 슬라이딩 도어')
+ assert.equal(Math.abs(door.position.z),0)
+ const from=van.position.x
+ effect.update(true,false,p,12.7,audio,false,true)
+ assert.ok(van.position.x<from&&door.position.z< -1.4)
+ let calls=0
+ van.traverseVisible(o=>{if(o.isMesh||o.isSprite)calls++})
+ assert.ok(calls<=14,'armour and wheel details must batch')
+ const footprint=()=>{
+  const box=new T.Box3()
+  van.updateMatrixWorld()
+  van.traverseVisible(m=>{
+   // Ignore the transparent light pools projected onto the ground.
+   if(m.isMesh&&!m.material.transparent)box.expandByObject(m,true)
+  })
+  return box
+ }
+ const cross=footprint()
+ assert.ok(cross.min.x>6.02&&cross.min.z> -54.3&&cross.max.z< -51.05)
+ assert.ok(!scene.userData.responseLane)
+ effect.update(true,true,p,13,audio,true,true)
+ assert.equal(Math.abs(door.position.z),0)
+ effect.update(true,true,p,15,audio,true,true)
+ assert.equal(scene.getObjectByName('경찰특공대 장갑차'),van)
+ assert.ok(scene.userData.responseLane)
+ const market=footprint()
+ assert.ok(market.min.x>3.62&&market.max.x<6.73)
+ assert.ok(market.min.z>vehicle.position.z+2.34)
+ assert.equal(voices,2,'both vehicles share the one siren')
+ effect.update(false,true,p,16,audio,true)
+ assert.equal(voices,0)
+ assert.ok(!van.visible&&!scene.userData.responseLane)
 })

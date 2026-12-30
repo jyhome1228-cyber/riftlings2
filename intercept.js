@@ -1,53 +1,105 @@
-// The two exits lead to different street scenes. Keep the detail separate
-// from the lobby roster and never add a second squad on a return crossing.
-export function intercept({occupants,p,move,face,dispute,canSee,warn}){
+// One deployment per escape. Replace fallen officers in place, keeping the
+// scene graph, clothing, labels and the civilian/guard rosters bounded.
+const total=50,unit=5
+const streetPosts=[[2.68,-74.2],[2.74,-75.2],[2.7,-76.6],[2.56,-77.5],[2.68,-78.25]]
+const crossingPosts=[[6.8,-46.35],[7.62,-46.54],[8.44,-46.65],[7.13,-47.23],[8.08,-47.27]]
+const orders=['멈춰! 무기 내려놔!','정문 쪽으로 이동한다!','도주로 확인!','지원팀 도착!','손 들고 나와!']
+export function intercept({occupants,p,move,face,dispute,canSee,arm,fire,warn}){
  const team=[]
- let prepared=false,at=0,market=false
- function reset(){team.length=0;prepared=false}
+ let at=0,market=null,issued=0,nextShot=0
+ function reset(){team.length=0;market=null;issued=at=nextShot=0}
+ function remaining(){
+  let left=total-issued
+  for(const o of team)if(o.hp)left++
+  return left
+ }
+ function post(index){
+  const posts=market?streetPosts:crossingPosts
+  // Deploy from the curb beside the van. If the player camps there, enter
+  // from the other end of this pavement instead of materialising on them.
+  for(let i=0;i<posts.length;i++){
+   const point=posts[(index+i)%unit],[x,z]=point
+   if(Math.hypot(x-p.pos.x,z-p.pos.z)<3.4)continue
+   if(!occupants.npcs.some(o=>o.hp&&Math.hypot(o.pos.x-x,o.pos.z-z)<.57))return point
+  }
+  return market?[-2.27,-84.4-index*.68]:[-2.4+index*.78,-46.7]
+ }
  function update(active,street,now){
   if(!active)return
-  if(!prepared||street!==market){
-   prepared=true;market=street;at=now+.45;team.length=0
-   warn('경찰특공대 투입  ·  붙잡히면 뿌리치세요')
+  if(street!==market){
+   reset();market=street;at=now+1.08
+   warn('경찰특공대 50명 투입  ·  엄폐하거나 돌파하세요')
   }
-  if(now<at||team.length>=3)return
-  const i=team.length
-  const [x,z]=market?[[2.7,-77],[-2.25,-97],[2.24,-128]][i]:[[-2,-46],[6.8,-62],[22,-63]][i]
-  const hp=i===2?130:104
-  const o=occupants.add({swat:true,police:true,security:true,x,z,hp,maxHP:hp,coat:0x1b2531,
-   name:['특공대 선봉','특공대 지원','특공대 팀장'][i],nickname:['검거조','차단조','현장 지휘'][i],
-   line:['움직이지 마!','길목을 막아!','거기까지다. 손 들어!'][i]})
-  face(o,p);o.cd=.68;team.push(o);at=now+.48
+  if(now<at||issued===total)return
+  const slot=issued%unit
+  if(slot===0&&issued&&team.some(o=>o.hp))return
+  const old=team[slot]
+  if(old&&(old.hp||now<old.replaceAt))return
+  const [x,z]=post(slot),wave=1+Math.floor(issued/unit)
+  const hp=slot===4?92:74
+  const record={swat:true,police:true,security:true,x,z,hp,maxHP:hp,coat:0x1b2531,
+   name:'특공대 '+(issued+1),nickname:wave+'조 '+(slot===4?'팀장':'대원'),
+   line:orders[(slot+wave-1)%orders.length],slot,wave}
+  const o=old?occupants.replaceOfficer(record,old):occupants.add(record)
+  team[slot]=o;issued++
+  face(o,p)
+  if(!o.gun)arm(o)
+  o.cd=1.06+slot*.16;o.drawTime=.44
+  if(!slot){
+   nextShot=now+1.65
+   warn('특공대 '+wave+'조  ·  남은 인원 '+remaining()+'명')
+  }
+  // Advance in two groups so new rig setup never piles up in one frame.
+  at=now+(slot===2?1.24:slot===4?2.45:.52)
  }
  function pursue(o,dt,now,active,ready){
-  if(!active||!p.hp)return
+  if(!active||!o.hp||!p.hp||o.down||o.hit>.12||o.flight||o.swing)return
   const a=o.pos,b=p.pos,d=a.distanceTo(b)
-  if(d>(market?16:21)&&!o.alerted)return
-  if(!o.alerted){o.alerted=true;o.msg=o.line;o.time=1.8}
-  if(d>30)return
+  if(!o.alerted&&d<16){o.alerted=true;o.msg=o.line;o.time=1.45}
   face(o,p)
-  if(d<.8&&ready&&o.cd<=0&&canSee(a,b)){
+  const sight=d<13&&canSee(a,b)
+  if(sight&&d<.8&&ready&&o.cd<=0){
    if(dispute.seize(o,now))return
    o.swing={type:'오른훅',target:p,t:0,duration:.61,side:-1}
    o.cd=1.52;return
   }
-  if(d<.63)return
-  // Funnel onto the zebra crossing before turning along the far pavement.
-  let x=b.x,z=b.z
-  if(!market){
-   if(a.z< -59.9&&b.z> -58&&Math.abs(a.x-4)>1.35){x=4;z=-61.4}
-   else if(a.z> -46&&b.z< -48&&Math.abs(a.x-4)>1.35){x=4;z=-46.2}
-   else if(a.z> -60&&a.z< -46){x=4;z=b.z> -48?-46.2:-61.3}
+  // Pick one firing lane at a time. A teammate can take over if the
+  // previous shooter is hit, drawn into a grapple or loses sight.
+  if(sight&&d>1.28&&o.gun&&!o.drawTime&&o.cd<=0&&now>=nextShot&&
+     !dispute.actor&&!p.roll&&!p.dodge&&!p.down&&!p.hit){
+   fire(o,p);o.fired=true
+   nextShot=now+1.66
+   o.cd=3.7;o.time=.9;o.msg='정지!'
+   return
   }
-  const step=Math.min(dt*(d>3?4.95:3.3),Math.hypot(x-a.x,z-a.z))
+  // The lead officer fires on approach before closing for a grapple.
+  const hold=o.slot===0&&o.fired?.67:2.6+.71*o.slot
+  if(sight&&d<=hold)return
+  // Separate approach lanes converge through the crossing, then fan back
+  // out beyond the planters. The shortest route never cuts across traffic.
+  let x=b.x,z=b.z
+  const lane=(o.slot%2?1:-1)*Math.ceil(o.slot/2)*.49
+  if(market){
+   if(Math.abs(b.z-a.z)>4)x=Math.min(2.1,Math.max(-2.1,b.x+lane))
+  }else if(!(a.z> -47.5&&b.z> -47.5||a.z< -59.9&&b.z< -59.9)){
+   x=4+lane
+   if(a.z< -59.9&&Math.abs(a.x-4)>1.35)z=-61.4
+   else if(a.z> -47.5&&Math.abs(a.x-4)>1.35)z=-46.2
+   else if(b.z> -47.5)z=-46.4
+   else if(b.z< -59.9)z=-61.3
+  }
+  const step=Math.min(dt*(d>7?5.4:3.55),Math.hypot(x-a.x,z-a.z))
   const angle=Math.atan2(x-a.x,z-a.z)
   const ox=a.x,oz=a.z
   move(o,Math.sin(angle)*step,Math.cos(angle)*step)
-  if(Math.hypot(ox-a.x,oz-a.z)<.001)move(o,Math.cos(angle)*step*(o.i%2?1:-1),0)
+  if(Math.hypot(ox-a.x,oz-a.z)<.001){
+   const side=o.i%2?step:-step
+   move(o,Math.cos(angle)*side,-Math.sin(angle)*side)
+  }
   o.moving=Math.hypot(ox-a.x,oz-a.z)>.001
-  if(o.moving)o.root.rotation.y=angle
+  if(o.moving&&!sight)o.root.rotation.y=angle
  }
- return {team,update,reset,pursue}
+ return {team,update,reset,pursue,total,get remaining(){return remaining()},get deployed(){return issued},get wave(){return Math.ceil(issued/unit)}}
 }
 
 export function tacticalGear(base,o,{mesh,group,oval,batch}){
@@ -70,5 +122,30 @@ export function tacticalGear(base,o,{mesh,group,oval,batch}){
   }
   batch(helmet);batch(vest);base.armor=[vest,helmet]
  }
+ // The muzzle follows the same hand pivot as the pistol aim and recoil
+ // animation. Refit the existing prop when a patrol slot is recycled.
+ if(o.swat){
+  const hand=o.limbs[0].hand
+  if(!base.carbine){
+   const gun=base.carbine=group(hand,0,-.085,0)
+   gun.name='특공대 카빈'
+   const dark=0x192027,trim=0x414d5a
+   mesh(gun,dark,0,-.07,0,.057,.276,.078)
+   mesh(gun,trim,0,.079,.011,.038,.145,.031)
+   mesh(gun,dark,0,.148,.031,.044,.043,.116)
+   mesh(gun,trim,0,-.004,.064,.047,.062,.116).rotation.x=-.19
+   mesh(gun,dark,0,-.123,.097,.043,.058,.167).rotation.x=.156
+   mesh(gun,trim,0,-.243,0,.048,.158,.064)
+   for(let i=0;i<6;i++)mesh(gun,dark,0,-.176-i*.023,0,.052,.013,.07)
+   mesh(gun,dark,0,-.359,0,.025,.086,.025)
+   mesh(gun,trim,0,-.401,0,.037,.047,.037)
+   mesh(gun,trim,0,-.051,-.048,.033,.186,.019)
+   mesh(gun,dark,0,-.041,-.078,.047,.069,.043)
+   mesh(gun,0x647e84,0,-.077,-.078,.033,.005,.03)
+   batch(gun)
+   gun.userData.muzzle=group(gun,0,-.43,0)
+  }else hand.add(base.carbine)
+  o.gun=base.carbine;o.muzzle=o.gun.userData.muzzle
+ }else base.carbine?.removeFromParent()
  if(base.armor)for(const part of base.armor)part.visible=!!o.swat
 }

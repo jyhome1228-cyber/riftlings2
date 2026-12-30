@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {entrance} from './commute.js'
+import {armoredVan} from './armored-van.js'
 
 // Use the existing game audio clock so pause and tab suspension freeze the wail.
 // The two oscillators are a carrier and its continuous pitch sweep.
@@ -60,7 +61,7 @@ function decal(){
  map.colorSpace=T.SRGBColorSpace
  return new T.MeshBasicMaterial({map})
 }
-function squadCar({scene,mesh,group,batch,panes=[]}){
+function squadCar({scene,mesh,group,batch,panes=[]},map){
  const root=group(scene),vehicle=group(root),body=group(vehicle)
  root.name='112 출동'
  const box=(...a)=>mesh(body,...a)
@@ -100,7 +101,7 @@ function squadCar({scene,mesh,group,batch,panes=[]}){
   }
  }
  batch(body)
- const map=halo(),inside=group(root),outside=group(root),flares=[]
+ const inside=group(root),outside=group(root),flares=[]
  const gloss=(color)=>new T.MeshBasicMaterial({map,color,transparent:true,depthWrite:false,fog:false})
  for(const s of [-1,1]){
   const color=s<0?0xff1125:0x126dff
@@ -140,8 +141,8 @@ function squadCar({scene,mesh,group,batch,panes=[]}){
   if(!on)return
   const approach=1-T.MathUtils.smoothstep(t,0,2.64)
   if(street){
-   vehicle.position.set(7.43,-.055,-79-approach*19)
-   outside.position.z=-approach*19
+   vehicle.position.set(5.19,-.055,-83.75-approach*19)
+   outside.position.z=-4.75-approach*19
    vehicle.rotation.y=0
   }else{
    vehicle.position.set(8.62+approach*13.5,-.033,-49.6)
@@ -159,16 +160,28 @@ function squadCar({scene,mesh,group,batch,panes=[]}){
 }
 
 export function policeResponse(env){
- let pose,sound,start,wasStreet
- return {update(on,street,p,time,audio,reduced){
+ let pose,sound,start,wasStreet,map,van,vanAt
+ return {update(on,street,p,time,audio,reduced,deploy=false){
+  env.scene.userData.responseLane=on&&street
+  if(!on||!deploy||street!==wasStreet){
+   if(vanAt!==undefined)van(false)
+   vanAt=undefined
+  }
   if(!on){
    if(start!==undefined){pose(false);start=undefined}
    sound?.stop();sound=null
    return
   }
   if(start===undefined||street!==wasStreet){start=time;wasStreet=street}
-  pose??=squadCar(env)
-  const source=pose(true,street,time-start,reduced)
+  map??=halo()
+  pose??=squadCar(env,map)
+  let source=pose(true,street,time-start,reduced)
+  if(deploy){
+   van??=armoredVan(env,map)
+   vanAt??=time
+   const pos=van(true,street,time-vanAt,reduced)
+   if((pos.x-p.x)**2+(pos.z-p.z)**2<(source.x-p.x)**2+(source.z-p.z)**2)source=pos
+  }
   if(!audio||audio.state==='closed'){sound?.stop();sound=null;return}
   sound??=siren(audio)
   const range=Math.hypot(p.x-source.x,p.z-source.z)
