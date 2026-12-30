@@ -71,6 +71,7 @@ import {clearRagdolls,prepare,collapse,simulate,toss,retrieve} from './rag.js'
 import * as T from 'three'
 import {createBatcher,instanceAccessories} from './gpu.js'
 import {display,shadowClock} from './display.js'
+import {streetScore} from './street-score.js'
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const touchControls=matchMedia('(pointer:coarse),(max-width:720px)')
 const motionCue=movementFeel(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -503,7 +504,7 @@ function notifyStory(touch){
  const thought=$('innerThought')
  thought.hidden=!(active&&phase==='reflection')
  const guide=$('counterKeys')
- guide.hidden=!(active&&phase==='counter'&&!p.swing&&!holding&&!drinking)
+ guide.hidden=!(active&&phase==='counter'&&dist(kim)<3.2&&!p.swing&&!holding&&!drinking)
  if(!guide.hidden)guide.dataset.input=touch?'touch':'keys'
  const mode=active&&(!guide.hidden?'counter':title&&phase==='message'?'seek':title&&phase==='brawl'&&title===waves.status(elapsed)?'danger':'')
  const cue=$('objective')
@@ -746,11 +747,17 @@ let touchRun=false
 let cinema=false,air=0,combo=0,queueHook=false,crouch=false,closeView=false,seatX=-2.17,seatZ=3.05,exitX=-.63,exitZ=3.05,seating=0,seatFrom=null;let seated=true,rise=0,yaw=0,pitch=.175,joyX=0,joyY=0,freeze=0,elapsed=0,notice=0,audio,ended=false,won=false
 p.root.rotation.y=PI
 const chat=conversation()
+const score=streetScore()
+function toggleMix(){
+ chat.mute(elapsed)
+ score.mute(!chat.enabled)
+}
 function startAudio(){
  if($('directory').open)return
  const Audio=window.AudioContext||window.webkitAudioContext
  if(!audio&&Audio)try{audio=new Audio()}catch{return}
  chat.unlock(audio,elapsed)
+ score.start(audio)
  if(audio?.state==='suspended')audio.resume().catch(()=>{})
 }
 const mechanism=type=>type==='arrive'||type==='select'?liftChime(audio,type):doorSound(audio,type)
@@ -775,6 +782,11 @@ function confront(k){
  if(k.golf&&story.fight()){
   waves.start(staff,elapsed)
   floors.summon();fightTime=elapsed
+ }
+ // A witness breaks off to grab the desk cup while Kim is restrained.
+ if(k===kim&&waves.stage===1){
+  const witnessAtDesk=staff.find(o=>o!==kim&&waves.group(o)===1&&o.hp&&!o.holding&&!o.waveCoffee&&!o.swing)
+  if(witnessAtDesk)witnessAtDesk.waveCoffee='seek'
  }
  witness(k);officeNoise('멱살',k)
  thud(audio,'swish',.42)
@@ -1390,6 +1402,7 @@ function throwTarget(o,it,angle){
  }
  return pitch<.51&&pitch>-.29?target:null
 }
+let coffeeAlertUntil=0
 function release(o,drop=false){
  if(o===p&&drinking)finishDrink(false)
  const it=o===p?holding:o.holding
@@ -1411,6 +1424,10 @@ function release(o,drop=false){
  it.live=true;it.debris=false;it.contacts=[];it.thrower=o;it.dropped=drop;it.elapsed=0
  it.velocity=impulse;it.b=toss(it.node,impulse,it);it.impactPlayed=false
  if(!drop){
+  if(o!==p&&it.kind==='coffee'){
+   $('cupWarning').hidden=false
+   coffeeAlertUntil=elapsed+1.1
+  }
   thud(audio,'swish',it.bulky?.95:.58)
   officeNoise('던지기',null,it)
  }
@@ -1537,7 +1554,8 @@ function hitCue(o,k,feel,blocked){
    globalThis.navigator?.vibrate?.(feel.weight>=.9?[29,22,16]:feel.weight>.66?25:15)
   }
   const side=feel.kind==='club'?(o.swing?.style==='outward'?-1:1):feel.kind==='spin'?-.72:feel.kind==='cross'?.58:0
-  motionCue.impact(feel.weight,side)
+  score.dip()
+  motionCue.impact(feel.weight,side||(feel.kind==='hook'?-.34:0))
  }
  if(k===p&&!blocked)resetChain()
  if(o===p&&k&&!blocked&&feel.kind!=='shot'){
@@ -1809,7 +1827,7 @@ function chase(o,dt){
      const heckles=['찐따가 까부네','맨날 혼자 다니더니 왜 설치는 거야?','너 오늘 회사 그만두냐?','야, 너 지금 선 넘었어','평소엔 눈도 못 마주치더니','뭐야, 갑자기 왜 저래?','일할 때도 그렇게 좀 해봐','아까부터 진짜 거슬리네']
      o.taunt=((o.taunt??o.i)+3)%heckles.length
      o.msg=o.waveCoffee==='carrying'?'박 대리 미친 거 아니에요?!':heckles[o.taunt];o.time=1.48
-     if(o.waveCoffee==='carrying')o.waveCoffee='done'
+     if(o.waveCoffee==='carrying'){o.waveCoffee='done';remarkFrom(o)}
     }else if(d>1.05)navigate(o,p.pos,dt,2.96)
     else release(o,true)
    }
@@ -1834,7 +1852,7 @@ function chase(o,dt){
   if(o.waveCup){
    const it=o.waveCup,reach=hypot(it.node.position.x-o.pos.x,it.node.position.z-o.pos.z)
    if(reach<=1.12&&pick(o,it)){
-    o.waveCoffee='carrying';o.waveCup=null;o.msg='박 대리 미친 거 아니에요?!';o.time=2.3
+    o.waveCoffee='carrying';o.waveCup=null;o.msg='박 대리 미친 거 아니에요?!';o.time=2.3;remarkFrom(o)
     return
    }
    if(!o.waveFetchAt)o.waveFetchAt=elapsed
@@ -2488,6 +2506,7 @@ function hudText(element,value){
 const tagPosition=new V()
 let crowdUntil=-1
 function view(){
+ if(elapsed>=coffeeAlertUntil&&!$('cupWarning').hidden)$('cupWarning').hidden=true
  const z=p.pos.z,carZ=z-liftZ,touch=touchControls.matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
  const area=floors.zone(p.pos)
@@ -2619,7 +2638,7 @@ function view(){
  phone?.hud(story.phase,markerPoint.copy(kim.pos).setY(2.13).project(camera))
  draw(scene,camera)
 }
-$('voice').onclick=()=>chat.mute(elapsed)
+$('voice').onclick=toggleMix
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{})
  else if(!document.hidden&&audio?.state==='suspended')audio.resume().catch(()=>{})
@@ -2687,7 +2706,7 @@ onkeydown=e=>{
   case 'KeyV':toggleView();break
   case 'KeyB':if(!e.ctrlKey&&!e.metaKey&&!e.altKey)toggleView(true);break
   case 'KeyH':drinkCoffee();break
-  case 'KeyM':chat.mute(elapsed);break
+  case 'KeyM':toggleMix();break
   case 'Space':jump();break
   case 'KeyA':case 'KeyD':
    if(taps.double(code,clock()))evade(code==='KeyA'?-1:1)

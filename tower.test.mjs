@@ -94,7 +94,10 @@ function session(mobile,fullFourth=false){
  }
  function headForLift(){
   use();step(37);walk(true)
-  until(({story})=>story.phase==='counter',360);until(({p,floors})=>floors.near(p.pos));use()
+  until(({story})=>story.phase==='counter',360);stop()
+  // Turn from the window into the central aisle before walking to the lift.
+  key('ArrowRight');step(46);up('ArrowRight');walk(true)
+  until(({p,floors})=>floors.near(p.pos));use()
   until(({floors})=>floors.choosing,260);stop()
  }
  step(4)
@@ -767,7 +770,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+': two separate kick
  const {state,counter,kick,step,until,byId}=session(mobile)
  counter()
  const {p,items}=state()
- p.pos.set(-1.55,0,3.48);step(4)
+ state().lookDownAisle();p.pos.set(-1.55,0,3.48);step(4)
  kick()
  const d=p.swing.glassAim?.desk
  assert.ok(d&&d.level===0)
@@ -1385,6 +1388,7 @@ for(const mobile of [false,true])test((mobile?'Mobile':'PC')+' opening hook to c
  assert.equal(kim.hp,hp-28)
  assert.equal(kim.react,'내동댕이')
  assert.notEqual(state().action,'letGo')
+ until(s=>s.items.some(it=>it.kind==='coffee'&&it.thrower?.incidentGroup===1&&!it.dropped&&it.b),210)
 })
 
 for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | staff grab can be broken with the context action',()=>{

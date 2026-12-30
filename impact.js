@@ -16,6 +16,7 @@ const profiles={
  palm:   [.050,.58,152,28,1.20,0],
  desk:   [.059,.70, 82,15,.82,.04],
  chair:  [.068,.84, 77,16,.71,.19],
+ floor:  [.087,1,66,12,.62,0],
  slam:   [.087,.98, 72,13,.97,.34],
  throw:  [.045,.54,140,31,.62,0],
  roll:   [.032,.41, 89,20,.19,0],
@@ -24,6 +25,7 @@ const profiles={
 function kindOf(type,options){
  if(options.blocked)return 'guard'
  switch(type){
+  case '내동댕이':return 'floor'
   case '뒤통수': return 'palm'
   case '책상': return 'desk'
   case '의자': return 'chair'
@@ -70,7 +72,13 @@ function bake(ctx,kind){
   const u=Math.max(0,t-.012)
   const knock=solid?(1-Math.exp(-350*u))*Math.exp(-27*u)*
    (.44*Math.sin(tau*(70+pitch*.32)*u)+.24*Math.sin(tau*(165+pitch*.5)*u)):0
-  const s=attack*(solid?1.26:1)+(solid?.79:.62)*shell+.46*cloth+metallic+knock
+  // The high, dry glove slap leads the chest thump and a softer jacket tail.
+  const body=kind==='floor',hand=kind==='hook'||kind==='cross'
+  const v=Math.max(0,t-(body?.042:.021))
+  const tail=solid?(1-Math.exp(-390*v))*Math.exp(-(body?17:33)*v)*
+   ((body?.78:.33)*Math.sin(tau*(body?58:113)*v)+low*.86):0
+  const slap=hand?(mid-low)*Math.exp(-102*Math.abs(t-.006))*1.36:0
+  const s=attack*(solid?1.36:1)+(solid?.84:.62)*shell+.52*cloth+metallic+knock+tail+slap
   left[i]=.63*Math.tanh(s)*Math.min(1,i/10,(n-1-i)/480)
   phase+=tau*pitch*(.65+1.25*sweep)/rate
   previous=noise;crack*=dc;envelope*=de;sweep*=ds;buzz*=db

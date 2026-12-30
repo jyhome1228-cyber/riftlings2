@@ -41,12 +41,13 @@ export function impactPose(k,now){
  // The struck shoulder yields first, the neck follows with a shorter
  // rotation. A downward stroke compresses the chest instead of turning it.
  const shoulder=(.23+.77*ss(t,0,.049))*(1-ss(t,.049,.171))
- const neck=ss(t,0,.029)*(1-ss(t,.04,.127))
- const twist=shoulder*r.side*(r.fold?.016:r.club?.206:.086)
+ // Neck trails the shoulder; a small return follows the primary recoil.
+ const neck=ss(t,.012,.049)*(1-ss(t,.054,.144))-.13*ss(t,.108,.154)*(1-ss(t,.154,.205))
+ const twist=shoulder*r.side*(r.fold?.016:r.club?.206:r.head?.138:.086)
  k.torso.rotation.y+=twist
  k.torso.rotation.x+=shoulder*(r.fold?.123:r.head?-.025:-.071)
  k.torso.rotation.z-=twist*.38
- k.head.rotation.y+=neck*r.side*(r.head?.206:r.fold?.02:.069)
+ k.head.rotation.y+=neck*r.side*(r.head?.253:r.fold?.02:.069)
  k.head.rotation.x+=neck*(r.fold?.094:-.043)
  if(from>0)k.body.position.y+=Math.max(0,ground(k))
 }

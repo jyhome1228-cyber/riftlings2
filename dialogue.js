@@ -30,7 +30,7 @@ export function conversation(){
  function mute(now){
   enabled=!enabled
   $('voice').dataset.muted=enabled?'no':'yes'
-  $('voice').title=enabled?'대화음 끄기 (M)':'대화음 켜기 (M)'
+  $('voice').title=enabled?'음악·대화음 끄기 (M)':'음악·대화음 켜기 (M)'
   $('voice').setAttribute?.('aria-label',$('voice').title)
   $('voice').setAttribute?.('aria-pressed',String(enabled))
   if(enabled){played=false;play(now)}
@@ -41,7 +41,7 @@ export function conversation(){
   if(active&&active.who!==who){active.who.voiceUntil=0;active.who.speechLevel=undefined}
   active={who,text,end:now+duration,rank,remote}
   played=false
-  name.textContent=remote?who.name:who.displayName||(who.nickname?who.nickname+' '+who.name:who.name)
+  name.textContent=remote?who.name:who.displayName||who.name
   line.textContent=text
   banner.dataset.urgent=who.grabbing||rank>=4?'yes':'no'
   meta.textContent=who.role==='clean'?who.workFloor+'F · 청소 담당':channel

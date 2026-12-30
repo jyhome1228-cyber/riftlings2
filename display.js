@@ -3,7 +3,7 @@
 export function display(renderer,camera,{reset,notice,retry,compact=false,mobile=false}){
  const canvas=renderer.domElement,gl=renderer.getContext?.()
  let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
- let slow=0,previous,overload=false
+ let slow=0,previous,overload=false,lastSubmit,stalls=0
  let busy=0,limited=compact,stable=0,restores=0
  const text=notice.querySelector?.('p')
  const resize=()=>{dirty=true;previous=undefined;slow=0;overload=false;busy=0;stable=0;restores=0;limited=compact}
@@ -12,7 +12,7 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
   // Bound the pixel workload in both orientations. Keep text at CSS
   // resolution. A lower pixel budget leaves room for the HDR target.
-  const cap=overload?(mobile?655:855):limited?(compact?784:1010):mobile?1100:1500
+  const cap=overload?(compact?505:mobile?655:855):limited?(compact?784:1010):mobile?1100:1500
   const next=Math.min(limited?1:mobile?1.56:1.72,devicePixelRatio,cap/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
   w=x;h=y;ratio=next
@@ -79,8 +79,16 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   busy=Math.max(0,busy-1)
   // Restore detail after a sustained period without a GPU queue. If
   // that recovery stalls, increase the cooldown rather than oscillate.
-  if(limited&&!compact&&pending.length===0&&++stable>=540*(1+restores)){
-   limited=overload=false;restores++;stable=0;dirty=true
+  if(limited&&(!compact||overload)&&pending.length===0&&++stable>=540*(1+restores)){
+   overload=false;limited=compact;restores++;stable=0;dirty=true
+  }
+  // RAF still fires on a congested GPU. Count intervals between submitted
+  // scene frames too. A single pause or switching tabs never trips this.
+  if(now!=null){
+   const gap=now-lastSubmit
+   lastSubmit=now
+   stalls=first||gap>1200?0:gap>52?stalls+1:Math.max(0,stalls-2)
+   if(!overload&&stalls>=6){limited=overload=dirty=true;stable=stalls=0}
   }
   if(dirty&&pending.length)return false
   if(dirty)refresh()
