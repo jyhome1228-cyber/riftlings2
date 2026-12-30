@@ -108,3 +108,18 @@ test('Mute, tab visibility and impact ducking stay independent from movement and
  page.hidden=false;listeners[0]()
  assert.equal(master.gain.value,1);assert.ok(music.gain.value>.5)
 })
+
+test('Repeated key events do not continually retry a missing score or recreate traffic',async t=>{
+ const {ctx,score,sources,flush}=fixture(t)
+ let attempts=0
+ globalThis.fetch=async()=>({ok:++attempts>=4,arrayBuffer:async()=>new ArrayBuffer(1)})
+ for(let i=0;i<25;i++){score.start(ctx);await flush()}
+ assert.equal(attempts,2)
+ assert.equal(sources.length,1)
+ ctx.currentTime=2;score.start(ctx);await flush()
+ ctx.currentTime=5;score.start(ctx);await flush()
+ assert.equal(attempts,3)
+ ctx.currentTime=6;score.start(ctx);await flush()
+ assert.equal(sources.length,2)
+ assert.equal(attempts,4)
+})

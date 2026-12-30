@@ -27,12 +27,12 @@ function ramp(param,target,now,delay){
 
 export function streetScore(){
  let master,music,street,filter,pan,duck,loading=false,enabled=true
- let exposure=0,bearing=0
+ let exposure=0,bearing=0,failures=0,retryAt=0
  function sync(){
   if(master)ramp(master.gain,enabled&&!document.hidden?1:0,master.context.currentTime,.05)
  }
  function start(ctx){
-  if(loading||!ctx?.decodeAudioData||typeof location==='undefined')return
+  if(loading||!ctx?.decodeAudioData||ctx.state==='closed'||ctx.currentTime<retryAt||typeof location==='undefined')return
   if(!master){
    master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination)
    // Keep impact ducking on a separate stage. Turning during a hit must
@@ -62,7 +62,12 @@ export function streetScore(){
    music.gain.value=0
    ramp(music.gain,.245+.29*exposure,ctx.currentTime,.16)
    loop.start()
-  }).catch(()=>{loading=false})
+  }).catch(()=>{
+   loading=false
+   // Each pointer and keyboard input also tries to unlock audio. Allow
+   // one immediate retry, then keep a missing file off the combat path.
+   if(++failures>1)retryAt=ctx.currentTime+Math.min(30,2**Math.min(5,failures-1))
+  })
  }
 
  // All exterior bays are flat children of room, hall or lobby. Only the

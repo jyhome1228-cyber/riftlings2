@@ -41,14 +41,16 @@ export function phoneScene({reset,stand,ring,resume}){
    modal('alert')
    ring()
   },
-  hud(phase,head){
+  hud(phase,head,counterVisible=true){
    if(step==='seek'&&phase==='message'){
     const marker=$('markerKim')
     marker.hidden=head.z>1||head.z<0||Math.abs(head.x)>1||Math.abs(head.x)<.56
     marker.style.left=(50+head.x*50)+'%'
     marker.style.top=Math.max(21,50-head.y*50)+'%'
    }else if(phase==='counter'){
-    if(step!=='counter'){stage('counter');document.body.dataset.call='counter'}
+    if(step!=='counter')stage('counter')
+    if(counterVisible)document.body.dataset.call='counter'
+    else delete document.body.dataset.call
    }else if(phase==='brawl'){
     if(step!=='done'){stage('done');delete document.body.dataset.call}
    }else if(step==='seek')delete document.body.dataset.call

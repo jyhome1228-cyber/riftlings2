@@ -33,9 +33,8 @@ export function commute(createStreet){
    view.update(front,home,inside,p)
   }
  }
- function atDoor(p){
-  return !unlocked&&abs(p.x-20)<1.35&&Math.abs(p.z-apartment)<1.78
- }
+ const besideDoor=p=>abs(p.x-20)<1.35&&abs(p.z-apartment)<1.78
+ const atDoor=p=>!unlocked&&besideDoor(p)
  function unlock(p,sound){
   if(!atDoor(p))return false
   unlocked=true;sound?.('open')
@@ -57,9 +56,12 @@ export function commute(createStreet){
   if(abs(z+59.12)<.48+pad&&[.35,8.5,15,22.8].some(a=>abs(x-a)<1.21+pad))return false
   return true
  }
+ const crossing=p=>p.z> -59.9&&p.x<6.02
  function aim(p){
   if(p.z>entrance)return [4,entrance,'정문']
-  if(p.z> -57.85)return [4,-59.9,'횡단보도']
+  // Do not turn the waypoint toward the flat while the crossing rails or
+  // the planters on the far pavement still block the turn.
+  if(crossing(p))return [4,-61.3,'횡단보도']
   if(p.x<18.55||p.z> -60)return [20,-62.6,'새봄빌라']
   if(!inside)return [20,-65.1,'우리 집']
   return [20,-70,'거실']
@@ -74,9 +76,14 @@ export function commute(createStreet){
  function prompt(p,touch){
   if(atDoor(p))return touch?'현관문 열기':'E  현관문 열기'
   if(p.z>entrance)return '퇴근길  ·  안내 데스크 오른쪽 정문'
-  if(p.z> -58)return '횡단보도를 건너세요'
+  if(crossing(p))return '횡단보도를 건너세요'
   if(p.x<18.55)return '건너편 새봄빌라 101호로 가세요'
-  if(p.z>=apartment)return unlocked?'신발 벗고 들어가자.':'101호 현관으로 가세요'
+  if(p.z>=apartment){
+   if(!besideDoor(p))return '101호 현관으로 가세요'
+   if(home<1&&!valid(20,apartment))return '현관문이 열리고 있어요'
+   if(!valid(p.x,apartment))return '열린 현관문 가운데로 이동하세요'
+   return '신발 벗고 들어가자.'
+  }
   return '오늘도 무사히 퇴근했다.'
  }
  return {animate,atDoor,unlock,valid,aim,region,prompt,get inside(){return inside},

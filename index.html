@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=26.1.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=27.0.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -882,7 +882,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=26.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=27.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -896,11 +896,54 @@ header{justify-content:flex-end;gap:5px}
 @media(orientation:portrait){.notices:has(#notification:not([data-remote=yes]):not([hidden])){width:91vw;bottom:29vh}}
 </style>
 <style>
-/* Keep combat feedback out of the speaking area. */
+/* Keep the active controls reachable while the player reads a line. */
 body:has(#notification:not([data-remote=yes]):not([hidden])) .prompts{
- left:var(--left);top:calc(var(--top) + clamp(94px,20vh,156px));bottom:auto;
- transform:none;align-items:flex-start;max-width:32vw;text-align:left}
+ left:var(--left);top:calc(var(--top) + var(--status-room,90px));bottom:auto;
+ transform:none;align-items:flex-start;max-width:min(440px,42vw);text-align:left}
 body:has(#notification:not([data-remote=yes]):not([hidden])) #grip{flex-wrap:wrap;max-width:100%;gap:5px}
+body:has(:is(#drink,#healed):not([hidden])){--status-room:134px}
+.talking #actions{justify-content:flex-start}
+@media(max-width:1080px),(pointer:coarse){
+ body{--status-room:68px}
+ body:has(:is(#drink,#healed):not([hidden])){--status-room:118px}
+}
+@media(min-width:530px) and (pointer:coarse) and (orientation:landscape),
+ (min-width:530px) and (max-width:720px) and (orientation:landscape){
+ /* Reserve the full width of the joystick and three-column action pad. */
+ .notices:has(#notification:not([data-remote=yes]):not([hidden])){
+  left:var(--stickEdge,138px);right:var(--gameKeys,calc(236px + var(--right)));
+  transform:none;width:auto;bottom:max(calc(var(--bottom) + 50px),10vh)}
+ .talking #actions{position:fixed;bottom:var(--bottom);left:var(--stickEdge,138px);
+  right:var(--gameKeys,calc(236px + var(--right)));justify-content:center}
+ .talking #actions button{min-width:0;white-space:normal;padding-inline:8px}
+ .talking #notification:not([data-remote=yes])::before{left:calc(-1 * var(--stickEdge,138px));transform:none}
+}
+@media(max-width:740px) and (orientation:landscape){
+ .talking #notification:not([data-remote=yes]) #words{font-size:16px}
+ .talking #notification:not([data-remote=yes]) #speaker{font-size:13px}
+ .talking #notification:not([data-remote=yes]) #speaker::before,
+ .talking #notification:not([data-remote=yes]) #speaker::after{display:none}
+ .talking .feedback{gap:3px}
+ .talking :is(#hit,#streak){padding:4px 6px}
+}
+@media(orientation:portrait) and (max-width:720px){
+ body:has(:is(#drink,#healed):not([hidden])){--status-room:68px}
+ .notices:has(#notification:not([data-remote=yes]):not([hidden])){
+  bottom:max(calc(var(--bottom) + 218px),29vh)}
+ body:has(#notification:not([data-remote=yes]):not([hidden])) .prompts{max-width:calc(100vw - var(--left) - var(--right) - 68px)}
+ .talking #notification:not([data-remote=yes])::before{bottom:calc(-1 * max(calc(var(--bottom) + 218px),29vh))}
+ .talking #notification:not([data-remote=yes]) #words{font-size:clamp(17px,5vw,21px)}
+ .talking #notification:not([data-remote=yes]) #speaker{font-size:14px}
+}
+@media(max-height:560px) and (min-width:656px){
+ .manualTop{position:sticky;top:0;background:#0e1b2c;padding-top:8px;z-index:1}
+ .manual{padding-top:0}
+}
+@media(max-width:380px){
+ .manualTop{gap:6px}
+ .manual h2{font-size:17px}
+ .manualTop :is(#closeGuide,#pulseToggle){font-size:13px;padding-inline:8px}
+}
 </style>
 </body>
 </html>

@@ -106,3 +106,36 @@ test('Slow frames trigger a smaller target even without GPU fences, then recover
  assert.equal(view.limited,false)
  assert.deepEqual(sizes.at(-1),sizes[0])
 })
+
+test('Pixel budget changes request one redraw even when the lift screen stays still',()=>{
+ const sizes=[],canvas={style:{},addEventListener(){}}
+ Object.assign(globalThis,{innerWidth:1440,innerHeight:900,devicePixelRatio:2,document:{hidden:false,addEventListener(){}}})
+ const view=display({domElement:canvas,setDrawingBufferSize:(...a)=>sizes.push(a)},{updateProjectionMatrix(){}},{reset(){},notice:{},retry:{}})
+ view.begin(0);view.resetTime();view.end()
+ for(let i=1;i<=7;i++)view.begin(i*42)
+ assert.ok(view.limited&&view.repaint)
+ view.end()
+ assert.equal(view.repaint,false)
+ for(let i=1;i<=550;i++)view.begin(294+i*16)
+ assert.equal(view.limited,false)
+ assert.deepEqual(sizes.at(-1),sizes[0])
+ assert.equal(view.repaint,true)
+ view.end()
+ assert.equal(view.repaint,false)
+})
+
+test('A second context loss gets a full recovery interval before offering a restart',t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const events={},notice={},retry={},canvas={style:{},addEventListener:(name,f)=>{events[name]=f}}
+ Object.assign(globalThis,{innerWidth:900,innerHeight:540,devicePixelRatio:1,
+  document:{hidden:false,addEventListener(){},body:{classList:{add(){},remove(){}}}}})
+ display({domElement:canvas,shadowMap:{},setDrawingBufferSize(){}},{updateProjectionMatrix(){}},{reset(){},notice,retry})
+ events.webglcontextlost({preventDefault(){}})
+ t.mock.timers.tick(4900)
+ events.webglcontextrestored()
+ events.webglcontextlost({preventDefault(){}})
+ t.mock.timers.tick(3000)
+ assert.equal(retry.hidden,true)
+ t.mock.timers.tick(4000)
+ assert.equal(retry.hidden,false)
+})

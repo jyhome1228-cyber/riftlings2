@@ -85,7 +85,9 @@ export function conversation(){
   }
   if(phase==='message'&&!active&&!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'팀 메시지  ·  지금',5,true)
   if(active&&now>=active.end)stop()
-  if(['message','thought','stung','reflection','counter'].includes(phase))return
+  // A player can leave Kim's office without throwing a punch. In that case
+  // the counter objective still belongs to 3F, not every subsequent floor.
+  if(['message','thought','stung','reflection'].includes(phase)||phase==='counter'&&floor===3)return
   let best=null
   for(const o of npcs){
    const prev=seen.get(o)
@@ -94,13 +96,16 @@ export function conversation(){
    seen.set(o,o.msg)
    const d=dist(o)
    if(!o.hp||d>(o.security?14:o.witness?.style==='whisper'?7.8:7)||!clear(p.pos,o.pos))continue
-   const rank=o.grabbing?5:o.hit>0||o.golf&&story.waiting?4:o.security||o.throwTime?3:o.role==='clean'?2.5:o.count?2:1
+   const reply=o.street&&o.answered&&o.msg===o.answer
+   const rank=o.grabbing?5:o.hit>0||o.golf&&story.waiting?4:o.security||o.throwTime?3:o.role==='clean'?2.5:o.count||reply?2:1
    const priority=rank*10-d
-   if(!best||priority>best.priority)best={o,priority,rank}
+   if(!best||priority>best.priority)best={o,priority,rank,reply}
   }
   if(!best)return
-  const {o,rank}=best
-  if(active&&now<next&&(rank<=active.rank||rank<5&&active.end-now>2.25))return
+  // E / touch explicitly advances the exchange. Accept the response even
+  // during the greeting's hold time, while preserving emergency priority.
+  const {o,rank,reply}=best
+  if(active&&!(reply&&active.rank<=2)&&now<next&&(rank<=active.rank||rank<5&&active.end-now>2.25))return
   if(active&&rank<active.rank&&(now<spokenUntil||now<active.end-.25))return
   show(o,o.msg,now,Math.max(3.25,Math.min(5.8,Math.max(o.time,2.05+o.msg.length*.109))),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)
  }

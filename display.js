@@ -2,11 +2,12 @@
 // Keep the HUD at CSS resolution. Shed supersampling on sustained GPU stalls.
 export function display(renderer,camera,{reset,notice,retry,compact=false,mobile=false}){
  const canvas=renderer.domElement,gl=renderer.getContext?.()
- let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
+ let dirty=true,paused=false,first=true,repaint=true,w=0,h=0,ratio=0,pending=[]
+ let retryTimer
  let slow=0,previous,overload=false,lastSubmit,stalls=0
  let busy=0,limited=compact,stable=0,restores=0
  const text=notice.querySelector?.('p')
- const resize=()=>{dirty=true;previous=undefined;slow=0;overload=false;busy=0;stable=0;restores=0;limited=compact}
+ const resize=()=>{dirty=true;previous=lastSubmit=undefined;stalls=slow=0;overload=false;busy=0;stable=0;restores=0;limited=compact}
  const refresh=()=>{
   dirty=false
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
@@ -15,6 +16,9 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   const cap=overload?(compact?505:mobile?655:855):limited?(compact?784:1010):mobile?1100:1500
   const next=Math.min(limited?1:mobile?1.56:1.72,devicePixelRatio,cap/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
+  // A pixel-ratio change clears WebGL even at the same CSS size. An idle
+  // floor selector must repaint once before it can reuse the frame again.
+  repaint=true
   w=x;h=y;ratio=next
   camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
   camera.updateProjectionMatrix()
@@ -31,7 +35,8 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   if(text)text.textContent='그래픽 연결을 복구하고 있습니다. 현재 진행 상황은 유지됩니다.'
   notice.hidden=false;retry.hidden=true
   document.body.classList.add('gpuUnavailable')
-  setTimeout(()=>{
+  clearTimeout(retryTimer)
+  retryTimer=setTimeout(()=>{
    if(!paused)return
    if(text)text.textContent='그래픽 연결이 끊겼습니다. 다시 열면 처음부터 시작합니다.'
    retry.hidden=false;retry.onclick=()=>location.reload()
@@ -40,7 +45,8 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
  // Three.js rebuilds its GPU state before this listener. Keep the existing
  // physics world and poses, including any unfinished pickup or strike.
  canvas.addEventListener('webglcontextrestored',()=>{
-  pending=[];paused=false;first=true;dirty=true;stable=0
+  clearTimeout(retryTimer)
+  pending=[];paused=false;first=repaint=dirty=true;stable=0
   renderer.shadowMap.needsUpdate=true
   notice.hidden=true;retry.hidden=false
   document.body.classList.remove('gpuUnavailable')
@@ -95,12 +101,13 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   return true
  }
  function end(){
+  if(!paused)repaint=false
   if(gl?.fenceSync&&!paused){
    const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
    if(sync)pending.push(sync)
   }
  }
- return {begin,end,resize,get limited(){return limited},resetTime(){const value=first;first=false;return value}}
+ return {begin,end,resize,get repaint(){return repaint},get limited(){return limited},resetTime(){const value=first;first=false;return value}}
 }
 
 // Reuse the sun depth texture between updates. Geometry, contact shadows,
