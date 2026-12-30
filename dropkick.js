@@ -112,9 +112,9 @@ function brace(o,l,t,w,roll,rise){
  // flexed over the ribs instead of extending both arms symmetrically.
  const riseHand=lead?.059+.239*ss(t,.868,.999):.186+.394*roll
  palm.copy(arm.position).applyQuaternion(q.copy(inverse).invert()).add(o.body.position)
- palm.x=lerp(palm.x+j*(.113+(lead?.283:.128)*sweep-.032*gatherArm),j*(.484-.184*gather),brace)
+ palm.x=lerp(palm.x+j*(.113+(lead?.315:.155)*sweep+.015*gatherArm),j*(.484-.184*gather),brace)
  palm.y=lerp(palm.y-.304+(lead?.137:.429)*sweep+.061*gatherArm,riseHand+.865*rise,brace)
- palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep,-.367+(lead?.29:.631)*gather+(lead?.018:-.034)*trail,brace)
+ palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep-(lead?.22:.16)*gatherArm-(lead?.16:.21)*sweep*(1-ss(t,hit,.48)),-.367+(lead?.29:.631)*gather+(lead?.018:-.034)*trail,brace)
  palm.sub(o.body.position).applyQuaternion(inverse)
  const radius=palm.distanceTo(arm.position)
  if(radius>.474)palm.sub(arm.position).setLength(.474+.105*Math.tanh((radius-.474)/.105)).add(arm.position)

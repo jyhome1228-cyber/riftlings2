@@ -222,7 +222,7 @@ function rearStrike(o,l,t){
 
 export function createPose({p,dist,state}){
  return function pose(o,dt){
- const {seated,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime}=state()
+ const {seated,seating=0,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime}=state()
  const {root,body,head,torso,limbs}=o,me=o===p
  resetShoulders(o)
  const swing=o.swing?.dive?null:o.swing
@@ -237,7 +237,7 @@ export function createPose({p,dist,state}){
  if(!throwing&&!item)o.haul=null
  const finish=throwing&&!item?o.haul:null
  const windThrow=bell(toss,0,.16,.29),launch=bell(toss,.145,.33,.54)
- const seat=me?(seated?1:ss(rise,.52,.92)):clamp(o.seatBlend||0,0,1),standing=me&&rise
+ const seat=me?(seated?ss(1-seating,.07,.95):ss(rise,.52,.92)):clamp(o.seatBlend||0,0,1),standing=me&&rise
  o.squat=damp(o.squat||0,me&&crouch?1:0,16,dt)
  const squat=o.squat<.001?0:o.squat,down=o.down||0
  const loaded=item||throwing
@@ -644,7 +644,7 @@ export function createPose({p,dist,state}){
    const ready=(1-gait)*(1-ss(lift,0,.1))
    const reverse=swing?.style==='outward',over=swing?.style==='overhead'
    const lead=j===(reverse?-1:1)
-   const full=driving&&!over&&o.club?.userData?.kind==='golf'
+   const full=driving&&!over&&['golf','bat'].includes(o.club?.userData?.kind)
    const phase=driving?clubPhase(swing.t,o.club,swing.style):0
    const turn=driving?ss(phase,.242,.514)*(1-ss(phase,full?.78:.687,full?.992:.977)):0
    const press=ready*turn*(lead?0:over?.51:1)
@@ -803,6 +803,25 @@ export function createPose({p,dist,state}){
    }
    fingers.rotation.z=-j*(.188+1.962*v)
   }
+  if(grounded&&leg&&!knee&&!club&&!loaded){
+   // The hip opens against a wide, asymmetric arm counter-swing.
+   // Relax the fists on the return instead of holding the same guard pose.
+   const draw=bell(t,.005,.204,.405)
+   const release=ss(t,.20,.445)*(1-ss(t,.56,.85))
+   const balance=ss(t,.018,.21)*(1-ss(t,.65,.96))
+   if(active){
+    q1.setFromAxisAngle(up,-j*(.26+.11*draw))
+     .multiply(q2.setFromAxisAngle(right,.19+.90*draw+.97*release))
+     .multiply(q2.setFromAxisAngle(forward,j*(.22+.20*draw+.34*release)))
+    arm.quaternion.slerp(q1,balance)
+    elbow.quaternion.slerp(q2.setFromAxisAngle(right,-.94+.36*release),balance)
+   }else{
+    goal.set(j*(.29+.09*draw-.09*release),.41+.12*release,.25-.19*draw+.12*release)
+    pole.set(j*.81,-.82,-.26)
+    bend(arm,elbow,goal,pole,.31,.29,-1,balance)
+   }
+   fingers.rotation.z=lerp(fingers.rotation.z,-j*(1.12+.4*release),balance)
+  }
   if(jumping){
    q1.setFromAxisAngle(right,j===1?-.942:.437).multiply(q2.setFromAxisAngle(forward,j*.324))
    arm.quaternion.slerp(q1,jumping)
@@ -816,21 +835,23 @@ export function createPose({p,dist,state}){
    const open=ss(t,.153,.459)*(1-ss(t,.52,.878))
    const amount=ss(t,.017,.217)*(1-ss(t,.608,.94))
    if(active){
-    q1.setFromAxisAngle(up,-j*(.17+.087*open)).multiply(q2.setFromAxisAngle(right,-.56-.53*pump+2.04*open))
-    q1.multiply(q2.setFromAxisAngle(forward,j*(.202+.345*open)))
+    q1.setFromAxisAngle(up,-j*(.17+.087*open)).multiply(q2.setFromAxisAngle(right,-.56-.41*pump+2.25*open))
+    q1.multiply(q2.setFromAxisAngle(forward,j*(.22+.40*open)))
     arm.quaternion.slerp(q1,amount)
     elbow.quaternion.slerp(q2.setFromAxisAngle(right,-1.64+.986*open),amount)
     hand.rotation.z-=j*.135*open
    }else{
-    goal.set(j*(.28-.158*open),.416+.175*open,.39-.113*open)
+    goal.set(j*(.30-.166*open),.416+.185*open,.38-.108*open)
     pole.set(j*(.438+.371*open),-1,-.199)
     bend(arm,elbow,goal,pole,.31,.346,-1,amount)
    }
    fingers.rotation.z=lerp(fingers.rotation.z,-j*(1.695-.432*open),amount)
   }
   if(spin){
-   const spread=j===side?.738:.491
-   q1.setFromAxisAngle(forward,j*spread).multiply(q2.setFromAxisAngle(right,j===side?.349:-1.03))
+   const windArms=bell(raw,.04,.207,hitAt)
+   const wrapArms=bell(raw,hitAt-.12,hitAt+.04,.859)
+   const spread=j===side?.68+.21*wrapArms:.49+.16*windArms
+   q1.setFromAxisAngle(forward,j*spread).multiply(q2.setFromAxisAngle(right,j===side?.35+.38*windArms+.25*wrapArms:-1.03+.32*windArms))
    arm.quaternion.slerp(q1,rotate)
    elbow.rotation.x=lerp(elbow.rotation.x,j===side?-.624:-1.236,rotate)
   }

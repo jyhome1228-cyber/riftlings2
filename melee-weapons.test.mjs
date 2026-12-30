@@ -80,7 +80,7 @@ test('Tool dimensions set reach, attack cadence, impact and reactions independen
 })
 test('Each wrist stays on its own grip while lifting and sweeping the improvised weapons',()=>{
  const p=rig()
- for(const kind of ['umbrella','mop']){
+ for(const kind of ['umbrella','mop','bat']){
   const tool=createTool(kind)
   equipClub(tool,p)
   for(const style of ['sweep','overhead','outward']){
@@ -94,7 +94,7 @@ test('Each wrist stays on its own grip while lifting and sweeping the improvised
      const palm=l.j<0?playerSocket:leadSocket
      const at=tool.worldToLocal(l.hand.localToWorld(palm.clone()))
      assert.ok(Math.hypot(at.x,at.z)<.0001)
-     assert.ok(Math.abs(at.y-l.j*(kind==='mop'?.097:.047))<.0001)
+     assert.ok(Math.abs(at.y-l.j*(kind==='mop'?.097:kind==='bat'?.055:.047))<.0001)
     }
    }
   }

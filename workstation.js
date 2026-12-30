@@ -21,6 +21,23 @@ export function deskAhead(tables,pos,dx,dz,range,clear){
  }
  return found
 }
+// The torn centre is modelled as two rough extruded timber panels.
+// They reuse shared geometry and the original wood finish.
+const split=[[-.038,-.49],[.09,-.37],[-.064,-.23],[.115,-.12],[-.075,.02],[.042,.15],[-.12,.28],[.073,.39],[.014,.49]]
+const halves=[[[ -1.025,-.49],...split,[-1.025,.49]],[[1.025,-.49],[1.025,.49],...split.slice().reverse()]]
+const fractured=halves.map(points=>{
+ const shape=new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)))
+ return new T.ExtrudeGeometry(shape,{steps:1,depth:.052,bevelEnabled:false}).rotateX(-PI/2).translate(0,-.026,0)
+})
+function fragments(d,oak,edge){
+ if(d.fragments)return
+ const g=new T.Group()
+ g.visible=false;d.top.parent.add(g);d.fragments=g
+ for(const geo of fractured){
+  const mesh=new T.Mesh(geo,[oak,edge])
+  mesh.castShadow=mesh.receiveShadow=true;g.add(mesh)
+ }
+}
 function surface(d,u){
  const lean=u*d.side
  const bounce=sin(PI*u)
@@ -32,6 +49,17 @@ function surface(d,u){
  d.pedestal.position.set(d.x+.65+.067*u,.36-.199*u,d.z+.08+.144*u)
  d.pedestal.scale.y=1-.58*u
  d.pedestal.rotation.set(.032*u,.225*u,.09*u)
+ if(d.fragments){
+  const open=smoothstep(u,.11,.77)
+  d.top.visible=u<.20
+  d.fragments.visible=u>=.20
+  d.fragments.position.set(d.x,lerp(.755,.26,u),d.z-.052*u)
+  for(const [i,m] of d.fragments.children.entries()){
+   const side=i?1:-1
+   m.position.set(side*.16*open,side*.047*open,side*.093*open)
+   m.rotation.set(.26*u+side*.12*open,.10*side*open,(side*.34+.14*lean)*open)
+  }
+ }
  // Align the broad support surface with the fallen worktop.
  const b=d.collider
  if(b){
@@ -55,12 +83,13 @@ function damageLines(d){
  g.add(crack);d.top.add(g)
  return g
 }
-export function workstations({stations,scene,items,hideSlot,invalidate}){
+export function workstations({stations,scene,items,blocks,oak,hideSlot,invalidate}){
  const saved=new Map(),moving=new Set(),chips=[]
  const cube=new T.BoxGeometry()
+ const edge=new T.MeshStandardMaterial({color:0xb38a5c,roughness:.96})
  const wood=[0x885635,0xc99663,0xf2d29a].map(color=>new T.MeshLambertMaterial({color}))
  for(const d of stations){
-  d.level=0;d.side=1
+  d.level=0;d.side=1;d.collapsed=false
   d.lines=damageLines(d);d.lines.visible=false
  }
  function leaveMark(d){
@@ -107,6 +136,7 @@ export function workstations({stations,scene,items,hideSlot,invalidate}){
   scatter(aim,d.level===2)
   thud(audio,'wood',d.level===2?.97:.59)
   if(d.level===2){
+   fragments(d,oak,edge)
    spill(d,dx,dz)
    invalidate()
    return true
@@ -121,7 +151,12 @@ export function workstations({stations,scene,items,hideSlot,invalidate}){
     const u=min(1,d.age/.39)
     if(before<.31&&d.age>=.31)thud(audio,'metal',.56)
     surface(d,u*u+.055*sin(PI*u))
-    if(u===1)moving.delete(d)
+    if(u===1){
+     moving.delete(d);d.collapsed=true
+     const i=blocks.indexOf(d.rect)
+     if(i>=0)blocks.splice(i,1)
+     invalidate()
+    }
    }else{
     surface(d,0)
     d.top.rotation.z=d.side*.037*sin(d.age*39)*Math.exp(-d.age*8)
@@ -144,11 +179,17 @@ export function workstations({stations,scene,items,hideSlot,invalidate}){
  function arrive(from,to){
   moving.clear()
   for(const m of chips)m.visible=false
-  if(from!==1)saved.set(from,stations.map(({level,wound,side})=>({level,wound,side})))
+  if(from!==1&&from!==7)saved.set(from,stations.map(({level,wound,side})=>({level,wound,side})))
   const states=saved.get(to)
   stations.forEach((d,i)=>{
    Object.assign(d,states?.[i]||{level:0,wound:null,side:1})
-   surface(d,Number(d.level===2));leaveMark(d)
+   d.collapsed=d.level===2
+   const at=blocks.indexOf(d.rect)
+   if(d.collapsed){
+    if(at>=0)blocks.splice(at,1)
+    fragments(d,oak,edge)
+   }else if(to!==7&&!d.inactive&&at<0)blocks.push(d.rect)
+   surface(d,Number(d.collapsed));leaveMark(d)
   })
  }
  return {hit,update,arrive}

@@ -126,7 +126,7 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
   for(const d of list){
    d.inactive=!enable
    if(enable){
-    blocks.push(d.rect)
+    if(!d.collapsed&&!blocks.includes(d.rect))blocks.push(d.rect)
     restoreBody(d.collider)
    }else{
     const i=blocks.indexOf(d.rect)

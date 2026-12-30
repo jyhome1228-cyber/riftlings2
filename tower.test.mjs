@@ -39,7 +39,7 @@ function session(mobile,fullFourth=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
@@ -768,6 +768,8 @@ test('Touch: two separate kicks crack and collapse a desk, spilling its props wi
  assert.ok(objects.some(it=>it.label==='서류철'&&it.debris&&it.b))
  step(32)
  assert.ok(d.top.position.y<.34&&d.collider.position.y<0)
+ assert.ok(d.fragments?.visible&&!d.top.visible&&d.fragments.children.length===2)
+ assert.ok(!state().blocks.includes(d.rect)&&d.collapsed)
  assert.ok(laptop.node.position.y<.72)
  assert.ok(!neighbor.b&&neighbor.mount&&!neighbor.broken)
 })
@@ -1224,4 +1226,62 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | collar fast trav
  step(4);assert.ok(Math.abs(p.pos.z-stopped)<.001)
  assert.ok(camera.quaternion.angleTo(view)<1e-6)
  assert.equal(state().action,'letGo')
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | dedicated chair action seats and stands without using the door key',()=>{
+ const {state,counter,step,tap,byId,until}=session(mobile)
+ counter()
+ const {p,items}=state()
+ const chair=items.find(it=>it.kind==='chair'&&Math.abs(it.node.position.x+2.17)<.02&&Math.abs(it.node.position.z-3.05)<.02)
+ p.pos.set(chair.node.position.x+.87,0,chair.node.position.z)
+ step(2)
+ if(mobile){assert.equal(byId('crouch').textContent,'의자 앉기');byId('crouch').onpointerdown()}
+ else{assert.equal(byId('seatAction').hidden,false);tap('KeyC')}
+ assert.ok(state().seated&&state().seating>0)
+ assert.ok(p.pos.distanceTo(chair.node.position)>.6)
+ until(s=>s.seating===0,24)
+ assert.ok(Math.hypot(p.pos.x-chair.node.position.x,p.pos.z-chair.node.position.z)<.001)
+ if(mobile)byId('sit').onpointerdown({preventDefault(){}})
+ else tap('KeyC')
+ until(s=>!s.seated,10);step(39)
+ assert.ok(p.pos.x>chair.node.position.x+.7)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | three wooden clubs on the floor, pickup and full motion contact',()=>{
+ const {state,counter,step,use,hit,byId,until}=session(mobile)
+ counter()
+ const {p,kim,rack}=state()
+ for(const [x,z] of [[-.82,5.95],[.82,-5.35],[-5.65,.2]]){
+  const q=p.pos.clone().set(x,0,z)
+  assert.equal(rack.closest(q,()=>true)?.node.userData.kind,'bat')
+ }
+ p.pos.set(.82,0,-5.35);step(2)
+ assert.ok(state().action==='club'||state().action==='grab')
+ use();step()
+ assert.equal(p.club?.userData.kind,'bat')
+ p.pos.set(0,0,5.42);kim.pos.set(0,0,3.68);kim.cd=6
+ step(2);hit()
+ assert.equal(p.swing?.weapon?.userData.kind,'bat')
+ until(()=>kim.hp<120,35)
+ assert.equal(kim.hp,84)
+ assert.ok(!byId('actionProgress').hidden)
+})
+
+test('A group receives different approach slots and closes from both sides of the office',()=>{
+ const {state,counter,step}=session(false)
+ counter()
+ const {p,staff,flanks}=state()
+ p.pos.set(0,0,-6.45)
+ const foes=staff.filter(o=>!o.golf&&!o.role).slice(0,4)
+ const points=[[-2.38,-6.5],[2.4,-6.7],[-.22,-3.6],[.45,-7.2]]
+ foes.forEach((o,i)=>{
+  o.pos.set(points[i][0],0,points[i][1])
+  o.seatBlend=o.riseAt=0;o.count=1;o.quietUntil=0;o.nextThrow=1000;o.cd=8;o.lost=false;o.responder=false
+ })
+ step(18)
+ const slots=foes.map(o=>flanks.slots().get(o)).filter(Boolean)
+ assert.ok(slots.length>=3)
+ assert.equal(new Set(slots.map(s=>s.i)).size,slots.length)
+ assert.ok(foes.some(o=>o.pos.x<-.65)&&foes.some(o=>o.pos.x>.65))
+ assert.ok(foes.filter(o=>o.pos.distanceTo(p.pos)<2.3).length>=2)
 })

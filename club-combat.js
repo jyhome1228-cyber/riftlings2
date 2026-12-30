@@ -6,6 +6,11 @@ export const swings={
  outward:{label:'바깥 스윙',duration:.90,damage:36,deflection:-.36,limit:3}
 }
 const tools={
+ bat:{
+  sweep:{label:'몽둥이 풀스윙',duration:.91,damage:36,deflection:.28,limit:3},
+  overhead:{label:'몽둥이 내려찍기',duration:.86,damage:46,deflection:0,limit:1},
+  outward:{label:'몽둥이 바깥 스윙',duration:.93,damage:34,deflection:-.34,limit:3}
+ },
  umbrella:{
   sweep:{label:'장우산 휘두르기',duration:.48,damage:26,deflection:.18,limit:2},
   overhead:{label:'장우산 내려찍기',duration:.59,damage:35,deflection:0,limit:1},
@@ -21,14 +26,15 @@ export function weaponSwing(node,style){
  const kind=node?.userData?.kind
  return (tools[kind]||swings)[style]
 }
+export const fullSwingWeapon=node=>['golf','bat'].includes(node?.userData?.kind)
 // Extend the wind-up and finish in real time while retaining a fast release.
 export function clubPhase(t,node,style){
- if(node?.userData?.kind!=='golf'||style==='overhead')return t
+ if(!fullSwingWeapon(node)||style==='overhead')return t
  const smooth=(a,b)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u)}
  return t+.26*(t-.43)*smooth(.30,.425)*(1-smooth(.435,.56))
 }
 export function followThroughEnd(node,style){
- return node?.userData?.kind==='golf'&&style!=='overhead'?.825:.705
+ return fullSwingWeapon(node)&&style!=='overhead'?.825:.705
 }
 export function weaponOffset(node){
  return node?.userData?.kind==='mop'?.235:node?.userData?.kind==='umbrella'?-.185:0
@@ -57,12 +63,12 @@ export function swingVictims(p,npcs,style,clear,limit=true){
 // Sample the moving segment in time, including both ends on a slow frame.
 export function traceClub(o,s,actors,clear,hit){
  if(!o.club||s.glassAim||s.t<.268||s.t>.63)return
- const limit=swings[s.style].limit
+ const limit=weaponSwing(o.club,s.style).limit
  const trace=s.trace??={shaft:o.pos.clone(),iron:o.pos.clone(),prevA:o.pos.clone(),prevB:o.pos.clone(),hits:new Set(),ready:false}
  if(trace.hits.size>=limit)return
  const {shaft,iron,prevA,prevB,hits}=trace
  o.club.localToWorld(shaft.set(0,-.175,0))
- o.club.localToWorld(iron.set(.065,-.995,0))
+ o.club.localToWorld(iron.set(o.club.userData.kind==='bat'?0:.065,-.995,0))
  if(trace.ready){
   const steps=Math.max(1,Math.ceil(Math.max(iron.distanceTo(prevB),shaft.distanceTo(prevA))/.102))
   const victims=swingVictims(o,actors,s.style,clear,false)

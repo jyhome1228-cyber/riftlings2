@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {unequipClub} from './golf.js'
 
 const {sin,cos,PI}=Math
-const colours={umbrella:'장우산',mop:'대걸레'}
+const colours={umbrella:'장우산',mop:'대걸레',bat:'나무 몽둥이'}
 
 // Each tool is assembled once. Floor copies share the two merged meshes
 // and their finishes. Their grip centre is the same origin as the iron.
@@ -62,10 +62,19 @@ export function createTool(kind){
    const width=.103+.026*cos(5.81*j)
    cord(soft,yarn[j%4],[leg(0,1.102,.051),leg(.12,1.165,.083),leg(.21,h-.019,width),leg(.35,h,width-.01),leg(.47,h-.037,width*.48),leg(.42,1.119,.042)],.012,9)
   }
+ }else if(kind==='bat'){
+  // A tapered hardwood training club, wrapped at the grip; two shared materials.
+  const profile=[[.025,.16],[.032,.135],[.018,.105],[.018,-.155],[.027,-.33],[.038,-.54],[.052,-.76],[.055,-.955],[.045,-1.002],[.004,-1.02]]
+  add(hard,new T.LatheGeometry(profile.slice().reverse().map(v=>new T.Vector2(...v)),20),0xa66b37)
+  for(let i=0;i<14;i++)ring(soft,i%2?0x302a23:0x493b30,.106-i*.019,.019,.0205,.020)
+  for(let i=0;i<9;i++){
+   const a=i*PI*2/9
+   cord(hard,i%3?0xbd834e:0x805027,[[-.026*sin(a),-.33,-.026*cos(a)],[-.043*sin(a+.06),-.64,-.043*cos(a+.06)],[-.054*sin(a+.11),-.93,-.054*cos(a+.11)]],.0016,10)
+  }
  }else throw new Error('Unknown tool '+kind)
  for(const pieces of [hard,soft]){
   const finish=pieces===hard?
-   new T.MeshPhongMaterial({vertexColors:true,specular:0xf9f3df,shininess:51}):
+   new T.MeshPhongMaterial({vertexColors:true,specular:kind==='bat'?0x4b2919:0xf9f3df,shininess:kind==='bat'?12:51}):
    new T.MeshStandardMaterial({vertexColors:true,roughness:kind==='mop'?.92:.76})
   const part=new T.Mesh(mergeGeometries(pieces),finish)
   part.castShadow=part.receiveShadow=true
@@ -83,7 +92,7 @@ export function meleeRack(scene,club,clubSpot){
  for(let j=0;j<10;j++)rods.push(new T.BoxGeometry(.012,.39,.013).translate(.097,.21,0).rotateY(PI*j/5))
  for(const y of [.053,.396])rods.push(new T.TorusGeometry(.097,.009,5,18).toNonIndexed().rotateX(PI/2).translate(0,y,0))
  const stand=mergeGeometries(rods.map(g=>g.index?g.toNonIndexed():g))
- const mop=createTool('mop'),umbrella=createTool('umbrella')
+ const mop=createTool('mop'),umbrella=createTool('umbrella'),bat=createTool('bat')
  for(let floor=1;floor<=6;floor++){
   const office=floor>1
   const node=umbrella.clone()
@@ -100,6 +109,14 @@ export function meleeRack(scene,club,clubSpot){
   tool.position.set(-2.54,1.303,-21.95)
   scene.add(tool)
   records.push({node:tool,floor,spot:new T.Vector3(-2.44,0,-21.95)})
+  // Three reachable spots per office: front aisle, rear aisle, side wall.
+  for(const [x,z,a] of [[-.82,5.95,.7],[.82,-5.35,-.8],[-5.65,.2,.12]]){
+   const stick=bat.clone()
+   stick.rotation.set(-PI/2,a,0,'YXZ')
+   stick.position.set(x+.42*sin(a),.058,z+.42*cos(a))
+   scene.add(stick)
+   records.push({node:stick,floor,spot:new T.Vector3(x,0,z)})
+  }
  }
  let nearby
  function enter(floor){
@@ -123,7 +140,7 @@ export function meleeRack(scene,club,clubSpot){
   if(!r)return
   unequipClub(node,scene)
   r.floor=floor
-  const length=node===club?1.04:node.userData.kind==='mop'?1.29:.86
+  const length=node===club||node.userData.kind==='bat'?1.04:node.userData.kind==='mop'?1.29:.86
   // Try laying the tool along the wall before using a centred drop.
   let angle=PI-yaw,start=.1,ok=false
   for(const offset of [.1,-length*.5]){
@@ -137,9 +154,9 @@ export function meleeRack(scene,club,clubSpot){
   }
   const dx=sin(angle),dz=cos(angle)
   r.spot.set(p.pos.x+dx*(start+length*.47),0,p.pos.z+dz*(start+length*.47))
-  const slope=node===club?0:node.userData.kind==='mop'?.086:.142
+  const slope=node===club||node.userData.kind==='bat'?0:node.userData.kind==='mop'?.086:.142
   node.rotation.set(-PI/2-slope,angle,0,'YXZ')
-  node.position.set(p.pos.x+dx*start,node===club?.036:.05,p.pos.z+dz*start)
+  node.position.set(p.pos.x+dx*start,node===club?.036:node.userData.kind==='bat'?.058:.05,p.pos.z+dz*start)
   enter(floor)
   return r
  }

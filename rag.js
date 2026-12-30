@@ -24,7 +24,7 @@ export function prepare(blocks,solids,moving,items=[],windows=[]){
  for(const r of blocks){
   const [x,z,w,d,height=.78]=r
   const b=block(x,height/2,z,w,height/2,d)
-  if(r.station)r.station.collider=b
+  if(r.station){r.station.collider=b;b.station=r.station}
   if(r.item){r.item.mount=b;b.prop=r.item}
  }
  for(const it of items){
@@ -127,7 +127,7 @@ export function toss(node,velocity,it){
   if(speed<1.62)return
   const offset=e.contact.bi===b?e.contact.ri:e.contact.rj
   const point=new Vector3(b.position.x+offset.x,b.position.y+offset.y,b.position.z+offset.z)
-  it.contacts.push({panel:e.body.pane,prop:e.body.prop,point,speed})
+  it.contacts.push({panel:e.body.pane,prop:e.body.prop,station:e.body.station,point,speed})
  })
  b.position.copy(node.position);b.quaternion.copy(node.quaternion)
  b.velocity.copy(velocity)

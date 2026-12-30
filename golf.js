@@ -163,8 +163,8 @@ const forehand=[
 // The iron winds behind the trailing shoulder. The wrists turn over
 // later than the hips, then the grip crosses the usual contact plane.
 const fullSwing=[
- [.174,-.220,.700,.318,-.765,1.91],
- [.246,-.214,.706,.325,-1.015,1.735],
+ [.174,-.253,.711,.265,-.765,1.91],
+ [.246,-.247,.706,.265,-1.015,1.735],
  [.311,-.151,.605,.348,-1.008,1.86],
  [.362,-.078,.495,.376,-.904,1.91],
  ...forehand.slice(3,5),
@@ -201,7 +201,7 @@ const toolOutward=[
 const outward=[
  [.094,.025,.467,.358,.18,2.12],
  [.169,.155,.587,.335,.56,1.94],
- [.243,.183,.584,.348,.81,1.79],
+ [.243,.221,.605,.290,.81,1.79],
  [.307,.153,.538,.357,.91,1.86],
  [.362,.081,.427,.405,.60,1.69],
  [.430,.046,.396,.444,.216,1.78],
@@ -386,7 +386,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // Match the target at contact. The pelvis starts to unwind first,
  // then the ribs, while the head remains turned towards the target.
  if(horizontal||((mop||umbrella)&&swinging&&!top)){
-  const scale=horizontal?(backhand?-1.63:1.74):(mop?.64:.8)*direction
+  const scale=horizontal?(backhand?-1.86:1.97):(mop?.64:.8)*direction
   const draw=ss(t,.008,.196)
   const turn=draw*(1-ss(t,.184,.38))
   const lag=draw*(1-ss(t,.227,.405))
