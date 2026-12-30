@@ -1,5 +1,7 @@
 import {Vector3,MathUtils} from 'three'
 import {contactPoint} from './contact.js'
+import {createGolfClub,equipClub} from './golf.js'
+import {weaponSwing} from './club-combat.js'
 import {tryFlyingKick} from './npc-kick.js'
 
 // Separate patterns by range. The last hit in each sequence commits the
@@ -10,8 +12,9 @@ const styles={
  angler:{combos:['B','KB'],speed:3.24,repeat:1.18,power:9,lines:['입질 왔다!','월척이다!']},
  boxer:{combos:['LRL','LR'],speed:3.63,repeat:1.04,power:8,lines:['아직 1라운드야!','가드 올려!']},
  striker:{combos:['FF','KF','FKF'],speed:3.9,repeat:1.14,power:9,lines:['왼발도 쓴다!','후반전 시작이다!']},
- chair:{combos:['RK','LFR'],speed:3.42,repeat:1.26,power:10,lines:['이건 내가 직접 결재하지.','내 앞에선 사표도 반려야!']}
+ chair:{combos:['G','GO','H'],speed:3.42,repeat:1.26,power:14,lines:['내 스윙 한번 볼 텐가?','이번엔 백스윙이다!']}
 }
+const strokes={G:'sweep',O:'outward',H:'overhead'}
 const types={R:'오른훅',L:'왼훅',K:'니킥',F:'발차기',B:'낚시가방'}
 const {sin,cos}=Math
 const {smoothstep:ss,lerp}=MathUtils
@@ -50,7 +53,8 @@ export function duel(o,p,dt,now,d,visible,actors,face,move,navigate){
  const round=o.round||0
  const combo=o.sequence||style.combos[round%style.combos.length]
  const moveKey=combo[0],bag=moveKey==='B',kick=moveKey==='F',leg=kick||moveKey==='K'
- const range=bag?1.94:kick?1.56:leg?.99:1.16
+ const stroke=strokes[moveKey]
+ const range=stroke?2.07:bag?1.94:kick?1.56:leg?.99:1.16
  if(d>range){
   navigate(o,p.pos,dt,d>1.9?style.speed:2.42)
   return
@@ -66,8 +70,11 @@ export function duel(o,p,dt,now,d,visible,actors,face,move,navigate){
   o.msg=style.lines[round%2];o.time=1.45
  }
  const last=combo.length===1
- const duration=bag?.97:kick?.69:leg?.57:kind==='gym'||kind==='boxer'?.405:.5
- o.swing={type:types[moveKey],side:leg?(combo.length%2?1:-1):moveKey==='L'?1:-1,
+ const duration=stroke?weaponSwing(o.club,stroke).duration+.125:bag?.97:kick?.69:leg?.57:kind==='gym'||kind==='boxer'?.405:.5
+ o.swing=stroke?{
+  type:'골프채',style:stroke,side:-1,club:true,weapon:o.club,target:p,offset:0,t:0,
+  duration,leg:false,power:stroke==='overhead'?18:style.power
+ }:{type:types[moveKey],side:leg?(combo.length%2?1:-1):moveKey==='L'?1:-1,
   t:0,contact:bag?.57:.43,target:p,duration,leg,bag,
   power:style.power+(bag?7:kick?3:leg?2:0)+(last?1:0)}
  o.cd=duration+(last?style.repeat:.045)
@@ -103,9 +110,13 @@ function makeCase(mesh,group,oval,root){
 // The floor actors share skeletons. Build gear once per slot and hide it
 // when another tenant occupies that slot, including the pedestrians outside.
 export function dressBoss(base,o,mesh,group,oval,batch){
+ if(base.ceoIron)base.ceoIron.visible=false
  if(base.kit)for(const parts of Object.values(base.kit))for(const g of parts)g.visible=false
  if(!o.boss)return
  const {boss}=o
+ // Keep Kim's practice club and the player's rack independent of the
+ // executive's iron. Only the CEO uses this item on this shared rig.
+ if(boss==='chair'&&o.hp) equipClub(base.ceoIron??=createGolfClub(),o)
  const kit=base.kit??={}
  if(!kit[boss]){
   const parts=kit[boss]=[]
@@ -139,7 +150,7 @@ export function dressBoss(base,o,mesh,group,oval,batch){
 const hand=new Vector3(),target=new Vector3(),point=new Vector3(),axis=new Vector3()
 export function casePose(o){
  const bag=o.caseRig,s=o.swing,limb=o.limbs.find(l=>l.j===-1)
- bag.visible=!o.holding
+ bag.visible=!o.holding&&!o.gun
  if(!bag.visible)return
  limb.curl?.()
  limb.hand.localToWorld(hand.set(0,-.055,0))

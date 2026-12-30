@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=30.0.2" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=30.0.3" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -89,6 +89,13 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #levelReadout{grid-row:1/3;font:700 37px/1 Arial;letter-spacing:-.045em;color:#ffca71;text-shadow:0 0 12px #ffb64159;margin-right:10px;text-align:center;padding-right:3px;border-right:1px solid #ffffff21}
 h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 #liftTitle{outline:none;grid-column:2/4;margin:0;color:#f9fcfe;font-size:18px}
+#assignment{position:absolute;top:91px;left:15px;right:15px;padding:10px 12px;border-left:3px solid var(--gold);background:#0c1925;color:white;font-size:13px;line-height:1.47;pointer-events:none}
+#assignment b{display:block;color:var(--gold);font-size:14px;margin-bottom:3px}
+#console:has(#assignment:not([hidden])) #landings [data-level="7"]{visibility:hidden}
+#console:has(#assignment:not([hidden])) #landings{padding-top:31px}
+#console:has(#assignment:not([hidden])) #landings button{height:54px}
+#landings button[data-locked=yes]{opacity:.28}
+#landings button[data-level="2"]:enabled{color:var(--gold)}
 #landings{padding-top:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px}
 #landings button{position:relative;display:grid;grid-template-columns:74px 1fr;text-align:left;align-items:center;border:0;height:60px;grid-template-rows:1fr 1fr;background:none}
 #landings button[data-level="7"]{grid-column:1/-1;grid-template-columns:74px 1fr auto}
@@ -776,7 +783,7 @@ header{justify-content:flex-end;gap:5px}
 <p class="pcHelp">맨손으로 가까운 사람을 보고 E로 멱살을 잡으세요. Shift로 더 빠르게 이동할 수 있습니다. 깨진 창문 앞에서 좌클릭으로 던지거나 E로 놓을 수 있습니다. 창밖으로 직접 나가면 추락합니다. 문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
 <p class="touchHelp">문과 물건이 겹치면 물건 이름이 표시된 버튼을 누르세요. 골프채를 든 상태에서도 커피 버튼으로 체력을 회복할 수 있습니다.</p>
 <p>◆ 표시가 있는 상대는 층별 보스입니다. 맞기 직전에 Q나 가드를 누르면 연속 공격이 끊깁니다. 빈틈이 보이면 훅이나 발차기로 반격하세요.</p>
-<p>7층 대표이사 책상 아래에서 기관총을 챙기세요. G 또는 총 꺼내기를 누르고 사격을 길게 누르면 연사합니다. 80발마다 자동으로 재장전하며 예비 탄약은 무제한입니다. 무장한 채 밖으로 나가면 특공대가 추격합니다. 붙잡히면 E 또는 뿌리치기를 누르세요. 1층 정문에서 걸어 나가면 새봄빌라로 향합니다. 보안팀을 제압했다면 정문 앞에서 상점가를 거쳐 솔빛아파트로 가는 길도 선택할 수 있습니다.</p>
+<p>7층 대표이사 책상 아래에서 기관총을 챙기세요. 획득 즉시 사격을 길게 누르면 연사합니다. 전 직원이 권총으로 경계하고, 사격하면 반격합니다. 80발마다 자동으로 재장전하며 예비 탄약은 무제한입니다. 무장한 채 밖으로 나가면 특공대가 추격합니다. 붙잡히면 E 또는 뿌리치기를 누르세요. 1층 정문에서 걸어 나가면 새봄빌라로 향합니다. 보안팀을 제압했다면 정문 앞에서 상점가를 거쳐 솔빛아파트로 가는 길도 선택할 수 있습니다.</p>
 </div></dialog>
 
 <div class="prompts">
@@ -809,6 +816,7 @@ header{justify-content:flex-end;gap:5px}
  <div id="console">
   <div class="display"><strong id="levelReadout">3F</strong><b>NINE TOWER</b><small>EV 01</small><h2 id="liftTitle" tabindex="-1">목적층 선택</h2></div>
   <div id="landings"></div>
+  <div id="assignment" hidden><b>필수 미션　 비밀 사수</b>내가 누굴 좋아하는지 문 부장이 알아버렸다.<br>소문이 퍼지기 전에 꼭 죽여야 한다.</div>
   <button type="button" id="closeLift"><svg viewBox="0 0 34 20" aria-hidden="true" fill="currentColor"><path d="M3 10 13 2v16ZM31 10 21 2v16ZM16 1h2v18h-2Z"/></svg>그대로 내리기<kbd>Esc</kbd></button>
  </div>
 </section>
@@ -914,7 +922,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=30.0.2" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=30.0.3" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}

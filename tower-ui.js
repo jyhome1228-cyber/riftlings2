@@ -1,8 +1,9 @@
 import {departments,roster} from './tenants.js'
 const $=s=>document.getElementById(s)
-export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,population=n=>roster(n).length}) {
+export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,restricted=()=>false,population=n=>roster(n).length}) {
  const panel=$('liftPanel'),choice=$('gunChoice'),car=$('rideReadout')
  const buttons=[]
+ const heading=()=>restricted()?(floors.floor===2?'문 부장을 처치하세요':'2층 영업지원팀으로 이동'):'목적층 선택'
  // Rows are paired in the same order as the illuminated keys in the car.
  for(const n of [7,5,6,3,4,1,2]){
   const b=document.createElement('button')
@@ -13,7 +14,7 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,po
    if(floors.choosing&&!b.disabled)$('liftTitle').textContent=n+'층 '+departments[n]
   }
   b.onpointerleave=b.onblur=()=>{
-   if(floors.choosing)$('liftTitle').textContent='목적층 선택'
+   if(floors.choosing)$('liftTitle').textContent=heading()
   }
   buttons.push(b)
   $('landings').append(b)
@@ -24,21 +25,24 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,po
   if(document.pointerLockElement)document.exitPointerLock()
   for(const b of buttons){
    const n=Number(b.dataset.level)
-   b.disabled=n===floors.floor
+   b.disabled=n===floors.floor||restricted()&&n!==2
+   b.dataset.locked=restricted()&&n!==2&&n!==floors.floor?'yes':'no'
    b.classList?.remove('selected')
    const count=population(n),kit=!hasKit()
-   const detail=b.disabled?'현재 층':!count?'완료':n===1?'출구':n===2&&kit?'장비함':''
+   const detail=n===floors.floor?'현재 층':restricted()?n===2?'필수':'잠김':!count?'완료':n===1?'출구':n===2&&kit?'장비함':''
    b.lastChild.textContent=count+'명'+(detail?' · '+detail:'')
-   if(n===7)b.dataset.equipment=!hasKit(7)?'책상 아래 · 기관총':''
+   if(n===7)b.dataset.equipment=restricted()?'':!hasKit(7)?'책상 아래 · 기관총':''
    b.title=b.dataset.equipment||(n===2&&kit?'보안 장비함':departments[n])
   }
+  const assignment=$('assignment')
+  if(assignment)assignment.hidden=!restricted()
   $('levelReadout').textContent=floors.level
-  $('liftTitle').textContent='목적층 선택'
+  $('liftTitle').textContent=heading()
   panel.hidden=false
   $('liftTitle').focus?.({preventScroll:true})
  }
  function press(n){
-  if(!floors.choosing||n===floors.floor)return
+  if(!floors.choosing||n===floors.floor||restricted()&&n!==2)return
   travel(n)
   if(!floors.riding)return
   chime?.('select')

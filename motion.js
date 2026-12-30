@@ -398,7 +398,7 @@ export function createPose({p,dist,state}){
   head.rotation.x+=.158*sweep
  }
  if(flow>0)runTorso(o,w,flow)
- if(driving&&me)clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
+ if(driving&&(me||o.ceo))clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
  else if(hook)hookChain(o,t,side,aim)
  else if(grounded&&leg)kickChain(o,t,side,knee)
  else if(fly&&me&&!club)jumpChain(o,t,side)
@@ -582,7 +582,7 @@ export function createPose({p,dist,state}){
   const liftOff=swinging?S(u*PI)*gait:0
   const pivot=(leg?(!active?turn:0):active?turn*.51:0)*(1-gait)*(fly||spin?0:1)
   const angle=j*(.061+.133*base)
-  const clubTurn=driving&&me&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
+  const clubTurn=driving&&(me||o.ceo)&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
    bell(swing.t,.157,.531,.901)*(1-gait):0
   let toe=angle+(leg?j:-j)*(knee?.29:.52)*pivot+clubTurn*(clubTurn*j<0?.237:.062)
   // Pivot about the planted forefoot as the rear hip comes around.
@@ -690,7 +690,7 @@ export function createPose({p,dist,state}){
    footPitch=lerp(footPitch,roll,hold)
    y=lerp(y,.061*C(roll)+.19*S(roll),hold)
   }
-  if(me&&club&&!leg&&!seat&&!down&&!o.roll&&!o.dodge){
+  if((me||o.ceo)&&club&&!leg&&!seat&&!down&&!o.roll&&!o.dodge){
    // Keep the lead sole fixed, using the forefoot as the trailing pivot.
    const ready=(1-gait)*(1-ss(lift,0,.1))
    const reverse=swing?.style==='outward',over=swing?.style==='overhead'

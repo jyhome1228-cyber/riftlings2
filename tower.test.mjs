@@ -7,7 +7,9 @@ import {readFileSync} from 'node:fs'
 // Run the real scene graph, physics, inputs, and animation tick. The test
 // renderer only propagates world transforms; no frame is sent to a GPU.
 const bundles=new Map()
-function session(mobile,fullFourth=false){
+// Existing free-travel scenarios start with the 2F assignment completed.
+// The story route below exercises the real gate from a fresh save.
+function session(mobile,fullFourth=false,storyRoute=false){
  const image=(w,h)=>({data:new Uint8ClampedArray(w*h*4)})
  const ctx=new Proxy({
   measureText:t=>({width:t.length*15}),createImageData:image,
@@ -38,13 +40,14 @@ function session(mobile,fullFourth=false){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8')
+  .replace('let secretCleared=false',storyRoute?'let secretCleared=false':'let secretCleared=true')
   .replace('const occupants=crowd(',fullFourth?"const occupants=((a,b,c,d)=>crowd(a,b,c,d,occupancy(()=>.999),true))(":'const occupants=crowd(')
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({automatic,patrol,reload,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
- const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code.replace("// End of game setup",probe),resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
- bundles.set(fullFourth,bundle)
+ const probe='\nwindow.testState=()=>({secretCleared,automatic,patrol,reload,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const bundle=bundles.get(fullFourth+":"+storyRoute)||buildSync({stdin:{contents:code.replace("// End of game setup",probe),resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
+ bundles.set(fullFourth+":"+storyRoute,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
  let t=0
@@ -1121,7 +1124,7 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge an
  until(s=>s.nearKit);stop()
  until(s=>!s.p.roll);assert.equal(state().action,'kit')
  use();step(26)
- assert.ok(state().lobby.found&&!state().gunMode&&!state().board.weapon.visible)
+ assert.ok(state().lobby.found&&state().gunMode&&!state().board.weapon.visible)
  assert.ok(state().automatic&&state().rounds===80)
  assert.ok(state().board.weapon.position.y<.7)
  const canvas=state().canvas,e={pointerId:3,pointerType:mobile?'touch':'mouse',clientX:90,clientY:212}
@@ -1573,8 +1576,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | automatic hold, 
  p.pos.set(0,0,board.weapon.position.z-.94)
  step(2);use();step(25)
  assert.ok(state().automatic)
- const draw=()=>mobile?byId('sidearm').onclick():tap('KeyG')
- draw();step(20)
+ assert.equal(state().gunMode,true);state().lookDownAisle();step(2)
  const button=mobile?byId('jab'):state().canvas
  const e={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button}
  button.onpointerdown(e)
@@ -1638,4 +1640,30 @@ for(const market of [false,true])test('Armed exit deploys a single pursuit team 
   assert.equal(byId('homeAddress').textContent,'솔빛아파트 101동')
   assert.ok(byId('bossCount').textContent.includes('1 / 7'))
  }
+})
+
+for(const mobile of [false,true])test('Story mission gates lift, CEO club and immediate automatic '+mobile,()=>{
+ const {state,step,headForLift,ride,use,until,tap,byId,hit,walk,stop}=session(mobile,false,true)
+ headForLift()
+ assert.equal(byId('assignment').hidden,false)
+ tap('Digit7')
+ assert.ok(state().floors.choosing)
+ ride(2)
+ const {p,staff,damage}=state()
+ const moon=staff.find(o=>o.secret)
+ assert.ok(moon&&moon.name==='문 부장'&&!moon.seat)
+ walk(true);until(()=>p.pos.distanceTo(moon.pos)<1.1);stop()
+ for(let i=0;moon.hp&&i<18;i++){hit();step(13)}
+ assert.ok(!moon.hp&&state().secretCleared)
+ walk(false);until(s=>s.floors.choosing);stop()
+ assert.ok(byId('assignment').hidden)
+ ride(7)
+ const {board}=state()
+ assert.equal(staff[0].club.userData.kind,'golf')
+ p.pos.set(0,0,board.weapon.position.z-.94);step(2);use()
+ assert.ok(state().gunMode&&state().rounds===80)
+ assert.ok(staff.every(o=>o.ceo?o.club&&!o.gun:o.gun))
+ hit()
+ assert.equal(state().rounds,79)
+ assert.match(byId('bossProgress').textContent,/전 직원/)
 })

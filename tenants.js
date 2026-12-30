@@ -1,6 +1,6 @@
 import {nickname} from './nicknames.js'
 // Indexed by the number on the lift panel. Coordinates are in world metres.
-export const departments=['','로비','영업팀','디자인팀','개발팀','마케팅팀','경영지원팀','대표이사실']
+export const departments=['','로비','영업지원팀','디자인팀','개발팀','마케팅팀','경영지원팀','대표이사실']
 
 const jj='아~ 줴줴이야~', nope='예? 아뇨아뇨아뇨'
 // The desk rows match studio.js. Each seat is 95 cm behind its desk.
@@ -141,14 +141,14 @@ export function liftReinforcements(){
  const team=[
   ['보안 조 반장',-.52,-23.71,60,0x182d42,'여기서 멈추세요!',true],
   ['보안 유 주임',.52,-23.71,60,0x203850,'통로 비켜 주세요!',true],
-  ['영업팀 홍 대리',0,-24.55,50,0x55746e,'아래층까지 다 들려요!'],
-  ['영업팀 백 사원',-.8,-25.29,45,0x74859a,'부장님 어디 계세요?'],
-  ['영업팀 차 과장',.8,-25.29,55,0x665755,'누가 2층까지 전화했어?']
+  ['영업지원팀 홍 대리',0,-24.55,50,0x55746e,'아래층까지 다 들려요!'],
+  ['영업지원팀 백 사원',-.8,-25.29,45,0x74859a,'부장님 어디 계세요?'],
+  ['영업지원팀 차 과장',.8,-25.29,55,0x665755,'누가 2층까지 전화했어?']
  ]
  return team.map(([name,x,z,hp,coat,line,unarmedGuard=false],i)=>({
   nickname:nickname(0,i),
   name,x,z,hp,maxHP:hp,coat,line,unarmedGuard,reinforcement:true,sourceFloor:unarmedGuard?1:2,
-  security:false,client:false,golf:false,seat:null,responder:false,mz:name==='영업팀 백 사원'
+  security:false,client:false,golf:false,seat:null,responder:false,mz:name==='영업지원팀 백 사원'
  }))
 }
 

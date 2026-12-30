@@ -356,5 +356,39 @@ test('One boss per floor, alternating footwork, feint, bag range, recoveries, st
  assert.equal(step(boxer,1).type,'왼훅')
  assert.equal(step(striker,1,2.1).type,'날아차기')
  assert.ok(step(striker,3).leg)
- assert.equal(step(chair,1).type,'오른훅')
+ assert.equal(step(chair,1).type,'골프채')
+})
+
+import {playerGrip,playerSocket,leadSocket} from './golf.js'
+import {traceClub} from './club-combat.js'
+test('7F executive keeps both palms on a separate iron during real sweeps, backhands and overheads',()=>{
+ const {p,tick}=fixture(),base=actor(1)
+ const o={...base,...roster(7)[0],count:1,cd:0}
+ const part=(parent,mat,...v)=>group(parent,...v)
+ const dress=k=>dressBoss(base,k,part,group,part,()=>{})
+ dress(o)
+ p.root.rotation.y=Math.PI;p.pos.z=1.735;p.hp=100
+ tick()
+ assert.equal(o.club.parent,o.root)
+ let now=1
+ for(const style of ['sweep','sweep','outward','overhead']){
+  duel(o,p,.016,now,1.735,true,[],()=>{},()=>{},()=>{})
+  const s=o.swing
+  assert.equal(s.style,style)
+  assert.equal(s.weapon,o.club)
+  let hits=0
+  for(let i=0;i<=50;i++){
+   s.t=i/50;tick(o)
+   for(const l of o.limbs){
+    const palm=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())
+    const grip=o.club.localToWorld(new V(0,-l.j*playerGrip,0))
+    assert.ok(palm.distanceTo(grip)<.001)
+   }
+   traceClub(o,s,[p],()=>true,()=>hits++)
+  }
+  assert.equal(hits,1,style)
+  o.swing=null;now+=o.cd;o.cd=0
+ }
+ dress({});assert.equal(o.club.visible,false)
+ dress(o);assert.equal(o.club.visible,true)
 })
