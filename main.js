@@ -1643,8 +1643,48 @@ function clubContact(k,x,y,z){
  scene.add(puff.line)
  traces.push(puff)
 }
+// One comeback per run, independent of the office floor. Window falls
+// remain terminal. Use a reversible pose instead of creating a corpse.
+let comebackUsed=false,knockedAt=null,protectedUntil=0
+function faint(){
+ comebackUsed=true
+ knockedAt=elapsed
+ resetInput();cancelCombo()
+ if(dispute.actor)dispute.release(elapsed)
+ if(holding)release(p,true)
+ if(seated||rise||seating)p.pos.set(exitX,0,exitZ)
+ seated=p.moving=p.sprinting=false
+ seating=rise=air=combo=throwTime=p.hit=p.recoil=0
+ p.roll=p.dodge=p.flight=null
+ p.down=1.65;p.tumble='hook'
+ $('secondWind').hidden=false
+ $('secondWind').dataset.stage='out'
+}
+function recovery(){
+ if(knockedAt===null){
+  if(protectedUntil&&elapsed>=protectedUntil){
+   protectedUntil=0
+   $('secondWind').hidden=true
+  }
+  return
+ }
+ const t=elapsed-knockedAt
+ // Hold the low part of the knockdown before bracing and rising.
+ p.down=1.65-min(t,.72)-max(0,t-2)
+ if(t>=2&&$('secondWind').dataset.stage==='out'){
+  $('secondWind').dataset.stage='rise'
+  mechanism('stop')
+ }
+ if(p.down>0)return
+ p.down=p.fall=0;p.tumble=null
+ knockedAt=null
+ p.hp=Math.ceil(p.maxHP/2)
+ protectedUntil=elapsed+2.5
+ $('secondWind').dataset.stage='safe'
+ clearControls()
+}
 function damage(o,k,type,prop=null){
- if(!k.hp||k===p&&(lockers.active||floors.riding||evading(p,type)))return
+ if(!k.hp||k===p&&(elapsed<protectedUntil||lockers.active||floors.riding||evading(p,type)))return
  if(collar.target&&(k===p||k===collar.target))collar.release()
  const defended=k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
  const blocked=defended||type!=='사격'&&k===p&&guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting
@@ -1735,7 +1775,11 @@ function damage(o,k,type,prop=null){
  if(o===p&&!blocked)officeNoise(type,k,swing?o.swing.weapon:prop)
  if(k.security||k.unarmedGuard)k.msg='뒤로 물러나세요!'
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
- if(!k.hp){k.swing=null;if(!kinetic)collapse(k,a)}
+ if(!k.hp){
+  k.swing=null
+  if(k===p&&!comebackUsed)faint()
+  else if(!kinetic)collapse(k,a)
+ }
 }
 const basePose=createPose({p,dist,state:()=>({seated,seating,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime})})
 function pose(o,dt){
@@ -2007,7 +2051,7 @@ function react(o,dt){
   o.floorSound-=dt
   if(o.floorSound<=0)thud(audio,'land',.82)
  }
- if(o.down){
+ if(o.down&&!(o===p&&knockedAt!==null)){
   const was=o.down
   o.down=max(0,o.down-dt)
   if(!o.down)o.tumble=null
@@ -2133,7 +2177,7 @@ function update(dt,moreSteps=false){
  if(t.time<=0){scene.remove(t.line);t.line.geometry.dispose();t.line.material.dispose();traces.splice(i,1)}
  else t.update?.(t.time)
  }
- elapsed+=dt;air=max(0,air-dt);combo=max(0,combo-dt);notice-=dt;if(notice<=0)hudText($('hit'),'')
+ elapsed+=dt;recovery();air=max(0,air-dt);combo=max(0,combo-dt);notice-=dt;if(notice<=0)hudText($('hit'),'')
  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
  let {x,y}=intent()
  yaw+=axis('ArrowRight','ArrowLeft')*dt*2
@@ -2159,7 +2203,7 @@ function update(dt,moreSteps=false){
  }
  advanceDrink(dt)
  collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,fast:sprintKey(),yaw,valid:carryClear}:null,k=>damage(p,k,'내동댕이'))
- dispute.update(staff,p,elapsed,dt,story.phase==='brawl'&&current>=2&&current<=6&&p.hp&&!collar.target&&!seated&&!rise&&!air&&!lockers.active&&!floors.riding&&!holding&&!drinking&&!p.club&&!gunMode&&!guarded&&!crouch&&!throwTime&&!p.flight&&!ended,
+ dispute.update(staff,p,elapsed,dt,story.phase==='brawl'&&current>=2&&current<=6&&elapsed>=protectedUntil&&p.hp&&!collar.target&&!seated&&!rise&&!air&&!lockers.active&&!floors.riding&&!holding&&!drinking&&!p.club&&!gunMode&&!guarded&&!crouch&&!throwTime&&!p.flight&&!ended,
   (a,b)=>canSee(a,b)&&directLane(a,b),navigate,face)
  if(collar.target)guarded=false
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
@@ -2200,6 +2244,7 @@ function update(dt,moreSteps=false){
  flanks.update(p,npcs,elapsed,flankFree)
  for(const o of all){
 
+  if(o===p&&knockedAt!==null){pose(p,dt);continue}
   if(!o.hp){if(o.flight)pose(o,dt);else o.fall=min(1,o.fall+dt*.38);continue}
   if(o===collar.target||o===dispute.actor)o.moving=false
   else if(o.security)security(o,dt)

@@ -1506,3 +1506,27 @@ test('Touch | pointer cancellation stops movement without cancelling a separate 
  p.pos.set(0,0,-10);step(2)
  assert.match(byId('waypoint').textContent,/엘리베이터/)
 })
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | worker comeback once, protected recovery and final defeat',()=>{
+ const {state,counter,until,step,byId}=session(mobile)
+ counter()
+ const {p,kim,damage}=state()
+ const card=byId('secondWind')
+ p.hp=1
+ damage(kim,p,'오른훅')
+ assert.equal(card.dataset.stage,'out')
+ step(30)
+ assert.ok(!p.hp&&!state().ended&&p.down>0)
+ until(()=>card.dataset.stage==='rise')
+ until(()=>p.hp>0)
+ assert.equal(p.hp,50)
+ assert.equal(card.dataset.stage,'safe')
+ damage(kim,p,'발차기')
+ assert.equal(p.hp,50)
+ until(()=>card.hidden)
+ p.hp=1
+ damage(kim,p,'발차기')
+ until(s=>s.ended)
+ assert.equal(p.hp,0)
+ assert.ok(card.hidden)
+})
