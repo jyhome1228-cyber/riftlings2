@@ -998,11 +998,13 @@ function grabCandidate(){
  const follow=npcs.filter(k=>k.hookUntil>elapsed)
  const comboTarget=follow.length&&collarTarget(p,follow,yaw,blocks,canSee,false,true)
  if(comboTarget)return comboTarget
- // A distant tool behind the intended opponent must not steal E.
- const weapon=nearWeapon(),club=!!weapon&&p.pos.distanceToSquared(weapon.spot)<1.21&&
-  (weapon.spot.x-p.pos.x)*S(yaw)-(weapon.spot.z-p.pos.z)*C(yaw)>0
- const priority=club&&weapon.node.userData.kind!=='bat'||nearestItem()?.kind==='coffee'
- if(club&&weapon.node.userData.kind==='golf'&&current===3&&story.phase==='counter'&&story.time<.82)return
+ // A tool beside the player can still be taken with U, but should not
+ // narrow the grab cone when looking straight at an opponent.
+ const weapon=nearWeapon()
+ const forward=weapon?(weapon.spot.x-p.pos.x)*S(yaw)-(weapon.spot.z-p.pos.z)*C(yaw):0
+ const distance=weapon?p.pos.distanceTo(weapon.spot):Infinity
+ if(forward>0&&weapon.node===club&&current===3&&story.phase==='counter'&&story.time<.82)return
+ const priority=distance<1.1&&forward>distance*.65&&weapon.node.userData.kind!=='bat'||nearestItem()?.kind==='coffee'
  return collarTarget(p,npcs,yaw,blocks,canSee,priority)
 }
 function confront(k){
@@ -2093,6 +2095,7 @@ function navigate(o,target,dt,speed,flank=false){
  o.moving=hypot(o.pos.x-x,o.pos.z-z)>.001
 }
 
+const holdingLine=()=>squad.length>0&&floors.locked&&p.pos.z< -15.35
 function chase(o,dt){
  if(o.onWatch)return watch(o,dt)
  if(o.secret&&!o.count){
@@ -2174,6 +2177,16 @@ function chase(o,dt){
    const delta=o.home+(o.home===-19.04?.22:o.i===5?.18:.77)*S(elapsed*.7+o.i)-o.pos.z
    if(abs(delta)>.045){o.root.rotation.y=delta>0?0:PI;move(o,0,Math.sign(delta)*dt*.49);o.moving=true}
   }
+  return
+ }
+ // When the lift opens, the office crowd gives the arriving team room.
+ // Keep the way back through the corridor clear for a retreat.
+ if(holdingLine()&&!o.reinforcement&&!o.role&&!o.holding&&!o.throwTime){
+  o.runUp=null
+  if(o.pos.z< -14.7){
+   o.waitSpot??=new V((o.i%2?1:-1)*1.24,0,-14.32+(o.i%3)*.86)
+   navigate(o,o.waitSpot,dt,3.1)
+  }else face(o,p)
   return
  }
  if(elapsed<o.quietUntil){
@@ -2293,7 +2306,12 @@ function chase(o,dt){
 let crashTime=0,zoom=0
 function breakDesk(impact){
  if(!tables.hit(impact,true,audio))return
- $('hit').textContent='책상 파손';notice=.85;officeNoise('책상')
+ // A body can break the desk after the last kick connected. Keep the
+ // multi-hit count visible while the wood and debris show the break.
+ if(notice<=0||!$('hit').textContent.includes('명 적중')){
+  $('hit').textContent='책상 파손';notice=.85
+ }
+ officeNoise('책상')
 }
 const flightRules={
  move(o,dx,dz){
@@ -2495,7 +2513,7 @@ function update(dt,moreSteps=false){
  collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,fast:sprintKey(),yaw,valid:carryClear}:null,k=>damage(p,k,'내동댕이'))
  if(crossed||walkHome.active){
   dispute.update(detail.team,p,elapsed,dt,p.hp&&!p.swing&&!p.roll&&!p.dodge&&!air&&!guarded,canSee,navigate,face)
- }else dispute.update(staff,p,elapsed,dt,story.phase==='brawl'&&current>=2&&current<=6&&elapsed>=protectedUntil&&p.hp&&!collar.target&&!seated&&!rise&&!air&&!lockers.active&&!floors.riding&&!holding&&!drinking&&!p.club&&!gunMode&&!guarded&&!crouch&&!throwTime&&!p.flight&&!ended,
+ }else dispute.update(staff,p,elapsed,dt,story.phase==='brawl'&&!holdingLine()&&current>=2&&current<=6&&elapsed>=protectedUntil&&p.hp&&!collar.target&&!seated&&!rise&&!air&&!lockers.active&&!floors.riding&&!holding&&!drinking&&!p.club&&!gunMode&&!guarded&&!crouch&&!throwTime&&!p.flight&&!ended,
   (a,b)=>canSee(a,b)&&directLane(a,b),navigate,face)
  if(collar.target)guarded=false
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
@@ -2533,9 +2551,9 @@ function update(dt,moreSteps=false){
  p.sprinting=sprint&&(p.moving||!!p.swing?.running)
  if(p.sprinting&&!p.swing)p.combatUntil=0
  for(const o of all)react(o,dt)
- if(current>=2&&current<=6&&!automatic&&p.hp&&!lockers.active&&!floors.riding&&!floors.choosing)
+ if(current>=2&&current<=6&&!automatic&&p.hp&&!holdingLine()&&!lockers.active&&!floors.riding&&!floors.choosing)
   tactics.update(staff,items,p,elapsed,flankFree,canSee,unoccupied,collar.target)
- flanks.update(p,npcs,elapsed,flankFree)
+ flanks.update(p,holdingLine()?squad:npcs,elapsed,flankFree)
  for(const o of all){
 
   if(o===p&&knockedAt!==null){pose(p,dt);continue}

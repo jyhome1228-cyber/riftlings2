@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=31.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=31.0.1" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -927,14 +927,14 @@ header{justify-content:flex-end;gap:5px}
  #notification:not([data-remote=yes]) #words{font-size:17px;margin-top:3px}
  #notification:not([data-remote=yes]) #speaker{font-size:13px}
  #innerThought{bottom:15%;padding:7px 12px;max-width:52vw}
- #cupWarning{top:34%}
+ #cupWarning{top:calc(var(--top) + 111px)}
 }
 @media(prefers-reduced-motion:reduce){#notification:not([data-remote=yes]){animation:none}}
 </style>
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=31.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=31.0.1" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1008,6 +1008,7 @@ body:has(:is(#drink,#healed):not([hidden])){--status-room:134px}
 #fieldGuide kbd{margin-left:7px;color:#ffe3a0;background:none;border:0;box-shadow:none;padding:0;font:inherit}
 #fieldGuide b{color:#8bf2cd}
 #fieldGuide .taps,body:has(dialog[open]) #fieldGuide,:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable) #fieldGuide{display:none}
+body:has(#cupWarning:not([hidden]),#aim:not([hidden])) #fieldGuide{display:none}
 body #fieldGuide #playTip{position:static;max-width:100%;margin:7px 0 0 auto;font-size:13px}
 @media(pointer:coarse),(max-width:720px){
  #fieldGuide{top:calc(var(--top) + 106px);font-size:12px;width:min(180px,46vw)}
