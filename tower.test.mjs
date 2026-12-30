@@ -1636,5 +1636,6 @@ for(const market of [false,true])test('Armed exit deploys a single pursuit team 
   p.pos.set(0,0,-141);use();step()
   assert.equal(state().ended,true)
   assert.equal(byId('homeAddress').textContent,'솔빛아파트 101동')
+  assert.ok(byId('bossCount').textContent.includes('1 / 7'))
  }
 })

@@ -539,7 +539,7 @@ function notifyStory(touch){
   if(lobby.found&&p.pos.z>1.9&&staff.some(o=>o.hp))
    title=touch?'뒤돌아 전진하며 점프 두 번  ·  구르기':'뒤돌아 W + 스페이스 두 번  ·  구르기'
  }
- if(current===1&&!floors.riding&&!ended&&!walkHome.active&&exitClear())title=p.pos.z>entrance?(touch?'상점가로 가려면 정문 앞에서 건물 밖으로  ·  직진하면 새봄빌라':'정문 앞에서 E로 상점가 선택  ·  직진하면 새봄빌라'):''
+ if(current===1&&!floors.riding&&!ended&&!walkHome.active&&!chat.current&&exitClear())title=p.pos.z>entrance?(touch?'상점가로 가려면 정문 앞에서 건물 밖으로  ·  직진하면 새봄빌라':'정문 앞에서 E로 상점가 선택  ·  직진하면 새봄빌라'):''
  const thought=$('innerThought')
  thought.hidden=!(active&&phase==='reflection')
  const guide=$('counterKeys')
@@ -955,6 +955,18 @@ function leaveTower(){
  clearReception()
  loadingRoad(walkHome.prepare())
 }
+const clearedFloors=new Set()
+let bannerUntil=0
+function recordBoss(o){
+ if(!o.boss||o.hp||clearedFloors.has(current))return
+ clearedFloors.add(current)
+ const total=clearedFloors.size,complete=total===7
+ $('bossProgress').textContent='층별 보스  '+total+' / 7'
+ $('bossResult').textContent=complete?'전 층 미션 클리어':o.name+' 제압'
+ $('bossClear').hidden=false
+ bannerUntil=elapsed+(complete?3.4:1.48)
+ if(complete)mechanism('arrive')
+}
 function comeHome(){
  if(ended||!p.hp||!(walkHome.active?walkHome.finish():route.complete))return
  ended=won=true
@@ -962,6 +974,7 @@ function comeHome(){
  if(document.pointerLockElement)document.exitPointerLock()
  $('homeAddress').textContent=walkHome.active?'솔빛아파트 101동':'새봄빌라 101호'
  $('journey').textContent=(walkHome.active?'거리에서 만난 사람 '+walkHome.met+'명':wanted?'특공대 추격 탈출':'무사 귀가')+'  ·  남은 체력 '+p.hp+' HP'
+ $('bossCount').textContent=clearedFloors.size===7?'보너스 미션 클리어  ·  전 층 보스 제압':'층별 보스 제압  '+clearedFloors.size+' / 7'
  $('homecoming').hidden=false
  $('replay').onclick=()=>location.reload()
 }
@@ -1114,7 +1127,7 @@ function attemptWindowThrow(){
  collar.reset()
  if(k.holding)release(k,true)
  k.windowFlight=startFall(k,current,path.slope,true)
- k.hp=0;k.record.windowGone=true;k.flight=k.swing=null
+ k.hp=0;recordBoss(k);k.record.windowGone=true;k.flight=k.swing=null
  k.floor.visible=false;k.tag.hidden=true;k.msg='';k.time=0
  throwElapsed=0
  freeze=max(freeze,.045);crashTime=.34
@@ -1913,6 +1926,7 @@ function damage(o,k,type,prop=null){
  if(k.security||k.unarmedGuard)k.msg='뒤로 물러나세요!'
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
  if(!k.hp){
+  recordBoss(k)
   k.swing=null
   if(k.police){
    k.replaceAt=elapsed+4;k.down=1.65;k.tumble='hook';k.hit=0
@@ -2678,7 +2692,7 @@ function controls(touch,area,glazing){
   if(action==='exit'||action==='hide')return prefix+lockers.prompt
   if(action==='lift')return '직진해서 내리기  ·  '+prefix+'층 선택'
   if(floors.boarding)return '탑승 중'
-  if(area==='엘리베이터'&&floors.awaitingEntry&&!floors.inCab)return '승강기 안쪽으로 이동하세요'
+  if(!gunMode&&area==='엘리베이터'&&floors.awaitingEntry&&!floors.inCab)return '승강기 안쪽으로 이동하세요'
   if(current===1&&!walkHome.active&&p.pos.z<entrance)return route.prompt(p.pos,touch)
   if(action==='door'){
    if(!door.closing&&obstructingChair(door))return blockedLabel
@@ -2785,7 +2799,7 @@ function routeHUD(){
   end.hidden=route.welcome<=0
   return
  }
- if(lobby.active&&guards.some(o=>o.hp)||p.swing||p.roll)return
+ if(lobby.active&&guards.some(o=>o.hp)||p.swing||p.roll||gunMode&&patrol.some(o=>o.hp)&&z>entrance)return
  waypoint(marker,...route.aim(p.pos))
 }
 function waypoint(marker,gx,gz,label){
@@ -2812,6 +2826,9 @@ function hudText(element,value){
 const tagPosition=new V()
 let crowdUntil=-1
 function view(){
+ if(bannerUntil&&(elapsed>=bannerUntil||ended||!p.hp||floors.riding||floors.choosing)){
+  $('bossClear').hidden=true;bannerUntil=0
+ }
  vitals()
  score.update(floors.panes,p.pos,yaw,current,floors.riding||floors.inCab||lockers.active,
   current===1&&(walkHome.active||p.pos.z<entrance&&p.pos.z> -65))
@@ -2933,7 +2950,7 @@ function view(){
  meter.hidden=!brawling
  if(meter.firstChild)meter.firstChild.style.width=o.hp/o.maxHP*100+'%'
  const opening=o.hp&&!o.swing&&o.openUntil>elapsed
- const label=(opening?'빈틈!  ':o.displayName||o.name)+(brawling?'  '+o.hp:'')
+ const label=(opening?'빈틈!  ':o.displayName||o.name)+(brawling?' · '+o.hp+' HP':'')
  if(o.tag.childNodes[1].nodeValue!==label)o.tag.childNodes[1].nodeValue=label
  }
  const falling=windowFallActive()

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=30.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=30.0.1" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -468,10 +468,17 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  .throwReady #jab{animation:promptIn .12s ease-out}
 }
 #homecoming{position:fixed;inset:0;z-index:200;display:grid;align-items:center;justify-items:center;background:linear-gradient(#101b2a26,#0e1525d9);pointer-events:auto}
-#homecoming article{width:min(350px,90vw);padding:26px;background:#101c2bf5;color:#fff;border-top:2px solid var(--gold)}
-#homecoming small{color:var(--gold);font-weight:700;letter-spacing:.16em}
-#homecoming h2{margin:15px 0 9px;font-size:25px}
-#journey{color:#e6ebf3;font-size:14px}
+#homecoming article{width:min(420px,91vw);padding:clamp(17px,4vh,30px);background:linear-gradient(118deg,#101c2bf7,#162738ef);color:#fff;border-top:4px solid var(--gold);box-shadow:0 18px 60px #0711226b;max-height:96dvh;overflow:auto;touch-action:pan-y}
+#homecoming small,#bossCount{color:var(--gold);font-size:13px;font-weight:800;letter-spacing:.035em}
+#homecoming h2{margin:12px 0 6px;font:italic 1000 clamp(36px,7.5vh,54px)/1.17 Pretendard,'Noto Sans KR',sans-serif;letter-spacing:-.065em}
+#homecoming p{margin:0 0 17px;font-size:16px;letter-spacing:-.035em}
+#journey{color:#e6ebf3;font-size:14px;line-height:1.65;border-top:1px solid #ffffff32;padding-top:12px}
+#bossClear{position:fixed;z-index:8;top:23%;left:50%;transform:translateX(-50%);pointer-events:none;min-width:min(338px,90vw);padding:10px 21px 12px;background:linear-gradient(105deg,transparent,#101c2bfa 18%,#101c2bfa 82%,transparent);text-align:center;color:var(--gold);font-weight:800;font-size:14px}
+#bossClear strong{display:block;font-size:clamp(20px,4.8vh,32px);line-height:1.25;color:white;font-style:italic;letter-spacing:-.045em}
+@keyframes clockOut{from{opacity:.15;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ #homecoming:not([hidden]) article,#bossClear:not([hidden]) strong{animation:clockOut .26s ease-out both}
+}
 #replay{display:block;margin-top:24px;width:100%;height:46px;background:var(--gold);color:#101c2b;font-weight:800;pointer-events:auto}
 #innerThought{position:fixed;z-index:5;pointer-events:none;left:50%;bottom:max(19%,116px);transform:translateX(-50%);width:min(90vw,520px);background:linear-gradient(90deg,#0e1825f5,#172639ef);border-left:3px solid #ffc773;padding:16px 22px;color:#fff;box-shadow:0 12px 40px #0009;animation:thoughtIn .32s ease both}
 #innerThought small{display:block;color:#e6b579;font-size:12px;font-weight:650;margin-bottom:8px}
@@ -781,8 +788,11 @@ header{justify-content:flex-end;gap:5px}
  <button id="view" title="길게 눌러 측면 근접 모드 전환">가까이</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
  <button id="turn" hidden>뒤돌려차기</button><button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>
+<div id="bossClear" role="status" hidden><span id="bossProgress"></span><strong id="bossResult"></strong></div>
 <section id="homecoming" role="dialog" aria-labelledby="homeTitle" hidden>
- <article><small>GAME CLEAR　 /　<span id="homeAddress"></span></small><h2 id="homeTitle">퇴근 성공. 오늘은 전화 꺼야지.</h2><p id="journey"></p><button id="replay">다시 출근하기</button></article>
+ <article><small>MISSION CLEAR　 /　<span id="homeAddress"></span></small>
+ <h2 id="homeTitle">미션 클리어</h2><p>아, 집이다. 오늘은 전화 꺼야지.</p>
+ <div id="journey"></div><div id="bossCount"></div><button id="replay">다시 출근하기</button></article>
 </section>
 <section id="liftPanel" role="dialog" aria-modal="true" aria-labelledby="liftTitle" hidden>
  <div id="console">
@@ -893,7 +903,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=30.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=30.0.1" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
