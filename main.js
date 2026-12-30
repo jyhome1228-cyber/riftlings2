@@ -207,7 +207,10 @@ function desk(x,z){
  items.push({node:file,label:'서류철'})
  for(let i=0;i<4;i++)book(x+.62+.061*i,.918,z-.281,i,false)
  book(x+Math.sign(-x)*.888,.8115,z+.331,Math.abs(Math.round(z*2))%4,true)
- const cup=group(scene,x+.642,.86,z+.227)
+ placeCoffee(x+.642,z+.227)
+}
+function placeCoffee(x,z){
+ const cup=group(scene,x,.86,z)
  mesh(cup,ceramics[+(x>0)],0,0,0,1,1,1,porcelain)
  mesh(cup,coffee,0,.056,0,1,1,1,liquid)
  for(let k=0;k<8;k++)oval(cup,0xc29e75,.059*S(k*.13),.0567,.059*C(k*.13),.002+(k%3)*.001,.0008,.003)
@@ -217,8 +220,13 @@ function desk(x,z){
 
 }
 for(let x of [-4.25,-2.17,2.17,4.25])for(let z of [-4.8,-1.35,2.1,5.55]){
- desk(x,z)
+ if(x!==-2.17||z!==5.55)desk(x,z)
 }
+// A low side table keeps the extra cup within reach without blocking the swing.
+mesh(room,oak,-2.18,.757,4.21,.58,.044,.46)
+mesh(room,steel,-2.18,.365,4.21,.44,.735,.35)
+blocks.push([-2.18,4.21,.29,.23])
+placeCoffee(-1.99,4.29)
 dressStudio({room,mesh,oak,items,scene,stations,batch})
 const chairs=items.filter(it=>it.kind==='chair')
 const obstructingChair=door=>chairInTrack(door,chairs)
@@ -391,10 +399,11 @@ let speaker=null
 function remarkFrom(o){
  if(o)speaker=o
 }
-const story=opening(),waves=officeEscalation(),club=createGolfClub(),clubSpot=new V(.88,0,1.92)
+const story=opening(),waves=officeEscalation(),club=createGolfClub(),clubSpot=new V(-.87,0,5.76)
 let clubFloor=3,clubQueued=false,overheadUntil=0,squad=[],fightTime=0,showMessage=0
 const kim=staff.find(o=>o.golf)
 kim.practice=true
+kim.root.rotation.y=PI-.36
 equipClub(club,kim)
 const rack=meleeRack(scene,club,clubSpot)
 function weaponSight(a,b){
@@ -433,7 +442,7 @@ function occupied(x,z){
 }
 function intro(dt){
  if(current!==3||!p.hp)return
- const close=!rise&&!seated&&dist(kim)<1.49&&abs(p.pos.x)<.995
+ const close=!rise&&!seated&&dist(kim)<1.49&&canSee(p.pos,kim.pos)
  const action=story.step(dt,close)
  if(action==='notify'){
   mechanism('stop');phone?.notify()
@@ -473,7 +482,7 @@ function notifyStory(touch){
  $('clubMarker').hidden=true
  let title=''
  if(active){
-  if(phase==='message'&&phone)title=touch?'김 부장을 찾아가세요  ·  왼쪽 스틱으로 이동':'김 부장을 찾아가세요  ·  W A S D 이동'
+  if(phase==='message')title='김 부장을 찾아가세요'
   if(phase==='message')$('tip').textContent=seated?(touch?'터치해서 일어나기':'C  의자에서 일어나기'):touch?'김 부장에게 다가가세요':'골프 연습 중인 김 부장에게 다가가세요'
   if(story.waiting)$('tip').textContent=''
   if(phase==='stung'||phase==='reflection')$('tip').textContent=''
@@ -494,8 +503,18 @@ function notifyStory(touch){
  const guide=$('counterKeys')
  guide.hidden=!(active&&phase==='counter'&&!p.swing&&!holding&&!drinking)
  if(!guide.hidden)guide.dataset.input=touch?'touch':'keys'
- $('mission').hidden=!title
- $('mission').textContent=title
+ const mode=active&&(!guide.hidden?'counter':title&&phase==='message'?'seek':title&&phase==='brawl'&&title===waves.status(elapsed)?'danger':'')
+ const cue=$('objective')
+ const key=mode+'|'+title+'|'+touch
+ if(cue.dataset.key!==key){
+  cue.dataset.key=key
+  cue.dataset.mode=mode||''
+  cue.hidden=!mode
+  $('objectiveText').textContent=mode==='counter'?'김 부장을 한 대 쳐보세요!':title
+  $('objectiveHint').textContent=mode==='seek'?'뒤쪽 창가  ·  '+(touch?'왼쪽 스틱으로 이동':'W A S D 이동'):mode==='counter'?(touch?'훅 버튼을 누르세요':'마우스 왼쪽 클릭'):'위험 감지'
+  $('mission').hidden=!!mode||!title
+  $('mission').textContent=mode?'':title
+ }
  const tool=!collar.target&&!ended&&!holding&&!drinking&&!gunMode&&(nearWeapon()||nearWeapon(5))
  if(tool){
   const q=tool.spot.clone().setY(tool.node.position.y>.5?tool.node.position.y+.32:.29).project(camera)
@@ -883,10 +902,11 @@ function sitKey(){
  p.root.rotation.y=PI
  seated=true;seating=1;crouch=false;guarded=false;yaw=0
 }
+let riseYaw=0
 function stand(){
  if(ended){location.reload();return}
  if(!seated||seating>0)return
- seated=false;rise=1
+ seated=false;rise=1;riseYaw=yaw
 }
 let fallState=null,throwElapsed=.4
 function windowFallActive(){return !!fallState&&!ended}
@@ -1670,9 +1690,7 @@ function navigate(o,target,dt,speed,flank=false){
 function chase(o,dt){
  if(o.golf&&!o.count){
   if(!story.waiting)o.moving=false
-  if(story.phase==='counter'&&story.time>.34&&o.pos.x<.17&&o.pos.z<2.19){
-   move(o,dt*1.25,0);face(o,p);o.moving=true
-  }
+  if(story.phase==='counter')face(o,p)
   return
  }
  o.moving=false
@@ -2027,10 +2045,14 @@ function update(dt){
   p.pos.set(T.MathUtils.lerp(seatFrom.x,seatX,u),0,T.MathUtils.lerp(seatFrom.z,seatZ,u))
  }else if((x||y)&&seated)stand()
  if(rise){rise=max(0,rise-dt/1.12);const step=T.MathUtils.smoothstep(1-rise,.39,1)
+ if(current===3&&story.locked){
+  const bearing=Math.atan2(kim.pos.x+.78-exitX,exitZ-kim.pos.z)
+  yaw=riseYaw+Math.atan2(S(bearing-riseYaw),C(bearing-riseYaw))*T.MathUtils.smoothstep(1-rise,.08,1)
+ }
  p.pos.x=seatX+(exitX-seatX)*step;p.pos.z=T.MathUtils.lerp(seatZ,exitZ,step)+(seatFrom ? .16 : .31)*S(step*PI)}
  if(story.locked&&!seated&&!rise){
   guarded=false
-  if(story.waiting||story.phase==='stung'||story.phase==='reflection'||current===3&&dist(kim)<1.49&&abs(p.pos.x)<.995){x=y=0}
+  if(story.waiting||story.phase==='stung'||story.phase==='reflection'||current===3&&dist(kim)<1.49&&canSee(p.pos,kim.pos)){x=y=0}
  }
  // A held joystick must not instantly cancel the cup selected on touch.
  if(drinking&&drinking.fromDesk){
@@ -2498,6 +2520,7 @@ function view(){
  const lower=(chat.current?minTag:54)+(speaking?(compact?59:82):caption?49:23)
  if(caption&&!brawling&&(y<lower-21||x<185&&y<202&&p.hp<p.maxHP)){o.tag.hidden=true;continue}
  y=max(lower,y)
+ if(!$('objective').hidden&&abs(x-innerWidth/2)<min(330,innerWidth*.38)+margin&&y<innerHeight*.4+52){o.tag.hidden=true;continue}
  if(used.some(([a,b,w])=>abs(a-x)<margin+w&&abs(b-y)<(speaking?94:62))){o.tag.hidden=true;continue}
  used.push([x,y,margin])
  o.tag.style.left=x+'px';o.tag.style.top=y+'px'

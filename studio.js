@@ -623,7 +623,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  keyFaces.setAttribute('uv',new T.Float32BufferAttribute(coords,2))
  keyFaces.setIndex(indices);keyFaces.computeVertexNormals()
  function desk(x,z,id,station){
-  const table=stations[station]
+  const table=stations.find(s=>s.x===x&&s.z===z)
   // Only build two extra groups per desk. All details still batch by finish.
   const first=room.children.length
   const trim=[0x5a6a71,0x46606a,0x75858a,0x777b77][station>>2]
@@ -848,6 +848,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
  for(const x of [-4.25,-2.17,2.17,4.25])for(const z of [-4.8,-1.35,2.1,5.55]){
   // Balance the four active projects along both axes while keeping the
   // monitor geometry, its screen atlas and its breakable variant in sync.
+  if(x===-2.17&&z===5.55){id++;continue}
   const style=[1,3,0,2,0,1,2,3,2,0,3,1,3,2,1,0][id]
   desk(x,z,style+4*Math.floor(id/4),id);chair(x,z+.95,id);id++
  }

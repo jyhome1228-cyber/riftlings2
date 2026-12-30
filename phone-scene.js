@@ -44,7 +44,7 @@ export function phoneScene({reset,stand,ring,resume}){
   hud(phase,head){
    if(step==='seek'&&phase==='message'){
     const marker=$('markerKim')
-    marker.hidden=head.z>1||head.z<0||Math.abs(head.x)>1
+    marker.hidden=head.z>1||head.z<0||Math.abs(head.x)>1||Math.abs(head.x)<.56
     marker.style.left=(50+head.x*50)+'%'
     marker.style.top=Math.max(21,50-head.y*50)+'%'
    }else if(phase==='counter'){

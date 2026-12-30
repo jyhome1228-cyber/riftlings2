@@ -19,6 +19,7 @@ test('Independent floor rosters, with the busiest sales floor at 2F',()=>{
 test('Spawn clearance around desks, chairs, cabinets, lobby counters and elevator',()=>{
  const solids=[[-3.89,-7.32,.43,.375],[3.89,-7.32,.43,.375],[2.94,-22.39,.43,.375],[0,-39,2.05,.4]]
  for(const x of [-4.25,-2.17,2.17,4.25])for(const z of [-4.8,-1.35,2.1,5.55]){
+  if(x===-2.17&&z===5.55)continue
   solids.push([x,z,1.03,.49],[x,z+.95,.25,.24])
  }
  for(const s of [-1,1]){
@@ -101,8 +102,8 @@ test('Populated workstations, a standing golfer and four nearby responders',()=>
   assert.equal(team.filter(o=>o.responder).length,i===3?4:0)
  }
  const team=roster(3),kim=team.find(o=>o.golf)
- assert.deepEqual([kim.name,kim.x,kim.z,kim.seat],['김 부장',0,1.23,null])
- for(const o of team.filter(o=>o.responder))assert.ok(o.seat&&distance(o,kim)<5)
+ assert.deepEqual([kim.name,kim.x,kim.z,kim.seat],['김 부장',-1.94,6.5,null])
+ for(const [i,o] of team.filter(o=>o.responder).entries())assert.ok(o.seat&&distance(o,kim)<(i<2?5:6))
 })
 
 test('Independent 3F elevator incident with three sales staff and two unarmed guards',()=>{

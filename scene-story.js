@@ -51,7 +51,7 @@ export function riseFromDesk(o,dt){
 export function officeEscalation(){
  let stage=0,pending=0,announcement='',until=0
  const line=['','야, 김 부장님한테 뭐 하는 거야!','박 대리 미친 거 아니에요?','지금 뭐 하는 거예요!','밖에서 다 들리는데, 무슨 소란이야?']
- const titles=['','동료 2명 합류','다른 직원들이 다가옵니다','사무실 동료들이 일어납니다','복도에서 직원들이 들어옵니다']
+ const titles=['','직원들이 몰려옵니다!','다른 직원들이 다가옵니다','사무실 동료들이 일어납니다','복도에서 직원들이 들어옵니다']
  function group(o){return o.record?.incidentGroup??o.incidentGroup}
  function mark(o,n){o.incidentGroup=n;if(o.record)o.record.incidentGroup=n}
  const defeated=actors=>actors.every(o=>!o.hp&&!o.flight)
