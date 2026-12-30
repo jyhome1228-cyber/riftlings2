@@ -1379,3 +1379,15 @@ for(const mobile of [false,true])test((mobile?'Mobile':'PC')+' opening hook to c
  assert.equal(kim.react,'내동댕이')
  assert.notEqual(state().action,'letGo')
 })
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | staff grab can be broken with the context action',()=>{
+ const {counter,state,hit,until,step,use,byId}=session(mobile)
+ counter();hit();until(()=>state().story.phase==='brawl');step(22)
+ const {p,staff,kim}=state(),o=staff.find(a=>a!==kim&&a.count&&a.hp&&!a.golf)
+ p.pos.set(0,0,5.42);o.pos.set(0,0,4.79)
+ Object.assign(o,{wantsGrip:true,gripTried:false,cd:0,quietUntil:0,riseAt:0,seatBlend:0,hit:0,swing:null,nextThrow:1e5})
+ until(()=>o.grabbing,18);step(10)
+ assert.equal(byId('sit').textContent,'뿌리치기')
+ use();step()
+ assert.ok(!o.grabbing&&o.cd>.5)
+})

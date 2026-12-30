@@ -1,3 +1,5 @@
+import {staffGrip} from './collar.js'
+import {confrontation} from './confrontation.js'
 import {phoneScene} from './phone-scene.js'
 import {titles as showOpening,chatPing} from './opening-screen.js'
 import {planarReflections} from './reflections.js'
@@ -377,7 +379,7 @@ function syncVanities(){
 }
 syncVanities()
 instanceAccessories(scene,all)
-const collar=collarHold(p)
+const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
 const lobby=lobbyEncounter(),supply=equipment(scene,group,mesh,batch)
 const switchFixtures=storeys({items,blocks,floors,hideSlot,shards,propFX})
@@ -780,6 +782,7 @@ function interaction(){
  if(ended)return 'retry'
  if(seated)return 'stand'
  if(story.locked||!p.hp||rise||floors.riding||floors.choosing)return ''
+ if(dispute.actor)return 'escapeGrip'
  if(collar.target)return 'letGo'
  if(!walkHome.active&&current===1&&route.atDoor(p.pos))return 'frontDoor'
  if(walkHome.active)return walkHome.nearDoor()?'home':walkHome.nearPerson()?'talk':''
@@ -801,6 +804,7 @@ function interaction(){
  return ''
 }
 function interact(){
+ if(dispute.actor){dispute.release(elapsed);return}
  if(windowFallActive())return
  if(floors.choosing||floors.riding)return
  if(ended||seated)return stand()
@@ -1838,7 +1842,7 @@ function chase(o,dt){
    return
   }
   const n=o.turn||0;o.turn=n+1
-  const type=n===0?'오른훅':n%4===2?(d<.76?'니킥':'발차기'):n%2?'왼훅':'오른훅'
+  const type=n===0&&!o.golf&&!o.join&&!o.security&&!o.reinforcement?['오른훅','왼훅',d<.76?'니킥':'발차기'][o.i%3]:n===0?'오른훅':n%4===2?(d<.76?'니킥':'발차기'):n%2?'왼훅':'오른훅'
   const leg=type==='니킥'||type==='발차기'
   o.swing={type,target:p,t:0,duration:leg?.64:.44,leg,side:type==='왼훅'?1:-1}
   o.cd=n%4===1?.71:1.48
@@ -2035,6 +2039,8 @@ function update(dt){
  }
  advanceDrink(dt)
  collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,fast:sprintKey(),yaw,valid:carryClear}:null,k=>damage(p,k,'내동댕이'))
+ dispute.update(staff,p,elapsed,dt,story.phase==='brawl'&&current>=2&&current<=6&&p.hp&&!collar.target&&!seated&&!rise&&!air&&!lockers.active&&!floors.riding&&!holding&&!drinking&&!p.club&&!gunMode&&!guarded&&!crouch&&!throwTime&&!p.flight&&!ended,
+  (a,b)=>canSee(a,b)&&directLane(a,b),navigate,face)
  if(collar.target)guarded=false
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
  const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime&&!p.pocket)
@@ -2045,7 +2051,7 @@ function update(dt){
  const delta=Math.atan2(S(goal-p.root.rotation.y),C(goal-p.root.rotation.y))
  look=T.MathUtils.damp(look,T.MathUtils.clamp(delta,-1.18,1.18),18,dt)
  tilt=T.MathUtils.damp(tilt,pitch-.15,15,dt)
- if(!collar.target&&!seated&&!p.swing&&!p.roll&&!p.dodge&&p.hp&&!lockers.active)p.root.rotation.y+=delta*(1-Math.exp(-dt*(sprint?18:reachTime?12:9)))
+ if(!dispute.actor&&!collar.target&&!seated&&!p.swing&&!p.roll&&!p.dodge&&p.hp&&!lockers.active)p.root.rotation.y+=delta*(1-Math.exp(-dt*(sprint?18:reachTime?12:9)))
  p.moving=false
  p.pace=T.MathUtils.damp(p.pace||0,sprint?1:0,sprint?23:25,dt)
  if((p.roll||p.dodge)&&canMove)advanceEvade(dt)
@@ -2062,6 +2068,7 @@ function update(dt){
    else speed*=s.running?(s.done?.52:.94):.51
   }else if(holding?.bulky)speed*=.69
   else if(crouch)speed*=.44
+  if(dispute.actor)speed*=.24
   if(floors.boarding)speed=min(speed,2*dt)*(1-floors.focus)
   move(p,S(a)*speed,-C(a)*speed,true)
   if(windowFallActive())return
@@ -2074,9 +2081,9 @@ function update(dt){
  for(const o of all){
 
   if(!o.hp){if(o.flight)pose(o,dt);else o.fall=min(1,o.fall+dt*.38);continue}
-  if(o===collar.target)o.moving=false
+  if(o===collar.target||o===dispute.actor)o.moving=false
   else if(o.security)security(o,dt)
-  else if(o!==p)chase(o,dt)
+  else if(o!==p&&!o.closingGrip)chase(o,dt)
   if(o===p){if(!drinking||drinking.t<drinking.settle)approachItem(p,holding,reachTime,dt)}
   else approachItem(o,o.holding,o.reachTime,dt)
   o.stride=T.MathUtils.damp(o.stride||0,o.moving||o.swing?.running&&!o.swing.done?1:0,13,dt)
@@ -2197,6 +2204,7 @@ function update(dt){
  }
  }
  collar.pose(elapsed)
+ if(dispute.actor&&!p.swing&&!dispute.actor.hit)staffGrip(dispute.actor,p,dispute.age)
  if(throwElapsed<.4)shovePose(p,throwElapsed+=dt)
  motionCue.sample(p,dt,elapsed,audio,reduceMotion.matches,!collar.target&&!air&&!seated&&!rise&&!lockers.active&&!crouch&&!gunMode&&!floors.riding)
  chat.update(elapsed,story,p,kim,npcs,dist,canSee,floors.riding||floors.choosing||lockers.active,current)
@@ -2222,7 +2230,7 @@ function actionHints(touch,action,attacking){
  if(!$('weaponAction').hidden)$('weaponLabel').textContent=weaponName()+' 집기'
  if(!quick.hidden)extra.textContent=canDrop?(p.club?p.club.name:holding.label)+' 놓기':(altWeapon?weaponName():item.label)+' 집기'
  $('switchLoot').hidden=touch||hidden||$('next').hidden
- primary.hidden=touch||hidden||!['club','putClub','pick','drop','door','lift','kit','sip','hide','home','street','talk','frontDoor','grab','letGo'].includes(action)
+ primary.hidden=touch||hidden||!['club','putClub','pick','drop','door','lift','kit','sip','hide','home','street','talk','frontDoor','grab','letGo','escapeGrip'].includes(action)
  if(!primary.hidden){
   const label=action==='grab'?(grabCandidate()?.name||'직원')+' 멱살 잡기':action==='pick'&&item?itemName(item,staff)+' 집기':action==='drop'?holding.label+' 놓기':
     action==='putClub'?weaponName()+' 놓기':action==='club'?weaponName()+' 집기':action==='door'?floors.near(p.pos).label:$('sit').textContent
@@ -2268,7 +2276,7 @@ function attackBusy(){
 }
 function controls(touch,area,glazing){
  const action=interaction(),target=closest(),item=nearestItem(),door=floors.near(p.pos)
- const label={grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'대표이사 책상 · 권총 집기':'권총 집기',
+ const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'대표이사 책상 · 권총 집기':'권총 집기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
  $('sit').textContent=label||'사용'
@@ -2292,6 +2300,7 @@ function controls(touch,area,glazing){
   if(seated)return (touch?'':'C  ')+'의자에서 일어나기'
   if(rise)return '일어나는 중'
   if(floors.riding)return floors.destination+'층 '+departments[floors.destination]+' 이동 중'
+  if(action==='escapeGrip')return prefix+'뿌리치기'
   if(action==='grab')return prefix+(grabCandidate()?.name||'')+' 멱살 잡기'
   if(action==='letGo')return collar.releasing?'내려놓는 중':collar.running?(touch?'빠르게 이동 중 · 내려놓기':'빠르게 이동 중 · E 내려놓기'):prefix+collar.target.name+' 내려놓기'
   if(action==='exit'||action==='hide')return prefix+lockers.prompt

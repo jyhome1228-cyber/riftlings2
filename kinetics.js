@@ -35,11 +35,11 @@ export function hookChain(o,t,j,goal){
  const catchRib=pulse(t,.49,.605,.752)
  const {body,torso,head}=o
  body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil+.014*catchHip)
- body.position.y-=.047*load+.021*drive+.021*follow
+ body.position.y-=.057*load+.021*drive+.021*follow
  body.position.y+=.007*release
  body.position.z+=.032*drive-.026*load+.018*follow
  body.rotation.y+=j*(.098*load-.136*drive+.087*recoil)
- torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil+.083*catchRib)
+ torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil+.103*catchRib)
  torso.rotation.z+=j*(.124*load+.134*chest+.083*follow+.063*recoil)
  torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil+.022*release
  head.rotation.x+=.073*chest-.041*follow-.016*release
@@ -136,7 +136,7 @@ export function kickChain(o,t,j,knee){
  const amount=knee?.56:1
  const heelCatch=pulse(t,.665,.82,.995)
  body.position.x-=j*amount*(.023*gather+.027*thrust-.017*catchFoot)
- body.position.y-=.044*gather+.038*catchFoot+.014*heelCatch
+ body.position.y-=.044*gather+.038*catchFoot+.022*heelCatch
  body.position.z+=amount*(.071*thrust-.018*gather-.016*catchFoot)
  body.rotation.y+=j*amount*(.097*gather-.156*thrust+.064*catchFoot)
  body.rotation.z-=j*amount*(.091*thrust-.039*catchFoot)
@@ -168,8 +168,8 @@ export function clubChain(o,t,style){
  const rear=full?pulse(t,.015,.191,.43):0
  const catchWeight=full?pulse(t,.43,.649,.979):0
  const flex=full?pulse(t,.055,.211,.429):0
- body.position.x+=side*(-.035*rear+.041*catchWeight)
- body.position.y-=.025*flex+.016*catchWeight
+ body.position.x+=side*(-.044*rear+.052*catchWeight)
+ body.position.y-=.032*flex+.023*catchWeight
  body.rotation.z+=side*(-.043*rear+.039*catchWeight)
  head.rotation.z-=side*(-.033*rear+.031*catchWeight)
  body.position.y+=top?.016*back-.037*carry:-.053*back-.043*carry

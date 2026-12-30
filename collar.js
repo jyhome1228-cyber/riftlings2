@@ -183,3 +183,17 @@ export function collarHold(p){
  }
  return {get running(){return run>.45},get latched(){return latched},get target(){return target},get releasing(){return releaseAt!==null},get slamming(){return queued},start,step,pose,release,slam,reset}
 }
+
+// Short, interruptible staff hold. Reuse the two lapel contact points
+// without borrowing the player's carry or throw state.
+export function staffGrip(o,p,t){
+ const w=ss(t,0,.24)*(1-ss(t,.65,.94))
+ if(!w)return
+ const tug=ss(t,.18,.39)*(1-ss(t,.48,.77))
+ p.torso.rotation.x+=.16*tug
+ p.head.rotation.x-=.13*tug
+ o.torso.rotation.x+=.14*w-.16*tug
+ for(const l of o.limbs){
+  hold(o,l,p.torso.localToWorld(goal.set(-l.j*.076,.468,.123)),w,true)
+ }
+}
