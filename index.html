@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=25.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=26.0.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -669,7 +669,66 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 <div id="edgeHint" hidden><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 2 17 16H1Z"/><path d="M9 7v4m0 1v1.5"/></svg><span id="edgeText"></span><small id="edgeRange"></small></div>
 <section id="endCard" hidden role="dialog" aria-modal="true" aria-labelledby="resultTitle"><article><small id="resultFloor"></small><h2 id="resultTitle"></h2><p id="resultDetail"></p><button id="restart"><kbd>E</kbd>다시 출근하기</button></article></section>
 <div id="damage"></div>
-<header><b class="brand">RIFTLINGS</b><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="음악·대화음 끄기 (M)" aria-pressed="true" aria-label="음악·대화음 끄기 (M)">
+<style>
+/* The pause control occupies the existing brand row, clear of captions. */
+#pauseGame,#pauseLift{color:var(--paper);border:0;pointer-events:auto;display:flex;align-items:center;gap:9px;box-shadow:none}
+#pauseGame{position:absolute;top:0;left:0;bottom:auto;padding:0 0 0 14px;background:none;width:calc(100% - 43px);height:38px;font:italic 950 16px/1 Arial,sans-serif;letter-spacing:-.045em}
+#pauseGame::before,#pauseLift::before{content:'';flex:0 0 13px;height:15px;background:linear-gradient(90deg,currentColor 0 34%,transparent 34% 66%,currentColor 66% 100%);color:var(--gold)}
+#pauseGame kbd{min-width:17px;height:17px;font-style:normal;font-size:11px;padding:0;margin:0 2px;color:#e3edfc}
+#pauseGame:hover,#pauseGame:focus-visible{background:#ffffff16}
+header{justify-content:flex-end;gap:5px}
+#pauseLift{display:none;position:fixed;z-index:11;top:var(--top);left:var(--left);width:44px;height:44px;justify-content:center;background:var(--panel)}
+.inLift:not(.finished):has(#liftPanel[hidden]) #pauseLift{display:flex}
+#pauseMenu{width:min(390px,calc(100vw - 36px));max-width:none;max-height:calc(100dvh - 30px);padding:0;overflow:auto;color:var(--paper);background:linear-gradient(120deg,#172940,#0a1625 76%);border:1px solid #adbfd238;border-top:3px solid var(--gold);box-shadow:0 18px 80px #010815a6;touch-action:pan-y}
+#pauseMenu::backdrop{background:#07111f99}
+#pauseMenu article{padding:24px;display:grid;gap:16px;touch-action:pan-y}
+#pauseMenu .pauseHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#pauseTitle{margin:0;font-size:24px;font-weight:850;letter-spacing:-.055em}
+#pauseMenu .pauseStatus{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:#c4d1de}
+#pauseHp{color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+#pauseMenu button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;font-size:15px;font-weight:700;background:#ffffff08;border:1px solid #a1b8d33d}
+#pauseMenu button:focus-visible{outline:2px solid white;outline-offset:2px}
+#pauseMenu button:active{transform:translateY(1px)}
+#pauseMenu #resumeGame{background:var(--gold);color:#121e2b;font-size:17px;font-weight:850;min-height:54px;border:0}
+#resumeGame::before{content:'';display:block;width:0;height:0;border:7px solid transparent;border-right:0;border-left:10px solid currentColor}
+#pauseMenu .pauseOptions{display:grid;grid-template-columns:1.6fr 1fr;gap:9px}
+#pauseSound{font-weight:650;color:var(--gold)}
+#pauseMix[aria-pressed=false] #pauseSound{color:#a7b1bf}
+#pauseMenu button:hover{filter:brightness(1.08);border-color:#adc7e6af}
+.gamePaused>:not(dialog),.gamePaused>:not(dialog) *{animation-play-state:paused!important}
+@media(pointer:coarse),(max-width:1080px){
+ #pauseGame{height:31px;gap:7px;font-size:14px;width:calc(100% - 33px);padding-left:10px}
+ #pauseGame::before{flex-basis:11px;height:13px}
+ #pauseGame::after{content:'';position:absolute;left:0;right:0;top:-4px;height:44px}
+ #pauseGame kbd{display:none}
+ header{gap:3px}
+}
+@media(max-width:370px),(max-height:540px) and (max-width:719px){
+ #pauseGame{font-size:12px;padding-left:7px;gap:5px}
+}
+@media(max-width:370px){
+ #pauseMenu article{padding:16px}
+ #pauseMenu .pauseHead{gap:6px}
+ #pauseMenu .pauseStatus{font-size:13px}
+ #pauseMenu #pauseTitle{font-size:21px}
+ #pauseMenu button{font-size:14px}
+}
+@media(max-height:390px){#pauseMenu article{padding:15px 20px;gap:12px}#pauseMenu #resumeGame{min-height:46px}}
+</style>
+<button id="pauseLift" type="button" aria-label="일시정지 (P)" aria-haspopup="dialog" title="일시정지 (P)"></button>
+<dialog id="pauseMenu" aria-labelledby="pauseTitle">
+ <article>
+  <div class="pauseHead"><h2 id="pauseTitle">일시정지</h2>
+   <div class="pauseStatus"><span id="pauseWhere"></span><b id="pauseHp"></b></div>
+  </div>
+  <button id="resumeGame" type="button" autofocus>계속하기</button>
+  <div class="pauseOptions">
+   <button id="pauseMix" type="button" aria-pressed="true">음악·대화음 <span id="pauseSound">켜짐</span></button>
+   <button id="pauseGuide" type="button" aria-haspopup="dialog">조작법</button>
+  </div>
+ </article>
+</dialog>
+<header><button type="button" id="pauseGame" aria-haspopup="dialog" aria-label="일시정지 (P)" title="일시정지 (P)">RIFTLINGS<kbd>P</kbd></button><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="음악·대화음 끄기 (M)" aria-pressed="true" aria-label="음악·대화음 끄기 (M)">
 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path fill="currentColor" d="M3 9H7L12 5V19L7 15H3Z"/><path class="sound" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="silent" d="M16 9L22 15M16 15L22 9"/></svg>
 </button>
@@ -680,8 +739,8 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
 <button id="help" aria-label="조작법 보기" aria-haspopup="dialog" title="조작법 (I)"><kbd>I</kbd>조작법</button>
-<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>깨진 창 앞에서 좌클릭</span><b>잡은 사람 던지기</b></div><div><span>달리며 우클릭</span><b>드롭킥</b></div><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>T · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>Space 후 T</span><b>점프 회전킥 · 다수 타격</b></div><div><span>맨손 점프 후 우클릭</span><b>공중 드롭킥</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>M · N</span><b>대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
-<div class="bindings touchHelp"><section><h3>이동</h3><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>의자 앉기 / 웅크리기</span><b>가까운 의자에 착석 · 자세 전환</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 길게 누르기</span><b>측면 근접 모드</b></div></section>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>깨진 창 앞에서 좌클릭</span><b>잡은 사람 던지기</b></div><div><span>달리며 우클릭</span><b>드롭킥</b></div><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>T · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>Space 후 T</span><b>점프 회전킥 · 다수 타격</b></div><div><span>맨손 점프 후 우클릭</span><b>공중 드롭킥</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>P</span><b>일시정지 · 계속하기</b></div><div><span>M · N</span><b>음악·대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
+<div class="bindings touchHelp"><section><h3>이동</h3><div><span>왼쪽 위 Ⅱ</span><b>일시정지</b></div><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>의자 앉기 / 웅크리기</span><b>가까운 의자에 착석 · 자세 전환</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 길게 누르기</span><b>측면 근접 모드</b></div></section>
 <section><h3>격투</h3><div><span>사람 앞에서 멱살 잡기</span><b>잡아 올리기</b></div><div><span>잡고 스틱 끝까지 밀기</span><b>빠르게 이동</b></div><div><span>내려놓기</span><b>멱살 놓기</b></div><div><span>깨진 창 앞에서 던지기</span><b>잡은 사람 던지기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>뒤돌려차기</span><b>지상 회전킥</b></div><div><span>공중에서 ‘점프 회전킥’</span><b>다수 타격</b></div><div><span>맨손 점프 후 드롭킥</span><b>양발 타격</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
 <section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>마신 뒤 장비 복귀</b></div><div><span>던지기</span><b>시선 방향으로 투척</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
 <section><h3>골프채 · 몽둥이 · 장우산 · 대걸레</h3><div><span>골프채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>양손 풀스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>골프채 놓기</span><b>맨손으로 전환</b></div></section>
@@ -823,6 +882,6 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=25.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=26.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@ function session(mobile,fullFourth=false){
    firstChild:{style:{}},lastChild:{firstChild:{style:{}}},getContext:()=>ctx,
    append(x){this.children.push(x)},prepend(){},addEventListener(){},removeEventListener(){},
    focus(){document.activeElement=this},click(){this.onclick?.()},
+   showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
    setPointerCapture(j){this.pointer=j},hasPointerCapture(j){return this.pointer===j},
    releasePointerCapture(){this.pointer=null;this.onlostpointercapture?.()},
    getBoundingClientRect:()=>({left:24,top:280}),requestPointerLock(){}
@@ -27,7 +28,9 @@ function session(mobile,fullFourth=false){
  }
  const byId=id=>elements[id]??=element()
  byId('liftPanel').hidden=true
- const document={createElement:element,createElementNS:element,body:element(),getElementById:byId,addEventListener(){}}
+ const events={}
+ const document={createElement:element,createElementNS:element,body:element(),getElementById:byId,addEventListener(type,fn){(events[type]??=[]).push(fn)}}
+ function visibility(hidden){document.hidden=hidden;for(const fn of events.visibilitychange??[])fn()}
  const scope={console,document,Image:class{},devicePixelRatio:1,innerWidth:mobile?820:1280,
   innerHeight:mobile?450:720,performance:{now:()=>0},addEventListener(){},matchMedia:()=>({matches:mobile}),
   setTimeout(){},requestAnimationFrame(fn){scope.raf=fn},onblur:null,onkeydown:null,onkeyup:null,onresize:null,
@@ -101,7 +104,7 @@ function session(mobile,fullFourth=false){
   until(({floors})=>floors.choosing,260);stop()
  }
  step(4)
- return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift}
+ return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift,visibility}
 }
 
 test('Keyboard: 3F door → 2F equipment → lobby visitor → weapon decision and security response',()=>{
@@ -187,7 +190,11 @@ test('First hook: staff speaks before following and retaliating',()=>{
  assert.equal(state().staff.filter(o=>o.riseAt>0).length,2)
  assert.ok(state().floors.waiting)
  assert.ok(boss.msg&&boss.time>1)
- assert.equal(boss.tag.firstChild.textContent,boss.msg)
+ // An active subtitle suppresses the matching overhead bubble.
+ assert.ok(state().chat.current?.who===boss)
+ assert.equal(boss.tag.firstChild.textContent,'')
+ assert.equal(byId('words').textContent,boss.msg)
+ assert.equal(byId('notification').hidden,false)
  until(s=>s.elapsed>boss.quietUntil-.1)
  assert.equal(state().p.hp,94)
  assert.equal(!!boss.swing,false)
@@ -302,6 +309,7 @@ test('E handles a floor drop, re-grip, both door directions and ordinary objects
  assert.ok(p.pos.distanceTo(state().clubSpot)<1)
  use();step()
  assert.equal(p.club,club)
+ state().lookDownAisle()
  walk(true);until(s=>s.floors.near(s.p.pos));stop()
  const door=state().floors.near(p.pos)
  assert.equal(state().action,'door')
@@ -311,11 +319,14 @@ test('E handles a floor drop, re-grip, both door directions and ordinary objects
  walk(false);until(s=>!s.floors.near(p.pos)&&!s.floors.inCab&&s.p.pos.z> -6.45);stop()
  use();step()
  assert.ok(!p.club)
- walk(false);until(s=>s.action==='pick');stop()
- // If multiple objects are available, the cycle action must still pick a prop.
+ // Continue past the first coffee cup. E on hot coffee means drink,
+ // so exercise the ordinary pickup/drop path with another nearby prop.
+ walk(false);until(s=>s.action==='pick'&&!byId('tip').textContent.includes('커피'));stop()
  tap('KeyR');step()
+ if(byId('tip').textContent.includes('커피')){tap('KeyR');step()}
  use();step(26);assert.ok(state().holding)
  const item=state().holding
+ assert.equal(state().action,'drop')
  use();step()
  assert.ok(!state().holding&&item.dropped)
  until(s=>s.action==='pick')
@@ -358,6 +369,7 @@ test('Mouse and keyboard: double kick, sidestep, airborne kick, then multi-targe
  until(s=>!p.swing&&!s.air)
  // Place three standing opponents in a clear lane and one outside it.
  // Subsequent movement, collision detection, health and animation are live.
+ state().lookDownAisle()
  p.pos.set(0,0,6.9)
  const opponents=staff.filter(o=>!o.seat&&!o.golf)
  assert.equal(opponents.length,3)
@@ -508,8 +520,9 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
 
 test('Full touch sprint still drops to the floor on a miss, recovers without turning and cannot double-hit',()=>{
  const {state,counter,step,byId,kick,jump,stop,until}=session(true)
- counter()
+ counter();state().lookDownAisle()
  const {p,kim,camera}=state()
+ kim.pos.set(0,0,3.48);step(8)
  const heading=camera.quaternion.clone(),hp=kim.hp
  // An empty lane behind the player, running towards the rear wall.
  p.pos.set(0,0,5.46)
@@ -575,7 +588,7 @@ test('A late second kick follows contact, and a single airborne right click neve
 
 test('A roll stops against a closed glass door without tripping its far-side occupant',()=>{
  const {counter,state,walk,stop,jump,step,until}=session(false)
- counter()
+ counter();state().lookDownAisle()
  walk(true)
  until(s=>s.floors.near(s.p.pos))
  const {p,staff,floors}=state()
@@ -596,6 +609,10 @@ test('Club input chains, direct overhead and right mouse backhand while on foot'
  const {counter,state,use,step,hit,kick,key,up,tap,until}=session(false)
  counter();use();step()
  const {p,kim,camera,staff}=state()
+ // The window-facing opener is beyond the unassigned witnesses' sight line.
+ // Face down the aisle for a visible swing in front of those desks.
+ state().lookDownAisle()
+ p.pos.set(0,0,2.65);kim.pos.set(0,0,1.89);step(2)
  tap('KeyB')
  hit();assert.equal(p.swing.style,'sweep')
  const outgoing=p.swing
@@ -676,13 +693,14 @@ test('Running through a counter drops the guard, reaches 6.65 m/s and does not m
  until(s=>s.story.phase==='counter');step(10)
  key('KeyQ');step(8)
  assert.ok(state().p.block>.75)
- key('ShiftLeft');walk(false);step(7)
+ state().lookDownAisle()
+ key('ShiftLeft');walk(true);step(7)
  const z=state().p.pos.z
  step(6)
  assert.ok(state().p.sprinting)
  assert.ok(state().p.stance<.01&&state().p.block<.01)
- assert.ok(Math.abs((state().p.pos.z-z)/.198-6.65)<.03)
- up('KeyQ');stop();walk(true)
+ assert.ok(Math.abs((z-state().p.pos.z)/.198-6.65)<.03)
+ up('KeyQ')
  until(s=>s.floors.near(s.p.pos));step(10)
  assert.ok(state().p.pos.z> -8)
 })
@@ -731,8 +749,9 @@ for(const mobile of [false,true])test('Washrooms and witnesses '+(mobile?'touch'
 })
 
 test('Desktop: pick up the open laptop with both palms, then release, fly and crack only its own display',()=>{
- const {state,counter,step,until,tap,use,hit,byId}=session(false)
+ const {state,counter,step,until,tap,use,hit,byId,key,up}=session(false)
  counter()
+ state().lookDownAisle()
  const {p,items}=state()
  // The gap between the player's chair and the central aisle.
  p.pos.set(-1.55,0,3.48);step(4)
@@ -754,6 +773,10 @@ test('Desktop: pick up the open laptop with both palms, then release, fly and cr
    assert.ok(Math.abs(Math.abs(point.x)-.238)<.003&&Math.abs(point.y)<.003&&Math.abs(Math.abs(point.z)-.013)<.003)
   }
  }
+ hands()
+ // At the desk the laptop hits an obstacle on the first physics tick.
+ // Sidestep into the aisle to exercise free flight before the next impact.
+ key('KeyD');until(()=>p.pos.x>-.25,50);up('KeyD');step(10)
  hands();hit();step(7);hands()
  until(s=>!s.holding,12)
  assert.ok(held.live&&!held.owner&&!held.dropped&&held.thrower===p)
@@ -872,6 +895,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | coffee restores 
 test('A real chair dropped in the track prevents closing until it is carried away',()=>{
  const {counter,state,step,tap,use,byId,until}=session(false)
  counter()
+ state().lookDownAisle()
  const {p,floors,items}=state()
  const chair=items.find(it=>it.kind==='chair'&&Math.abs(it.node.position.x+2.17)<.02&&Math.abs(it.node.position.z-3.05)<.02)
  p.pos.copy(chair.node.position);p.pos.y=0;p.pos.z+=.81;step()
@@ -933,6 +957,8 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | collar lift hold
  counter()
  const {p,kim,camera,staff}=state()
  assert.equal(state().action,'club')
+ // Face the aisle and let the opening golf pickup priority expire.
+ state().lookDownAisle();step(24)
  const actor=staff.find(o=>!o.seat&&!o.golf&&!o.role)
  p.pos.set(0,0,5.825)
  actor.pos.set(0,0,5.17)
@@ -1110,7 +1136,7 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge an
 for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(input+' traces three distinct forward contacts and misses a distant and rear opponent',()=>{
  const touch=input.startsWith('Touch'),moving=input.startsWith('W')
  const {state,counter,walk,stop,tap,hit,jump,step,byId}=session(touch)
- counter()
+ counter();state().lookDownAisle()
  const {p,staff,yaw}=state()
  p.pos.set(0,0,5.75)
  const row=[...staff.filter(o=>!o.seat&&!o.golf),staff.find(o=>o.golf),staff.find(o=>o.seat)]
@@ -1222,6 +1248,8 @@ for(const mobile of [false,true])for(const style of ['sweep','outward'])test((mo
 for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | collar fast travel keeps both hands attached and decelerates when released',()=>{
  const {state,step,counter,use,byId,key,up,walk,stop}=session(mobile)
  counter()
+ // Face the aisle and let the opening golf pickup priority expire.
+ state().lookDownAisle();step(24)
  const {p,staff,camera}=state()
  const actor=staff.find(o=>!o.seat&&!o.golf&&!o.role)
  p.pos.set(0,0,5.825);actor.pos.set(0,0,5.17);actor.home=5.17;actor.root.rotation.y=Math.PI
@@ -1289,6 +1317,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | three wooden clu
  assert.ok(state().action==='club'||state().action==='grab')
  use();step()
  assert.equal(p.club?.userData.kind,'bat')
+ state().lookDownAisle()
  p.pos.set(0,0,5.42);kim.pos.set(0,0,3.68);kim.cd=6
  step(2);hit()
  assert.equal(p.swing?.weapon?.userData.kind,'bat')
@@ -1401,4 +1430,43 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | staff grab can b
  assert.equal(byId('sit').textContent,'뿌리치기')
  use();step()
  assert.ok(!o.grabbing&&o.cd>.5)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+' | pause during a full swing freezes contact, resumes once and survives tab changes',()=>{
+ const {byId,state,step,counter,use,hit,tap,walk,visibility}=session(mobile)
+ counter();use();step(4)
+ const {p,kim}=state()
+ assert.ok(p.club)
+ hit();step(4)
+ assert.ok(p.swing?.club)
+ const at=state().elapsed,phase=p.swing.t,hp=kim.hp,where=p.pos.clone()
+ walk(true)
+ if(mobile)byId('pauseGame').click();else tap('KeyP')
+ assert.equal(byId('pauseMenu').open,true)
+ assert.equal(byId('pauseHp').textContent,p.hp+' HP')
+ tap('KeyE');tap('Space');tap('KeyW');hit();step(200)
+ assert.equal(state().elapsed,at)
+ assert.equal(p.swing.t,phase)
+ assert.ok(p.pos.equals(where))
+ assert.equal(kim.hp,hp)
+ assert.ok(p.club)
+ if(mobile)assert.equal(byId('stick').pointer,null)
+ byId('pauseMix').click();assert.equal(state().chat.enabled,false)
+ byId('pauseGuide').click();step(15)
+ assert.ok(byId('guide').open)
+ byId('closeGuide').click()
+ assert.equal(state().elapsed,at)
+ assert.equal(byId('pauseMenu').open,true)
+ if(mobile)byId('resumeGame').click();else tap('KeyP')
+ assert.ok(!byId('pauseMenu').open)
+ step();assert.equal(p.swing.t,phase)
+ step(27)
+ assert.ok(state().elapsed>at&&kim.hp<hp)
+ assert.equal(state().chat.enabled,false)
+ visibility(true);step(90);const time=state().elapsed
+ visibility(false);step(75)
+ assert.ok(byId('pauseMenu').open)
+ assert.equal(state().elapsed,time)
+ tap('Escape');step(3)
+ assert.ok(!byId('pauseMenu').open&&state().elapsed>time)
 })

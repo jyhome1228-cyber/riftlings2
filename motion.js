@@ -32,9 +32,9 @@ function load(o,item,reach,t,walk){
   f=o.haul={item,origin:item.start,start:start.clone(),rot:rot.clone(),position:new V(),quaternion:new Q(),grip:new V(),dir:reverse?-1:1}
  }
  const monitor=item.kind==='monitor',chair=item.kind==='chair',laptop=item.kind==='laptop',s=item.size||1
- const wind=bell(t,.005,.133,.285),drive=ss(t,.132,.361)
+ const wind=bell(t,.005,.146,.282),drive=ss(t,.139,.355)
  const pick=ss(reach,.21,.522),raise=ss(reach,.374,.73)
- const arc=bell(t,.135,.236,.357)
+ const arc=bell(t,.136,.231,.357)
  const root=o.root
  const mid=clamp(.561+f.start.y*.5+(item.kind==='pot'?.15:0),.7,1.24)
  let pitch
@@ -48,18 +48,21 @@ function load(o,item,reach,t,walk){
   const y=lerp(mid,up,raise)+.013*abs(walk)-.041*wind+.04*arc
     -(chair?.643:.504)*ss(t,.217,.357)
   const z=lerp(base,chair?.106:.042,high)+.085*S(PI*raise)
-    -(chair?.104:.143)*wind+(chair?.754:.744)*send
+    -(chair?.198:.224)*wind+(chair?.754:.744)*send
   a.set(0,y,z)
   pitch=chair?-PI*.5*ss(raise,reverse?.45:.245,reverse?.996:.796)-.114*wind+.986*drive:
    -.088*raise-.166*wind+.492*drive
  }else{
   const height=monitor?1.968:1.148+s*.22,depth=monitor?-.025:.354+s*.125
   const y=height+.013*abs(walk)-(monitor?.487*ss(t,.188,.348):.21*drive)-(monitor?.048:.07)*wind+(monitor?.039:.084)*arc
-  const z=depth+(monitor?.785:.302)*drive-(monitor?.154:.094)*wind
+  const z=depth+(monitor?.785:.302)*drive-(monitor?.218:.111)*wind
   pitch=(monitor?-1.465-.147*wind+.765*drive:-.09*wind+.32*drive)*raise
   a.set(0,lerp(mid,y,raise),lerp(.465,z,raise)+(monitor?.192:0)*S(PI*raise))
  }
- a.x+=walk*.02
+ // Offset the heavy implement with the support leg. The hands accelerate
+ // past the head after the pelvis has already started the forward drive.
+ a.x+=walk*.02-.041*wind+.031*drive
+ f.toss=t
  root.localToWorld(a)
  f.position.lerpVectors(f.start,a,pick)
  q1.copy(root.quaternion).multiply(q2.setFromAxisAngle(right,pitch))
@@ -88,6 +91,7 @@ function handheld(o,item,reach,t,walk){
  }
  const mug=item.kind==='coffee'||item.coffee||item.label==='머그컵',book=item.diary||item.label==='책'||item.label==='다이어리'
  f.grip.set(mug?.093:book?-.088:-.14,-.002,mug?0:.063)
+ f.toss=t
  if(item.cosmetic)f.grip.set(-.018,0,.012)
  const wind=bell(t,.008,.164,.312),drive=ss(t,.178,.345),sway=walk*.024
  const pick=ss(reach,.221,.5)
@@ -130,7 +134,12 @@ function fit(o,f){
    // Retain elbow travel as a heavy load passes the crown. A hard
    // extension limit straightens an elbow and snaps it back on release.
    if(!f.item.bulky||f.item.kind==='chair'&&f.lifting){
-    if(d>.649){f.position.addScaledVector(delta,.649/d-1);solved=false}
+    // The light throw straightens rapidly. A hard stop at maximum reach
+    // snaps the elbow into extension; ease it into a shallow bend instead.
+    if(!f.item.bulky&&d>.601){
+     const end=.601+.05*Math.tanh((d-.601)/.05)
+     f.position.addScaledVector(delta,end/d-1)
+    }else if(d>.649){f.position.addScaledVector(delta,.649/d-1);solved=false}
    }else if(d>.569){
     const end=.569+.069*Math.tanh((d-.569)/.069)
     f.position.addScaledVector(delta,end/d-1);solved=false
@@ -183,6 +192,12 @@ function holdCup(o,item,limb,amount,raise,sip){
  if(amount<1){
   f.position.lerp(o.haul.position,1-amount)
   f.quaternion.slerp(o.haul.quaternion,1-amount)
+  // The palm and mug use distinct drinking and throwing pivots. During
+  // their hand-off keep the ceramic handle pinned to the finger joints.
+  if(o.haul.toss>0){
+   limb.hand.localToWorld(f.position.set(0,-.076,0))
+   f.position.sub(a.set(.129,.008,0).applyQuaternion(f.quaternion))
+  }
  }
 }
 
@@ -347,6 +362,11 @@ export function createPose({p,dist,state}){
  const leadElbow=pitch?bell(toss,.053,.197,.372):0
  const pushOff=pitch?bell(toss,.119,.272,.54):0
  const loadThrow=brace?bell(toss,0,.129,.288):0
+ const carried=brace&&(frame||finish)?.item.kind
+ const loadMass=carried==='chair'?1:carried==='monitor'?.86:carried==='pot'?.74:.65
+ const heave=brace?bell(toss,.086,.254,.488):0
+ const cast=brace?bell(toss,.152,.316,.51):0
+ const catchLoad=brace?bell(toss,.28,.379,.537):0
  body.position.set(.022*gait*S(w.phase)+.081*weight+.015*wave+.039*windThrow-.053*launch,
   .903-.284*squat-.355*seat-(.056+.056*w.run)*gait+(.041+.069*w.run)*bob+.004*S(elapsed*3+o.i)+lift
    -base*(.055+.023*wind+.008*wave)-.055*sink-.244*dip*depth+.112*stagger-.074*loadThrow-.034*launch-.094*landing,
@@ -407,6 +427,21 @@ export function createPose({p,dist,state}){
   head.rotation.y-=.112*raise
   head.rotation.x+=.061*raise-.208*sipTilt
   head.rotation.z+=.032*raise
+ }
+ if(brace&&throwing){
+  // Load over the back foot, then drive up through the pelvis. Let the
+  // ribs catch up just before release and the front knee brake the cast.
+  const rear=bell(toss,.004,.119,.271)
+  const press=ss(toss,.163,.317)*(1-ss(toss,.403,.54))
+  body.position.x+=loadMass*(-.083*rear+.066*heave+.072*press)
+  body.position.y+=loadMass*(.023*heave-.036*catchLoad)
+  body.position.z+=loadMass*(.056*heave+.05*catchLoad)
+  body.rotation.y+=loadMass*(-.076*rear+.124*heave-.072*catchLoad)
+  torso.rotation.y+=loadMass*(-.125*loadThrow+.093*cast-.073*heave)
+  torso.rotation.x+=loadMass*(-.069*loadThrow+.118*catchLoad)
+  torso.rotation.z+=loadMass*(.06*loadThrow-.091*cast)
+  head.rotation.y+=loadMass*(.154*loadThrow-.223*cast)
+  head.rotation.x-=loadMass*(.146*cast+.082*catchLoad)
  }
  if(pitch){
   // Balance over the rear leg, then land on the opposite foot. The hips
@@ -579,11 +614,27 @@ export function createPose({p,dist,state}){
    z+=.147*gather+.337*strideOut
    footPitch+=.381*gather
   }
+  if(throwing&&brace&&j>0){
+   // Step only while the lead foot is airborne. Keep the tread planted
+   // through release, then take a small recovery step under the hips.
+   const step=ss(toss,.044,.205)*(1-ss(toss,.402,.536))
+   const raise=bell(toss,.03,.12,.214)+.82*bell(toss,.393,.458,.54)
+   x+=.033*step*loadMass
+   z+=.179*step*loadMass
+   y+=.083*raise*loadMass
+   footPitch+=.12*raise*loadMass
+  }
   if(throwing&&j<0){
-   const pivot=brace?.25*launch:.507*pushOff
-   footPitch+=pivot
-   y+=.203*S(pivot)
-   z+=.203*(1-C(pivot))
+   // Pivot around the ball of the rear foot, including tread thickness.
+   // Rotating around the ankle alone slides the sole during the push.
+   const roll=brace?.295*heave+.112*cast:.507*pushOff
+   const swivel=brace?.245*heave:.315*pushOff
+   const radius=.19*C(roll)-.061*S(roll)
+   x+=.19*S(toe)-radius*S(toe+swivel)
+   z+=.19*C(toe)-radius*C(toe+swivel)
+   y+=.061*(C(roll)-1)+.19*S(roll)
+   footPitch+=roll
+   toe+=swivel
   }
   z=lerp(z,active?(hook?-.137:-.262):hook?.093:.041,plantStrike)
   footPitch*=1-plantStrike
@@ -920,7 +971,8 @@ export function createPose({p,dist,state}){
    if(throwing)l.releaseRoll=hand.rotation.y
   }else if(finish&&(finish.item.bulky||j===-1)){
    // Follow the actual release pose before the elbows drop back to rest.
-   const back=ss(tail,0,.177),drive=ss(toss,.31,.459)
+   const releaseAt=clamp(finish.toss??.31,.31,.344)
+   const back=ss(tail,0,pitch?.177:.191),drive=ss(toss,releaseAt,.459)
    gripPoint(finish,j,goal)
    if(pitch){
     // The arm sweeps past the opposite hip as the trunk pitches forward.
@@ -929,11 +981,16 @@ export function createPose({p,dist,state}){
     goal.lerp(root.localToWorld(a.set(.228,.953,.479)),across)
     goal.addScaledVector(b.copy(forward).applyQuaternion(root.quaternion),.077*S(PI*across))
    }else{
-    goal.y-=drive*.154
-    goal.addScaledVector(a.copy(forward).applyQuaternion(root.quaternion),.129*drive)
+    // The heavy prop departs while the palms are still descending.
+    // Continue the arc and let the elbows fan out to dissipate the load.
+    const past=max(0,toss-releaseAt)
+    const follow=past*Math.exp(-past*10)
+    goal.y-=drive*.17+(carried==='pot'?1.15:4.35)*follow
+    goal.addScaledVector(a.copy(forward).applyQuaternion(root.quaternion),.126*drive+1.65*follow)
+    goal.addScaledVector(a.copy(right).applyQuaternion(root.quaternion),j*.085*drive)
    }
    palm(o,l,goal,back,finish.item.bulky?.93:.74,-.62,leadElbow,drive)
-   hand.rotation.y=((l.releaseRoll||0)-(pitch?.497*drive:0))*back
+   hand.rotation.y=((l.releaseRoll||0)-(pitch?.497*drive:j*.275*drive))*back
    fingers.rotation.z=-j*(.17+1.53*ss(tail,pitch?.18:.133,.231))
   }
   if(pitch&&j>0){

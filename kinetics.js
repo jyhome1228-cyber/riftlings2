@@ -23,23 +23,23 @@ export function resetShoulders(o){
 // the rib cage, then the shoulder advances as the ear tucks behind it.
 // Markers are relative to the same .43 contact as the hand solver.
 export function hookChain(o,t,j,goal){
- const load=pulse(t,0,.129,.298)
+ const load=pulse(t,0,.152,.318)
  const drive=pulse(t,.097,.321,.501)
  const chest=pulse(t,.156,.394,.623)
- const follow=pulse(t,.41,.545,.751)
+ const follow=pulse(t,.41,.55,.751)
  const recoil=pulse(t,.534,.628,.723)
  const release=pulse(t,.435,.565,.709)
  // After the fist passes the target, the hips brake first and the
  // shoulder blade retracts a fraction later. Keep the impact unchanged.
  const catchHip=pulse(t,.452,.557,.711)
- const catchRib=pulse(t,.49,.605,.752)
+ const catchRib=pulse(t,.51,.63,.766)
  const {body,torso,head}=o
  body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil+.014*catchHip)
  body.position.y-=.057*load+.021*drive+.021*follow
  body.position.y+=.007*release
  body.position.z+=.032*drive-.026*load+.018*follow
- body.rotation.y+=j*(.098*load-.136*drive+.087*recoil)
- torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil+.103*catchRib)
+ body.rotation.y+=j*(.065*load-.136*drive+.059*recoil)
+ torso.rotation.y+=j*(.078*load-.091*chest-.119*follow+.056*recoil+.088*catchRib)
  torso.rotation.z+=j*(.124*load+.134*chest+.083*follow+.063*recoil)
  torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil+.022*release
  head.rotation.x+=.073*chest-.041*follow-.016*release
@@ -97,22 +97,25 @@ export function cover(o,l,t){
 // would stop the fist at precisely the frame it is meant to be fastest.
 export function arcHook(o,l,t,point){
  const {arm,elbow,hand,j,fingers}=l
- const engage=ss(t,.006,.248)*(1-ss(t,.46,.707))
+ const engage=ss(t,.006,.214)*(1-ss(t,.483,.73))
  if(!engage)return
- const rotate=pulse(t,.135,.389,.566)
- const load=pulse(t,0,.171,.427)
+ const rotate=pulse(t,.145,.389,.558)
+ const load=pulse(t,0,.188,.427)
  const retract=ss(t,.43,.59)
  const foldBack=pulse(t,.474,.595,.72)
  const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
  // Lift the fist outside its shoulder and swing inwards. The opponent
  // moves between wind-up and contact, so sample their face every frame.
  aim.copy(jaw)
- aim.x+=j*(.178+.172*load)
+ aim.x+=j*(.178+.151*load)
  aim.y-=.064+.022*load-.035*foldBack
  aim.z+=.251-.061*load-.031*foldBack+.018*pulse(t,.465,.603,.70)
  if(strike){
   o.root.worldToLocal(pole.copy(point))
-  const sweep=(.43-t)*1.81*pulse(t,.182,.387,.594)
+  // Narrow acceleration around the contact plane. A longer wind-up
+  // alone makes the punch stop on the cheek and drag on retraction.
+  const snap=pulse(t,.284,.43,.529)
+  const sweep=(.43-t)*(2.14+.59*snap)*ss(t,.135,.285)*(1-ss(t,.414,.594))
   pole.x+=j*sweep
   pole.z-=.72*sweep*sweep+.072*retract
   pole.y-=.028*retract

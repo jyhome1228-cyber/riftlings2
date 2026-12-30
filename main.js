@@ -1,3 +1,4 @@
+import {pauseMenu} from './pause.js'
 import {tipRotation} from './play-tips.js'
 import {staffGrip} from './collar.js'
 import {confrontation} from './confrontation.js'
@@ -94,7 +95,7 @@ const touchGPU=matchMedia('(pointer:coarse)').matches
 const uploads=uploadQueue(renderer)
 const draw=makeLens(renderer,camera,compact)
 document.body.prepend(canvas)
-const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:resetInput,notice:$('webglNotice'),retry:$('retry')})
+const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:()=>document.hidden?clearControls():resetInput(),notice:$('webglNotice'),retry:$('retry')})
 onresize=screenLoop.resize
 scene.background=new T.Color(0xffedd3)
 scene.fog=new T.FogExp2(0xd5e3ee,.012)
@@ -548,6 +549,12 @@ function orient(floor=current){
 function resetInput(keepLine=false){
  if(keepLine===true)chat.pause()
  else chat.stop()
+ clearControls()
+}
+function clearControls(){
+ if(drag&&canvas.hasPointerCapture?.(drag.id))canvas.releasePointerCapture(drag.id)
+ if(guardPointer!=null&&$('guard').hasPointerCapture?.(guardPointer))$('guard').releasePointerCapture(guardPointer)
+ guardPointer=null;cameraPress=undefined
  taps.clear();keys.clear();guarded=false;joyX=joyY=0;touchRun=false;stick.classList.remove('running');drag=null
  stick.firstChild.style.transform=''
  if(stickControl!==null&&stick.hasPointerCapture(stickControl))stick.releasePointerCapture(stickControl)
@@ -753,7 +760,7 @@ function toggleMix(){
  score.mute(!chat.enabled)
 }
 function startAudio(){
- if($('directory').open)return
+ if($('directory').open||pause.active||document.hidden)return
  const Audio=window.AudioContext||window.webkitAudioContext
  if(!audio&&Audio)try{audio=new Audio()}catch{return}
  chat.unlock(audio,elapsed)
@@ -1093,6 +1100,7 @@ function turnStrike(){
  attack(true,true)
 }
 function strike(right){
+ if(pause.active)return
  if(windowFallActive()||ended)return
  if(collar.target){
   if(right)return collar.release()
@@ -2506,6 +2514,8 @@ function hudText(element,value){
 const tagPosition=new V()
 let crowdUntil=-1
 function view(){
+ score.update(floors.panes,p.pos,yaw,current,floors.riding||floors.inCab||lockers.active,
+  current===1&&(walkHome.active||p.pos.z<entrance&&p.pos.z> -65))
  if(elapsed>=coffeeAlertUntil&&!$('cupWarning').hidden)$('cupWarning').hidden=true
  const z=p.pos.z,carZ=z-liftZ,touch=touchControls.matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
@@ -2640,13 +2650,16 @@ function view(){
 }
 $('voice').onclick=toggleMix
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{})
- else if(!document.hidden&&audio?.state==='suspended')audio.resume().catch(()=>{})
+ if(document.hidden){
+  pause.show()
+  if(!pause.active&&audio?.state==='running')audio.suspend().catch(()=>{})
+ }else if(!pause.active&&audio?.state==='suspended')audio.resume().catch(()=>{})
 })
 addEventListener('pointerdown',startAudio,true)
 addEventListener('keydown',startAudio)
-$('guard').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);guarded=true}
-$('guard').onlostpointercapture=()=>guarded=false
+let guardPointer=null
+$('guard').onpointerdown=e=>{guardPointer=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);guarded=true}
+$('guard').onlostpointercapture=()=>{guardPointer=null;guarded=false}
 const panelLens=liftLens(camera,liftZ)
 const ui=towerUI(floors,{travel,reset:resetInput,orient,draw:toggleGun,decline:chooseFists,hasKit:()=>lobby.found,chime:mechanism,population:occupants.population})
 let contactBook
@@ -2659,7 +2672,12 @@ function help(){
 }
 $('help').onclick=help
 $('closeGuide').onclick=()=>guide.close()
-guide.onclose=()=>{last=performance.now();$('help').blur?.()}
+guide.onclose=()=>{
+ last=performance.now();$('help').blur?.()
+ $('closeGuide').textContent='계속하기 ×'
+ $('closeGuide').setAttribute?.('aria-label','닫고 게임 계속하기')
+ if(pause.active)$('pauseGuide').focus({preventScroll:true})
+}
 guide.onclick=e=>{if(e.target===guide)guide.close()}
 
 function visitContacts(){
@@ -2677,7 +2695,7 @@ directory.onclose=()=>{
  last=performance.now()
 }
 onkeydown=e=>{
- if(phone?.paused)return
+ if(pause.key(e)||phone?.paused)return
  if(windowFallActive())return
  if(ended){
   if(!e.repeat&&['KeyE','Enter','Space'].includes(e.code)){e.preventDefault();location.reload()}
@@ -2714,10 +2732,10 @@ onkeydown=e=>{
  }
 }
 onkeyup=e=>{if(e.code==="KeyQ")guarded=false;keys.delete(e.code)}
-onblur=resetInput
+onblur=clearControls
 document.addEventListener('mousemove',e=>{
  // A browser can emit the initial cursor displacement after locking.
- if(ended||windowFallActive())return
+ if(pause.active||ended||windowFallActive())return
  if(performance.now()-lockAt<110&&hypot(e.movementX,e.movementY)>85)return
  // Ignore pointer-lock recenter jumps emitted by some browser/window managers.
  if(!directory.open&&!floors.riding&&!floors.choosing&&document.pointerLockElement===canvas&&performance.now()-lockAt>48&&abs(e.movementX)<Math.max(240,innerWidth*.42)&&abs(e.movementY)<Math.max(180,innerHeight*.42)){
@@ -2729,11 +2747,12 @@ canvas.oncontextmenu=e=>e.preventDefault()
 let drag,lockAt=-Infinity
 document.addEventListener('pointerlockchange',()=>{
  lockAt=performance.now()
- if(document.pointerLockElement===canvas&&drag?.mouse&&drag.m<7)strike(drag.b===2)
+ if(pause.active&&document.pointerLockElement===canvas)document.exitPointerLock()
+ if(!pause.active&&document.pointerLockElement===canvas&&drag?.mouse&&drag.m<7)strike(drag.b===2)
  drag=null
 })
 canvas.onpointerdown=e=>{
- if(ended||windowFallActive())return
+ if(pause.active||ended||windowFallActive())return
  const mouse=e.pointerType==='mouse'
  if(mouse&&document.pointerLockElement===canvas){strike(e.button===2);return}
  // If the host disallows pointer lock, leave the same drag/tap controls
@@ -2743,7 +2762,7 @@ canvas.onpointerdown=e=>{
  if(mouse)try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
 }
 canvas.onpointermove=e=>{
- if(ended||windowFallActive())return
+ if(pause.active||ended||windowFallActive())return
  if(document.pointerLockElement||floors.riding||floors.choosing)return
  if(drag?.id!==e.pointerId)return
  let x=e.clientX-drag.x,y=e.clientY-drag.y;drag.m+=abs(x)+abs(y)
@@ -2809,12 +2828,17 @@ const phone=document.querySelector?.('#phoneScene')?phoneScene({
 }):null
 const cover=document.querySelector?.('#boot')
 let openingScreen=!!cover
-let last=performance.now()
+let last=performance.now(),resuming=false
+const pause=pauseMenu({$,canvas,clearControls,guide,
+ available:()=>!openingScreen&&!phone?.paused&&!directory.open&&!guide.open&&!ended&&p.hp>0,
+ audio:()=>audio,mix:toggleMix,enabled:()=>chat.enabled,
+ resetClock:()=>{resuming=true}
+})
 function frame(t){
- if(phone?.paused||directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
+ if(pause.active||phone?.paused||directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
  if(!screenLoop.begin(t)){requestAnimationFrame(frame);return}
  const redrawing=screenLoop.resetTime()
- if(redrawing)last=t
+ if(redrawing||resuming){last=t;resuming=false}
  let rest=min(.19,max(0,(t-last)/1000))*(crashTime>.16?.61:1);last=t
  if(floors.choosing)rest=0
  else if(lobby.offer(elapsed))rest*=.46
@@ -2847,7 +2871,7 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
  // A slow GPU should not stretch the pause before the phone rings.
  function cue(){
   if(story.phase!=='thought')return
-  if(document.hidden||guide.open||directory.open){setTimeout(cue,300);return}
+  if(document.hidden||pause.active||guide.open||directory.open){setTimeout(cue,300);return}
   if(story.notify()){
    chat.update(elapsed,story,p,kim,npcs,dist,canSee,false,current)
    phone?.notify()

@@ -42,7 +42,7 @@ export function impactPose(k,now){
  // rotation. A downward stroke compresses the chest instead of turning it.
  const shoulder=(.23+.77*ss(t,0,.049))*(1-ss(t,.049,.171))
  // Neck trails the shoulder; a small return follows the primary recoil.
- const neck=ss(t,.012,.049)*(1-ss(t,.054,.144))-.13*ss(t,.108,.154)*(1-ss(t,.154,.205))
+ const neck=ss(t,.007,.039)*(1-ss(t,.054,.144))-.13*ss(t,.108,.154)*(1-ss(t,.154,.205))
  const twist=shoulder*r.side*(r.fold?.016:r.club?.206:r.head?.138:.086)
  k.torso.rotation.y+=twist
  k.torso.rotation.x+=shoulder*(r.fold?.123:r.head?-.025:-.071)

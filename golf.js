@@ -207,8 +207,8 @@ const outward=[
  [.430,.046,.396,.444,.216,1.78],
  [.514,-.106,.485,.38,-.743,1.892],
  [.592,-.137,.602,.319,-1.00,1.86],
- [.666,-.154,.659,.301,-1.14,1.94],
- [.744,-.135,.680,.295,-1.13,2.04],
+ [.666,-.186,.659,.301,-1.14,1.94],
+ [.744,-.163,.680,.295,-1.13,2.04],
  [.806,-.140,.651,.294,-1.11,2.12],
  [.889,-.096,.425,.329,-.89,2.14],
  [.972,-.091,.323,.353,-1.134,2.02]
@@ -338,7 +338,13 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  flight.t=t
  const path=top?overhead:reverse?(mop||umbrella?toolOutward:outward):wide?fullSwing:forehand
  const prepare=swinging?ss(t,0,top?.204:reverse?(backhand?.249:.246):wide?.211:.209):0
- const amount=(flight.join&&swinging?1:prepare)*(1-ss(t,horizontal?.77:.679,horizontal?.985:.97))
+ // Start recovering the hips while the grip is still wrapping. Keeping
+ // every joint at the finish until .77 made the return nearly as fast as
+ // the stroke itself, especially on the forehand.
+ const bat=horizontal&&kind==='bat'
+ const loaded=flight.join&&swinging?1:prepare
+ const amount=loaded*(1-ss(t,horizontal?.682:.679,horizontal?.996:.97))
+ const hands=horizontal?loaded*(1-ss(t,bat?.730:.712,.996)):amount
  const direction=top?.21:reverse?-1:1
  // Hips start turning before the chest. Load onto the back knee, drive
  // forward through contact, and catch the momentum on the forward leg.
@@ -410,6 +416,22 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   body.position.y-=.014*brakeHip
   torso.rotation.x-=.069*wrap-.033*brakeRib
   head.rotation.y-=direction*(.113*wrap+.043*brakeRib)
+  // Keep the gaze on the swing line during acceleration, then spot the
+  // target again before the torso uncoils into the ready stance.
+  const track=ss(t,.19,.373)*(1-ss(t,.458,.573))
+  const spot=ss(t,.55,.694)*(1-ss(t,.799,.967))
+  head.rotation.y-=direction*(.096*track+.146*spot)
+  head.rotation.x-=.048*track+.033*spot
+  if(bat){
+   // The heavier barrel loads the rear knee and settles into the lead
+   // thigh after contact, leaving the shared collision pose unchanged.
+   const gather=ss(t,.052,.21)*(1-ss(t,.235,.409))
+   const check=ss(t,.475,.657)*(1-ss(t,.737,.932))
+   body.position.y-=.018*gather+.021*check
+   body.position.z-=.015*check+.014*gather
+   torso.rotation.x+=.036*gather+.031*check
+   head.rotation.x-=.026*gather+.042*check
+  }
  }
  if(join){
   body.position.y-=liftY
@@ -439,23 +461,23 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // Delay the club head, then release it through the unchanged strike point.
  const release=(t-.43)*ss(t,.347,.427)*(1-ss(t,.433,.519))
  const whip=top?0:direction*(wide?5.4:backhand?4.5:mop?1.65:1.24)*release
- const yaw=lerp(lerp(carryYaw,sample(path,t,i,4)+whip,amount),prior.yaw??0,join)
+ const yaw=lerp(lerp(carryYaw,sample(path,t,i,4)+whip,hands),prior.yaw??0,join)
  const weight=mop?-.076:umbrella?.051:0
  // Brake the longer mop after contact, before its cotton head clips the floor.
  const brake=mop&&top?.182*ss(t,.43,.523)*(1-ss(t,.625,.745)):0
- const tilt=lerp(lerp(carryTilt,sample(path,t,i,5)+weight*drive+brake+(top?1.12*release:0),amount),prior.tilt??0,join)
+ const tilt=lerp(lerp(carryTilt,sample(path,t,i,5)+weight*drive+brake+(top?1.12*release:0),hands),prior.tilt??0,join)
  local.copy(body.quaternion).multiply(torso.quaternion)
  club.position.set(carryX,carryY,carryZ)
-  .lerp(centre.set(sample(path,t,i,1),sample(path,t,i,2),sample(path,t,i,3)),amount)
+  .lerp(centre.set(sample(path,t,i,1),sample(path,t,i,2),sample(path,t,i,3)),hands)
   .lerp(prior.grip,join).applyQuaternion(local).add(body.position)
  club.quaternion.copy(local).multiply(rot.setFromAxisAngle(up,yaw))
   .multiply(rot.setFromAxisAngle(right,-tilt)).multiply(rot.setFromAxisAngle(up,-PI/2))
  // Let the trail hand unwind as the lead wrist turns over. In an overhead
  // stroke the shaft passes vertical, so use the lift rather than yaw.
  const wristLift=top?ss(t,.163,.27)*(1-ss(t,.309,.459)):0
- rollR=lerp(lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,amount),prior.right??0,join)
+ rollR=lerp(lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,hands),prior.right??0,join)
  const hinge=horizontal?direction*.204*ss(t,0,.192)*(1-ss(t,.311,.425)):0
- rollL=lerp(lerp(1.58,PI+.687*yaw-.537*wristLift,amount)+hinge,prior.left??0,join)
+ rollL=lerp(lerp(1.58,PI+.687*yaw-.537*wristLift,hands)+hinge,prior.left??0,join)
  if(horizontal){
   rollR-=.39*ss(yaw,.22,.83)*(1-join)
   rollL+=.22*ss(yaw,.22,.83)*(1-join)
