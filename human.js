@@ -8,7 +8,7 @@ const hairMap=strands.map
 const fabrics=new Map(),skins=new Map()
 export function fabric(color){
  if(!fabrics.has(color)){
-  const cloth=new T.MeshStandardMaterial({color,...weave,normalScale:new T.Vector2(.69,.69),roughness:.899,side:T.DoubleSide})
+  const cloth=new T.MeshStandardMaterial({color,...weave,normalScale:new T.Vector2(.75,.75),roughness:.879,side:T.DoubleSide})
   // A soft fibre sheen at grazing angles while keeping the base colour matte.
   cloth.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -21,7 +21,7 @@ export function fabric(color){
  return fabrics.get(color)
 }
 export function skinMat(color){
- if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.68,.68),roughness:.77}))
+ if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.70,.70),roughness:.755}))
  return skins.get(color)
 }
 

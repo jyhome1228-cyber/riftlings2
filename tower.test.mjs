@@ -39,7 +39,7 @@ function session(mobile,fullFourth=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
@@ -94,7 +94,7 @@ function session(mobile,fullFourth=false){
  }
  function headForLift(){
   use();step(37);walk(true)
-  until(({story})=>story.phase==='counter');until(({p,floors})=>floors.near(p.pos));use()
+  until(({story})=>story.phase==='counter',360);until(({p,floors})=>floors.near(p.pos));use()
   until(({floors})=>floors.choosing,260);stop()
  }
  step(4)
@@ -164,14 +164,24 @@ test('First hook: staff speaks before following and retaliating',()=>{
  assert.ok(!byId('notification').hidden)
  use();step(40);walk(true)
  until(s=>s.story.phase==='confront');stop()
+ until(s=>s.story.phase==='stung')
+ assert.equal(state().p.hp,94)
+ assert.equal(byId('innerThought').hidden,true)
+ hit();assert.ok(!state().p.swing)
+ const struckAt=state().elapsed
+ until(s=>s.story.phase==='reflection')
+ assert.ok(state().elapsed-struckAt>=1.96)
+ assert.equal(byId('innerThought').hidden,false)
  until(s=>s.story.phase==='counter')
+ assert.equal(byId('innerThought').hidden,true)
+ assert.equal(byId('counterKeys').hidden,false)
  assert.equal(state().kim.club,null)
  assert.equal(state().p.hp,94)
  step(9)
  hit();until(s=>s.staff[0].count===1)
  const boss=state().staff[0]
  assert.equal(state().story.phase,'brawl')
- assert.equal(state().staff.filter(o=>o.riseAt>0).length,4)
+ assert.equal(state().staff.filter(o=>o.riseAt>0).length,2)
  assert.ok(state().floors.waiting)
  assert.ok(boss.msg&&boss.time>1)
  assert.equal(boss.tag.firstChild.textContent,boss.msg)
@@ -198,7 +208,7 @@ test('Mobile draw choice arms the player before guards and allows a return to fi
  assert.ok(!state().p.gun)
  assert.equal(byId('jab').textContent,'훅')
 })
-test('Golf: counter Kim, repel staff, walk through corridor and clear the unarmed lift team',()=>{
+test('Golf: counter Kim, repel first wave, escape the next wave through the corridor and clear the unarmed lift team',()=>{
  const {byId,state,step,until,walk,stop,key,up,tap,hit,ride,use}=session(false)
  use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
  until(s=>s.story.phase==='counter');step(8)
@@ -208,9 +218,9 @@ test('Golf: counter Kim, repel staff, walk through corridor and clear the unarme
  assert.equal(state().kim.hp,82)
  const responders=state().staff.filter(o=>o.responder)
  assert.equal(responders.length,4)
- assert.ok(responders.every(o=>o.riseAt&&o.time>0&&o.msg))
+ assert.equal(responders.filter(o=>o.riseAt&&o.time>0&&o.msg).length,2)
  step(57)
- assert.ok(responders.every(o=>!o.seatBlend))
+ assert.equal(responders.filter(o=>!o.seatBlend).length,2)
  function fight(team){
   for(let i=0;i<140&&team.some(o=>o.hp>0);i++){
    if(!state().p.hp)break
@@ -223,9 +233,17 @@ test('Golf: counter Kim, repel staff, walk through corridor and clear the unarme
  function centre(){
   const x=state().p.pos.x
   if(Math.abs(x)<.24)return
-  const k=x<0?'KeyD':'KeyA';key(k);until(s=>Math.abs(s.p.pos.x)<.24,80);up(k)
+  // Do not steer straight through a desk after a knockback into the
+  // outer aisle. Cross the free strip between the two workstation rows.
+  if(Math.abs(x)>3.32&&state().p.pos.z>4.28){
+   key('ShiftLeft');walk(true);until(s=>s.p.pos.z<4.09,85);stop();up('ShiftLeft')
+  }
+  const k=state().p.pos.x<0?'KeyD':'KeyA'
+  key('ShiftLeft');key(k);until(s=>Math.abs(s.p.pos.x)<.24,100);up(k);up('ShiftLeft')
  }
- fight([...responders,state().kim])
+ fight([...responders.slice(0,2),state().kim])
+ // Escaping is a valid route; the independent staged-wave scenario
+ // checks the coffee and corridor response if the player stays.
  until(s=>!s.p.swing);step(6);centre()
  key('ShiftLeft');walk(true)
  until(s=>s.floors.near(s.p.pos),185);use()
@@ -409,6 +427,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  until(s=>s.story.phase==='counter')
  assert.equal(state().p.hp,94)
  assert.equal(byId('drink').hidden,false)
+ assert.equal(byId('innerThought').hidden,true)
  assert.equal(byId('notification').hidden,true)
  assert.equal(byId('counterKeys').hidden,false)
  assert.equal(byId('counterKeys').dataset.input,mobile?'touch':'keys')
@@ -1303,6 +1322,44 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | A group receives
  assert.ok(p.hp<health,'attack reaches the player')
  const angles=[...bearings.values()]
  assert.ok(angles.some(a=>angles.some(b=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))>1.1)), 'separate actual attack bearings '+angles)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | delayed reflection, two staff first, coffee wave and corridor response',()=>{
+ const {state,step,until,counter,hit,byId}=session(mobile)
+ counter()
+ const {p,kim,staff,waves,items}=state()
+ assert.equal(byId('counterKeys').hidden,false)
+ hit();until(()=>waves.stage===1)
+ const first=staff.filter(o=>waves.group(o)===1)
+ const second=staff.filter(o=>waves.group(o)===2)
+ const third=staff.filter(o=>waves.group(o)===3)
+ const outside=staff.filter(o=>waves.group(o)===4)
+ assert.equal(first.length,3)
+ assert.equal(second.length,2)
+ assert.equal(first.filter(o=>o.count>0).length,3)
+ assert.ok([...second,...third,...outside].every(o=>!o.count))
+ // Stage defeat state for deterministic coverage. Subsequent pickup,
+ // throw, chair exit, nav & combat are the actual scene update loop.
+ for(const o of first){o.hp=0;o.down=o.flight=0;o.swing=null}
+ step(8);assert.equal(waves.stage,1)
+ until(()=>waves.stage===2,60)
+ assert.equal(second.filter(o=>o.join&&o.count).length,2)
+ assert.ok(third.every(o=>!o.count)&&outside.every(o=>!o.count))
+ const thrower=second.find(o=>o.waveCoffee)
+ assert.ok(thrower?.waveCoffee==='seek')
+ // Player waits in the aisle; the actor must get a real coffee cup and launch it.
+ p.pos.set(0,0,4.72)
+ until(()=>items.some(it=>it.kind==='coffee'&&it.thrower===thrower&&!it.dropped&&it.b),280)
+ assert.ok(items.some(it=>it.kind==='coffee'&&it.thrower===thrower&&!it.full))
+ for(const o of second){o.hp=0;o.down=o.flight=0;o.swing=null}
+ until(()=>waves.stage===3,120)
+ assert.ok(third.every(o=>o.join&&o.count)&&outside.every(o=>!o.count))
+ for(const o of third){o.hp=0;o.down=o.flight=0;o.swing=null}
+ until(()=>waves.stage===4,60)
+ assert.ok(outside.every(o=>o.join&&o.count))
+ const z=outside[0].pos.z
+ step(85)
+ assert.ok(outside.some(o=>o.pos.z>z+.4))
 })
 
 for(const mobile of [false,true])test((mobile?'Mobile':'PC')+' opening hook to collar slam',()=>{

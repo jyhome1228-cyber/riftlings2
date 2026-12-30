@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=20.2.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=21.1.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -473,8 +473,15 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #homecoming h2{margin:15px 0 9px;font-size:25px}
 #journey{color:#e6ebf3;font-size:14px}
 #replay{display:block;margin-top:24px;width:100%;height:46px;background:var(--gold);color:#101c2b;font-weight:800;pointer-events:auto}
+#innerThought{position:fixed;z-index:5;pointer-events:none;left:50%;bottom:max(19%,116px);transform:translateX(-50%);width:min(90vw,520px);background:linear-gradient(90deg,#0e1825f5,#172639ef);border-left:3px solid #ffc773;padding:16px 22px;color:#fff;box-shadow:0 12px 40px #0009;animation:thoughtIn .32s ease both}
+#innerThought small{display:block;color:#e6b579;font-size:12px;font-weight:650;margin-bottom:8px}
+#innerThought p{font-size:clamp(16px,2vw,21px);line-height:1.55;margin:0;font-weight:630;word-break:keep-all}
+@keyframes thoughtIn{from{opacity:0;transform:translate(-50%,9px)}to{opacity:1;transform:translate(-50%,0)}}
+#notification[data-remote=yes]{background:#f5f6eafa;border-left:4px solid #f8d34a;box-shadow:0 4px 18px #07192c66}
 #counterKeys{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 13px;font-size:12px;font-weight:650;padding:8px 9px;background:var(--hud);color:var(--paper);border-bottom:2px solid var(--gold)}
+#counterKeys strong{width:100%;text-align:center;color:#fff;font-size:14px;letter-spacing:-.025em}
 #counterKeys span{white-space:nowrap}
+@media(pointer:coarse) and (orientation:landscape){#innerThought{bottom:17%;max-width:52vw;padding:11px 16px}#innerThought p{font-size:16px}}
 #counterKeys[data-input=keys] kbd{display:inline-grid;font:inherit;background:var(--gold);border:0;color:var(--ink);margin:0 4px 0 0;padding:1px 5px}
 #counterKeys[data-input=touch] span,#counterKeys[data-input=keys] b{display:none}
 #counterKeys b{color:var(--gold);font-weight:640}
@@ -544,24 +551,52 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #thread p:before{content:'';position:absolute;top:0;left:-8px;border-top:9px solid white;border-left:9px solid transparent}
 #thread p:first-of-type{margin-top:23px}
 #thread p:last-of-type{margin-bottom:28px}
-#phoneScene[data-step=stun]::backdrop,#phoneScene[data-step=reflect]::backdrop{background:radial-gradient(ellipse,#14233715,#06101be8);backdrop-filter:blur(4px) grayscale(.92)}
-#phoneScene[data-step=reflect]::backdrop{background:#061221ae;backdrop-filter:blur(2px) grayscale(.55)}
-#innerVoice{text-align:center;color:white;font-size:clamp(18px,4vw,25px);font-weight:650;line-height:1.65;text-shadow:0 2px 10px #06101b}
-#innerVoice b{color:#ffda83}
 body:has(#phoneScene[open]) :is(.notices,.tag,#tip,#markerKim,#actions,#grip,#seatAction,#stick,nav,header,aside,footer){visibility:hidden}
-#phoneScene[data-step=stun] #innerVoice{visibility:hidden}
-#counterKeys{padding:12px 14px;font-size:16px;border:0;background:#ffcf70;color:#142236;text-align:center}
-#counterKeys small{font-size:13px}
 body[data-call=seek] #mission{background:#ffcf70;color:#142236}
 body[data-call=counter] #jab{background:#ffcf70;color:#142236;box-shadow:0 0 0 2px #fff}
 body[data-call=seek] #markerKim{display:block}
 #markerKim{display:none;position:fixed;z-index:4;pointer-events:none;background:#ffcf70;color:#142236;padding:6px 12px;transform:translate(-50%,-100%);font-weight:800}
 #markerKim:after{content:'';position:absolute;left:calc(50% - 6px);top:100%;border:6px solid transparent;border-top-color:#ffcf70}
-body[data-call=seek] .tag,body[data-call=counter] #tip,body[data-call=counter] .tag,body[data-call=seek] #tip{display:none!important}
+body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 @media(max-height:460px){#thread>div{padding:7px 16px}#thread p:first-of-type{margin-top:14px}#thread p:last-of-type{margin-bottom:16px}#thread p{font-size:15px;padding:7px 12px}#counterKeys{font-size:14px;padding:8px}#phoneOpen{padding:16px}}
-@media(prefers-reduced-motion:no-preference){#phoneOpen{animation:ringIn .38s ease-out}#innerVoice:not([hidden]){transition:opacity .25s}#phoneScene[data-step=stun] #innerVoice{opacity:0}#thread p{animation:lineIn .2s ease-out both}#thread p+p{animation-delay:.38s}}
+@media(prefers-reduced-motion:no-preference){#phoneOpen{animation:ringIn .38s ease-out}#thread p{animation:lineIn .2s ease-out both}#thread p+p{animation-delay:.38s}}
 @keyframes ringIn{0%{transform:scale(.88)}40%{transform:rotate(-2deg)}70%{transform:rotate(2deg)}}
 @keyframes lineIn{from{opacity:0;transform:translateY(6px)}}
+
+/* Spoken dialogue: a persistent, legible reading lane, independent of name tags. */
+#notification:not([data-remote=yes]){background:#101e30f5;color:#fff;border-left:3px solid #f0bc61;box-shadow:0 7px 24px #07142270;border-radius:3px}
+.notices{width:min(510px,calc(100vw - 2 * (var(--left) + 206px)))}
+#notification{padding:14px 17px;gap:13px}
+#notification .profile{width:48px;height:48px;flex:0 0 48px;border-radius:3px}
+#speaker{font-size:16px;line-height:1.2}
+#words{font-size:18px;font-weight:650;line-height:1.42;margin-top:6px;word-break:keep-all}
+#notification:not([data-remote=yes]) #channel{color:#c0ccda;font-size:12px}
+#notification:not([data-remote=yes]) #speaker{color:#f8cf87}
+@media(max-width:1000px) and (min-width:530px){
+ .notices{width:min(440px,calc(100vw - var(--left) - var(--right) - 332px))}
+ #notification{padding:10px 12px;gap:9px}
+ #notification .profile{width:36px;height:36px;flex-basis:36px}
+ #speaker{font-size:15px}#words{font-size:16px;line-height:1.35}
+}
+@media(max-width:719px) and (min-width:530px){
+ .notices{width:calc(100vw - var(--left) - var(--right) - 264px)}
+ #notification .profile{display:none}
+}
+@media(max-width:529px){
+ .notices{top:calc(var(--top) + 69px);width:calc(100vw - var(--left) - var(--right) - 65px);left:var(--left);transform:none}
+ #notification{padding:11px 12px;gap:10px}
+ #speaker{font-size:15px}#words{font-size:16px;line-height:1.4}
+ #notification .profile{width:34px;height:34px;flex-basis:34px}
+ #channel{display:none}
+}
+@media(max-width:720px) and (min-width:530px) and (min-height:541px){
+ .notices{top:calc(var(--top) + 69px);width:min(460px,calc(100vw - var(--left) - var(--right)))}
+ #notification .profile{display:block}
+}
+@media(max-height:420px) and (min-width:530px){
+ #notification{padding:7px 10px}
+ #words{font-size:15px;margin-top:3px}
+}
 </style>
 <dialog id="phoneScene" aria-label="박 대리의 퇴근 1분 전">
  <button id="phoneOpen"><strong>카톡!</strong><span>김 부장님이 메시지를 보냈습니다.</span><b>카톡 눌러 열기</b></button>
@@ -571,7 +606,6 @@ body[data-call=seek] .tag,body[data-call=counter] #tip,body[data-call=counter] .
   <p>지금 당장 내 자리로 와.</p>
   <button id="goKim">김 부장 찾아가기</button>
  </section>
- <div id="innerVoice" hidden>아.. 개아프네.<br>진짜 회사 다니기 싫다..<br><b>다 부숴버릴까?</b></div>
 </dialog>
 <div id="markerKim">김 부장</div>
 <div class="notices">
@@ -589,8 +623,12 @@ body[data-call=seek] .tag,body[data-call=counter] #tip,body[data-call=counter] .
  </svg>
  <div class="words"><div><strong id="speaker"></strong><small id="channel"></small></div><p id="words"></p></div>
 </section>
-<div id="counterKeys" hidden>부장을 한 대 쳐보세요<small></small></div>
+<div id="counterKeys" hidden><strong>김 부장을 한 대 쳐보세요.</strong>
+ <span><kbd>좌클릭</kbd>훅</span><span><kbd>우클릭</kbd>발차기</span><span><kbd>Space</kbd> 후 <kbd>T</kbd>회전킥</span>
+ <b>훅 · 발차기 · 점프 후 회전킥</b>
+</div>
 <div id="mission" hidden></div></div>
+<section id="innerThought" hidden role="status" aria-live="polite" aria-atomic="true"><small>박 대리 · 속마음</small><p>아… 개아프네.<br>회사 다니기 진짜 싫다. 그냥 다 부숴버릴까?</p></section>
 <div id="clubMarker" hidden>골프채</div>
 <button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><kbd>H</kbd><span id="sipHint"></span><small id="sipValue"></small></button>
 <div id="healed" hidden role="status"></div>
@@ -665,6 +703,6 @@ body[data-call=seek] .tag,body[data-call=counter] #tip,body[data-call=counter] .
 </style>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=20.2.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=21.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

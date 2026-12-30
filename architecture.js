@@ -27,7 +27,7 @@ function clothTile(){
  }
  g.putImageData(data,0,0)
  const tex=new T.CanvasTexture(c)
- tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4
+ tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(14,16)
  const detail=microfacet(rgba,n,n,14,16,1.52,.819,.175)
  return {map:tex,detail}
@@ -84,7 +84,7 @@ function underlay(){
   for(const x of [-4.25,-2.17,2.17,4.25])traffic(x,z+1.09,.69,.73,.55)
  }
  const tex=new T.CanvasTexture(c)
- tex.anisotropy=4
+ tex.anisotropy=8
  return tex
 }
 export function carpetFloor(){
@@ -139,7 +139,7 @@ function ceilingMaterial(){
  }
  const map=new T.CanvasTexture(cv)
  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(14,16)
- map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+ map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
  const detail=microfacet(ctx.getImageData(0,0,512,512).data,512,512,14,16,.47,.866,.29)
  return texturedFinish({map},detail,s=>{
   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`

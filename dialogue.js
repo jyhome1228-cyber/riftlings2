@@ -4,7 +4,6 @@ const $=id=>document.getElementById(id)
 const palettes=['#eed5ae','#bbd9df','#b9ceec','#c2dcd0','#e8c5bf','#d5c8e3']
 const summons='박 대리, 이걸 시안이라고 보냈어? 지금 당장 내 자리로 와.'
 
-
 // One active line, one voice. During simultaneous reactions, the victim's
 // reaction wins over nearby exclamations. Don't build a backlog of old lines.
 export function conversation(){
@@ -62,7 +61,7 @@ export function conversation(){
   if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
    banner.animate?.([{opacity:.12,transform:'translate(-50%,-12px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:180,easing:'ease-out'})
   play(now)
-  next=now+Math.min(1.4,duration*.7)
+  next=now+Math.min(2.15,duration*.75)
  }
  function update(now,story,p,kim,npcs,dist,clear,blocked,floor){
   if(active&&!active.remote){
@@ -75,20 +74,17 @@ export function conversation(){
   }
   if(phase!==stage){
    stage=phase
-   if(phase==='counter'){
-    stop()
+   if(phase==='message'){
     p.time=0
-   }else if(phase==='message'){
-    p.time=0
-    if(!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'카카오톡 · 지금',5,true)
-   }else if(phase==='confront'||phase==='brawl'){
+    if(!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'팀 메시지  ·  지금',5,true)
+   }else if(['confront','strike','stung','reflection','counter','brawl'].includes(phase)){
     if(active)stop()
-    next=now
-    if(phase==='brawl')p.time=0
+    next=now;p.time=0
    }
   }
+  if(phase==='message'&&!active&&!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'팀 메시지  ·  지금',5,true)
   if(active&&now>=active.end)stop()
-  if(phase==='message'||phase==='thought'||phase==='counter')return
+  if(['message','thought','stung','reflection','counter'].includes(phase))return
   let best=null
   for(const o of npcs){
    const prev=seen.get(o)
@@ -105,7 +101,7 @@ export function conversation(){
   const {o,rank}=best
   if(active&&now<next&&rank<=active.rank)return
   if(active&&rank<active.rank&&(now<spokenUntil||now<active.end-.25))return
-  show(o,o.msg,now,Math.max(1.55,Math.min(2.5,o.time)),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)
+  show(o,o.msg,now,Math.max(2.35,Math.min(4.2,Math.max(o.time,1.4+o.msg.length*.075))),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)
  }
  return {unlock,mute,stop,update,pause:()=>synth?.stop(),get current(){return active},get enabled(){return enabled}}
 }

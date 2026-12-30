@@ -174,7 +174,10 @@ export function clubChain(o,t,style){
  head.rotation.y+=side*.043*unwind
  for(const l of o.limbs){
   const across=l.j*turn
-  clavicle(l,.009*drive+(top?.033*back:.014*across)-.011*carry,
+  // Scapula motion leads the shoulder socket on the loading side and
+  // follows on the finish; keep the contact frame unchanged.
+  const blade=full?l.j*side*(.005*rear-.005*catchWeight):0
+  clavicle(l,.009*drive+(top?.033*back:.014*across)-.011*carry+blade,
    .017*drive+(top?.021*back:side<0&&l.j===1?.008*across:.031*across)-.015*brake)
  }
 }

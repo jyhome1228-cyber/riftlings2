@@ -147,6 +147,7 @@ export function divePose(o){
  const curl=ss(t,.817,1.171),rise=ss(t,1.045,1.42)
  const chamber=pulse(t,.05,.18,hit)
  const cart=pulse(t,.02,.138,hit-.022)
+ const landingLoad=pulse(t,.63,.756,.941)
  const riseTurn=pulse(t,.94,1.167,1.405)
  const settle=pulse(t,1.055,1.224,1.465)
  const drive=ss(t,.152,hit)*(1-ss(t,hit+.014,.558))
@@ -173,8 +174,8 @@ export function divePose(o){
  const recoilWeight=s.landed?pulse(t,hit+.012,.476,.691):0
  const plantWeight=pulse(t,.93,1.19,1.415)
  const z=.065*reach-.131*smack+.108*rise-.024*recoilWeight+.022*plantWeight
- body.position.lerp(palm.set(.077*roll+.021*cart+.023*settle+.014*plantWeight,y+.012*settle-.013*recoilWeight,z-.032*cart),w)
- rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.074*braceSide+.035*cart-.032*settle,w)
+ body.position.lerp(palm.set(.077*roll+.021*cart+.023*settle+.014*plantWeight,y+.012*settle-.013*recoilWeight-.008*landingLoad,z-.032*cart),w)
+ rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.074*braceSide+.035*cart-.032*settle-.009*landingLoad,w)
  rotate(torso,.194+.225*push-1.503*reach-.181*smack+.139*bounce+2.029*curl-.539*rise,
   .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart+.028*settle-.021*plantWeight,w)
  rotate(head,-.074+.763*reach-.369*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
@@ -203,7 +204,7 @@ export function divePose(o){
   const z=lerp(lerp(z0,reachZ,kick),.727,recoil)-check*(lead?.095:.144)
   const depth=lerp(z,lead?.209:-.068,gather)
   const heelBack=s.takeoff?body.position.y-(lead?.641:.724):.078
-  const tuck=lerp(heelBack,body.position.y-(lead?.403:.462),up)+(lead?.025:-.016)*cart
+  const tuck=lerp(heelBack,body.position.y-(lead?.410:.474),up)+(lead?.027:-.018)*cart
   const h=.078+(1-low)*(.895+(lead?.077:0))+.032*bounce+.133*pulse(t,.948,1.093,1.241)
   const height=lerp(lerp(tuck,goal.y-(lead?0:.074),kick),h,recoil)+check*(lead?.042:.093)
   const anklePitch=.431*lift-(1.405-.159*check)*extend*(1-gather)

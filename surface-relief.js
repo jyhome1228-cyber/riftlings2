@@ -8,7 +8,7 @@ export function repeatData(data,w,h,u=1,v=1){
  map.wrapS=map.wrapT=RepeatWrapping
  map.repeat.set(u,v)
  map.generateMipmaps=true;map.minFilter=LinearMipmapLinearFilter
- map.magFilter=LinearFilter;map.anisotropy=2
+ map.magFilter=LinearFilter;map.anisotropy=4
  map.needsUpdate=true
  return map
 }

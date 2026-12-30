@@ -10,6 +10,7 @@ function map(bytes,size,s,t,name){
  m.wrapS=m.wrapT=RepeatWrapping
  m.repeat.set(s,t)
  m.generateMipmaps=true
+ m.anisotropy=4
  m.magFilter=LinearFilter
  m.minFilter=LinearMipmapLinearFilter
  m.needsUpdate=true
@@ -32,9 +33,9 @@ function finish(kind,s,t){
    const rib=sin(48*(u-v)+.43*slub)
    const pin=Math.max(0,cos(25*u+.08*sin(3*v)))**8
    const strand=fibres[x]-.5
-   const value=216+7*rib+7*strand+10*pin+12*d+5*slub
+   const value=216+9*rib+8*strand+10*pin+10*d+5*slub
    a[k]=value-2*pin;a[k+1]=value;a[k+2]=value+4*pin
-   h[i]=.12*rib+.084*slub+.054*strand+.049*pin+.079*d
+   h[i]=.146*rib+.084*slub+.065*strand+.049*pin+.066*d
    rough[i]=.88+.056*slub-.04*pin+.078*d-.048*rib
   }else if(hair){
    // Part-directed strand clusters. Rougher roots break the continuous

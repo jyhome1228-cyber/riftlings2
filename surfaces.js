@@ -12,7 +12,7 @@ function mask(size,draw){
  draw(c.getContext('2d'),size)
  const map=new T.CanvasTexture(c)
  map.wrapS=map.wrapT=T.RepeatWrapping
- map.anisotropy=4
+ map.anisotropy=8
  return map
 }
 
@@ -47,7 +47,7 @@ function packSurface(ctx,type,bytes){
  const heights=new Uint8Array(n*n)
  for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]
  // Retain the distinctive oak grain, soften the mottling of painted plaster.
- const contrast=[1.23,.47,.92][type]
+ const contrast=[1.31,.49,.96][type]
  const seal=[119,206,103][type],absorb=[.48,.18,.35][type]
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const pos=512*y+x,i=4*(512*(511-y)+x)
@@ -67,7 +67,7 @@ const tiles=photos.map((src,type)=>{
  const data=new Uint8ClampedArray(512*512*4)
  data.fill(128)
  const map=repeatData(new Uint8Array(data.buffer),512,512)
- map.anisotropy=4
+ map.anisotropy=8
  const image=new Image()
  image.onload=()=>{
   const c=document.createElement('canvas')
@@ -119,7 +119,7 @@ function relief(shader,mat){
   grainU=mat3(viewMatrix)*U;
   grainV=mat3(viewMatrix)*V;
   #include <project_vertex>`)
- const strength=[.69,.38,.26][type]
+ const strength=[.76,.41,.29][type]
  shader.fragmentShader=axis+shader.fragmentShader
   .replace('#include <map_fragment>',`
    vec4 detail=texture2D(map,vMapUv);

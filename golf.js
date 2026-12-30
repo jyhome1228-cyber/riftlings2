@@ -388,8 +388,8 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  if(horizontal||((mop||umbrella)&&swinging&&!top)){
   const scale=horizontal?(backhand?-1.86:1.97):(mop?.64:.8)*direction
   const draw=ss(t,.008,.196)
-  const turn=draw*(1-ss(t,.184,.38))
-  const lag=draw*(1-ss(t,.227,.405))
+  const turn=draw*(1-ss(t,.198,.38))
+  const lag=draw*(1-ss(t,.235,.405))
   body.rotation.y-=.16*turn*scale
   torso.rotation.y-=.17*lag*scale
   head.rotation.y+=.258*lag*scale
@@ -400,11 +400,11 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   // Let the hips finish turning before the club comes around the
   // back of the far shoulder. The head spots the target and then follows.
   const wrap=ss(t,.464,.668)*(1-ss(t,.782,.975))
-  body.rotation.y+=direction*.21*wrap
-  torso.rotation.y+=direction*.31*wrap
+  body.rotation.y+=direction*.226*wrap
+  torso.rotation.y+=direction*.328*wrap
   body.position.x+=direction*.034*wrap
   torso.rotation.x-=.069*wrap
-  head.rotation.y-=direction*.10*wrap
+  head.rotation.y-=direction*.113*wrap
  }
  if(join){
   body.position.y-=liftY
@@ -449,7 +449,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
  // stroke the shaft passes vertical, so use the lift rather than yaw.
  const wristLift=top?ss(t,.163,.27)*(1-ss(t,.309,.459)):0
  rollR=lerp(lerp(-.231,.51*yaw+.193*(tilt-1.66)+.324*wristLift,amount),prior.right??0,join)
- const hinge=horizontal?direction*.19*ss(t,0,.192)*(1-ss(t,.311,.425)):0
+ const hinge=horizontal?direction*.204*ss(t,0,.192)*(1-ss(t,.311,.425)):0
  rollL=lerp(lerp(1.58,PI+.687*yaw-.537*wristLift,amount)+hinge,prior.left??0,join)
  if(horizontal){
   rollR-=.39*ss(yaw,.22,.83)*(1-join)

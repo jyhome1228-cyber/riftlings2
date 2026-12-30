@@ -83,7 +83,7 @@ test('Higher pixel budget and stable-GPU recovery maintain the safety cap',()=>{
   Object.assign(globalThis,{innerWidth:mobile?844:1920,innerHeight:mobile?390:1080,devicePixelRatio:2,document:{hidden:false,addEventListener(){}}})
   const view=display(renderer,{updateProjectionMatrix(){}},{reset(){},notice:{},retry:{},mobile})
   const [w,h,ratio]=sizes[0]
-  assert.ok(w*h*ratio**2 <= (mobile?1160:1540)**2+1)
+  assert.ok(w*h*ratio**2 <= (mobile?1220:1648)**2+1)
   assert.ok(ratio>(mobile?1.28:1320/Math.sqrt(w*h)))
   for(let i=0;i<2;i++){assert.ok(view.begin());view.end()}
   for(let i=0;i<9;i++)assert.equal(view.begin(),false)

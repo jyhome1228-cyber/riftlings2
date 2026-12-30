@@ -35,7 +35,7 @@ import {makeLens} from './optics.js'
 import {windowLight} from './daylight.js'
 import {carpetFloor,architecture} from './architecture.js'
 import {rally} from './washroom.js'
-import {opening,callColleagues,riseFromDesk} from './scene-story.js'
+import {opening,officeEscalation,riseFromDesk} from './scene-story.js'
 import {createGolfClub,restClub,equipClub} from './golf.js'
 import {departments,remark,insult,liftReinforcements} from './tenants.js'
 import {uploadQueue,wetRoomVisible} from './initial-upload.js'
@@ -389,7 +389,7 @@ let speaker=null
 function remarkFrom(o){
  if(o)speaker=o
 }
-const story=opening(),club=createGolfClub(),clubSpot=new V(.88,0,1.92)
+const story=opening(),waves=officeEscalation(),club=createGolfClub(),clubSpot=new V(.88,0,1.92)
 let clubFloor=3,clubQueued=false,overheadUntil=0,squad=[],fightTime=0,showMessage=0
 const kim=staff.find(o=>o.golf)
 kim.practice=true
@@ -434,7 +434,7 @@ function intro(dt){
  const close=!rise&&!seated&&dist(kim)<1.49&&abs(p.pos.x)<.995
  const action=story.step(dt,close)
  if(action==='notify'){
-  phone?.notify()
+  mechanism('stop');phone?.notify()
  }else if(action==='complain'){
   guarded=false;crouch=false;air=0;combo=0
   kim.practice=false
@@ -450,6 +450,7 @@ function intro(dt){
   move(kim,S(a)*step,C(a)*step)
   kim.moving=true
  }
+ if(story.phase==='brawl')waves.step(staff,elapsed,p)
  if(floors.waiting&&elapsed-fightTime>3&&p.pos.z< -17.25&&floors.approach()){
   squad=liftReinforcements().map(r=>occupants.add(r))
   pursue.invalidate()
@@ -473,7 +474,8 @@ function notifyStory(touch){
   if(phase==='message'&&phone)title=touch?'김 부장을 찾아가세요  ·  왼쪽 스틱으로 이동':'김 부장을 찾아가세요  ·  W A S D 이동'
   if(phase==='message')$('tip').textContent=seated?(touch?'터치해서 일어나기':'C  의자에서 일어나기'):touch?'김 부장에게 다가가세요':'골프 연습 중인 김 부장에게 다가가세요'
   if(story.waiting)$('tip').textContent=''
-  if(phase==='counter'&&story.time<5&&!interaction())$('tip').textContent=touch?'훅  ·  발차기':'좌클릭  훅    우클릭  발차기'
+  if(phase==='stung'||phase==='reflection')$('tip').textContent=''
+  if(phase==='brawl')title=waves.status(elapsed)
   if(floors.ascending)title='승강기 접근 중   '+floors.level+'  ↑  3F'
   else if(floors.locked&&squad.length)title='승강기 앞  ·  '+squad.filter(o=>o.hp).length+'명 남음'
   else if(showMessage>0)title='승강기 이용 가능'
@@ -485,12 +487,11 @@ function notifyStory(touch){
    title=touch?'뒤돌아 전진하며 점프 두 번  ·  구르기':'뒤돌아 W + 스페이스 두 번  ·  구르기'
  }
  if(current===1&&!floors.riding&&!ended&&!walkHome.active&&exitClear())title=p.pos.z>entrance?(touch?'상점가로 가려면 정문 앞에서 건물 밖으로  ·  직진하면 새봄빌라':'정문 앞에서 E로 상점가 선택  ·  직진하면 새봄빌라'):''
+ const thought=$('innerThought')
+ thought.hidden=!(active&&phase==='reflection')
  const guide=$('counterKeys')
- guide.hidden=!(active&&phase==='counter'&&!p.swing&&!holding&&!p.club&&!drinking)
- if(!guide.hidden){
-  guide.dataset.input=touch?'touch':'keys'
-  if(phone)guide.querySelector('small').textContent=touch?'훅 버튼':'마우스 왼쪽 클릭'
- }
+ guide.hidden=!(active&&phase==='counter'&&!p.swing&&!holding&&!drinking)
+ if(!guide.hidden)guide.dataset.input=touch?'touch':'keys'
  $('mission').hidden=!title
  $('mission').textContent=title
  const tool=!collar.target&&!ended&&!holding&&!drinking&&!gunMode&&(nearWeapon()||nearWeapon(5))
@@ -581,6 +582,7 @@ function arrive(floor){
  if(index!==-1)blocks.splice(index,1)
  if(floor===2)blocks.push(supply.block)
  occupants.enter(floor);syncVanities();speaker=null
+ if(floor===3)waves.restore(staff,elapsed)
  rack.enter(floor)
  board.enter(floor,staff)
  squad=[]
@@ -746,7 +748,7 @@ function confront(k){
  provoke(k,elapsed,()=> '야! 멱살 놔!')
  k.msg='야! 멱살 놔!';k.time=1.89
  if(k.golf&&story.fight()){
-  callColleagues(staff,elapsed)
+  waves.start(staff,elapsed)
   floors.summon();fightTime=elapsed
  }
  witness(k);officeNoise('멱살',k)
@@ -1537,12 +1539,12 @@ function damage(o,k,type,prop=null){
  if(k!==p)k.time=2.3
  if(o===kim&&k===p&&story.phase==='strike'){
   story.struck()
-  pendingImpact=true
+  if(phone)resetInput()
  }
  if(k!==p){
   if(k.seatBlend&&!k.riseAt)k.riseAt=rear?1.32:1.07
   if(o===p&&k.golf&&story.fight()){
-   callColleagues(staff,elapsed)
+   waves.start(staff,elapsed)
    floors.summon();fightTime=elapsed
   }
   if(!k.security)provoke(k,elapsed,insult)
@@ -1758,7 +1760,8 @@ function chase(o,dt){
      o.throwTime=.54;o.nextThrow=elapsed+5.2
      const heckles=['찐따가 까부네','맨날 혼자 다니더니 왜 설치는 거야?','너 오늘 회사 그만두냐?','야, 너 지금 선 넘었어','평소엔 눈도 못 마주치더니','뭐야, 갑자기 왜 저래?','일할 때도 그렇게 좀 해봐','아까부터 진짜 거슬리네']
      o.taunt=((o.taunt??o.i)+3)%heckles.length
-     o.msg=heckles[o.taunt];o.time=1.48
+     o.msg=o.waveCoffee==='carrying'?'박 대리 미친 거 아니에요?!':heckles[o.taunt];o.time=1.48
+     if(o.waveCoffee==='carrying')o.waveCoffee='done'
     }else if(d>1.05)navigate(o,p.pos,dt,2.96)
     else release(o,true)
    }
@@ -1766,11 +1769,30 @@ function chase(o,dt){
   return
  }
  // A leaping attacker needs a clear take-off lane and a short warning.
- if(sight&&d<2.84&&!npcs.some(k=>k!==o&&k.swing?.target===p&&k.swing.t<.55)&&
+ if(o.waveCoffee!=='seek'&&sight&&d<2.84&&!npcs.some(k=>k!==o&&k.swing?.target===p&&k.swing.t<.55)&&
     !blocks.some(([x,z,w,h])=>abs((p.pos.x+o.pos.x)*.5-x)<w+.16&&abs((p.pos.z+o.pos.z)*.5-z)<h+.16)&&
     tryFlyingKick(o,p,elapsed,d,true)){face(o,p);remarkFrom(o);return}
- if(o.time<=0&&elapsed>(o.nextShout||0)){
+ if(o.time<=0&&elapsed>(o.nextShout||0)&&o.waveCoffee!=='seek'){
   o.shouts=(o.shouts||0)+1;o.msg=o.client?insult(o):insults[(o.i*3+o.shouts*7)%insults.length];o.time=1.56;o.nextShout=elapsed+3.74
+ }
+ // The next office wave really fetches and throws a coffee cup. Use
+ // the existing pickup rig, ballistic release and breakable prop path.
+ if(o.waveCoffee==='seek'){
+  if(!o.waveCup||!selectable(o.waveCup)){
+   const cups=items.filter(it=>it.kind==='coffee'&&selectable(it)&&it.node.position.distanceToSquared(o.pos)<18)
+   cups.sort((a,b)=>a.node.position.distanceToSquared(o.pos)-b.node.position.distanceToSquared(o.pos))
+   o.waveCup=cups.find(it=>canSee(o.pos,it.node.position))
+  }
+  if(o.waveCup){
+   const it=o.waveCup,reach=hypot(it.node.position.x-o.pos.x,it.node.position.z-o.pos.z)
+   if(reach<=1.12&&pick(o,it)){
+    o.waveCoffee='carrying';o.waveCup=null;o.msg='박 대리 미친 거 아니에요?!';o.time=2.3
+    return
+   }
+   if(!o.waveFetchAt)o.waveFetchAt=elapsed
+   if(elapsed-o.waveFetchAt<5){navigate(o,it.node.position,dt,2.84,true);return}
+  }
+  o.waveCoffee='done';o.waveCup=null
  }
  if(o.join&&o.fetchItem){
   const it=o.fetchItem
@@ -1951,7 +1973,7 @@ function update(dt){
  crossExit()
  roomEvents()
  intro(dt)
- if(current!==1&&current!==7&&!story.locked&&p.hp&&!seated&&!rise&&!lockers.active&&!floors.riding)remarkFrom(reactions.ambient(staff,p,elapsed,canSee))
+ if(current!==1&&current!==7&&!(current===3&&waves.stage>0&&waves.stage<4)&&!story.locked&&p.hp&&!seated&&!rise&&!lockers.active&&!floors.riding)remarkFrom(reactions.ambient(staff,p,elapsed,canSee))
  showMessage=max(0,showMessage-dt)
  crashTime=max(0,crashTime-dt)
  zoom=T.MathUtils.damp(zoom,closeView?1:0,10,dt)
@@ -2004,7 +2026,7 @@ function update(dt){
  p.pos.x=seatX+(exitX-seatX)*step;p.pos.z=T.MathUtils.lerp(seatZ,exitZ,step)+(seatFrom ? .16 : .31)*S(step*PI)}
  if(story.locked&&!seated&&!rise){
   guarded=false
-  if(story.waiting||current===3&&dist(kim)<1.49&&abs(p.pos.x)<.995){x=y=0}
+  if(story.waiting||story.phase==='stung'||story.phase==='reflection'||current===3&&dist(kim)<1.49&&abs(p.pos.x)<.995){x=y=0}
  }
  // A held joystick must not instantly cancel the cup selected on touch.
  if(drinking&&drinking.fromDesk){
@@ -2491,10 +2513,6 @@ function view(){
  planar.update(elapsed,current,!busy&&!screenLoop.limited&&!walkHome.active)
  phone?.hud(story.phase,kim.pos.clone().setY(2.13).project(camera))
  draw(scene,camera)
- if(phone&&pendingImpact){
-  pendingImpact=false
-  phone.impact()
- }
 }
 $('voice').onclick=()=>chat.mute(elapsed)
 document.addEventListener('visibilitychange',()=>{
@@ -2666,7 +2684,6 @@ const phone=document.querySelector?.('#phoneScene')?phoneScene({
  reset:resetInput,stand,ring:()=>{if(chat.enabled)chatPing(audio)},resume:()=>{last=performance.now()}
 }):null
 const cover=document.querySelector?.('#boot')
-let pendingImpact=false
 let openingScreen=!!cover
 let last=performance.now()
 function frame(t){

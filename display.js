@@ -11,8 +11,8 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
   // Bound the pixel workload in both orientations. Keep text at CSS
   // resolution. A lower pixel budget leaves room for the HDR target.
-  const cap=limited?(compact?784:1010):mobile?1160:1540
-  const next=Math.min(limited?1:mobile?1.48:1.65,devicePixelRatio,cap/Math.sqrt(x*y))
+  const cap=limited?(compact?784:1010):mobile?1220:1648
+  const next=Math.min(limited?1:mobile?1.56:1.72,devicePixelRatio,cap/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
   w=x;h=y;ratio=next
   camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
