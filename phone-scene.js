@@ -28,13 +28,15 @@ export function phoneScene({reset,stand,ring,resume}){
   stage('chat');open.hidden=true;thread.hidden=false
   visit.focus({preventScroll:true})
  }
- visit.onclick=()=>{
-  if(step!=='chat')return
-  thread.hidden=true
+ function seek(){
+  if(step!=='alert'&&step!=='chat')return
+  open.hidden=thread.hidden=true
   finish('seek')
   stand()
  }
+ visit.onclick=seek
  return {
+  seek,
   get paused(){return box.open},
   notify(){
    if(step!=='waiting')return

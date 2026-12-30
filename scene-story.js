@@ -1,7 +1,7 @@
 // The office has one opening per playthrough. The notification stays on
 // screen until the player approaches Kim. Only the first banner can be cued independently of the physics clock.
 export function opening(){
- let phase='thought',time=0,clock=0,scolded=false
+ let phase='thought',time=0,clock=0,scolded=false,skipped=false
  const change=to=>{phase=to;time=0}
  function notify(){
   if(phase!=='thought')return
@@ -14,10 +14,25 @@ export function opening(){
   get time(){return time},
   get locked(){return !['counter','brawl'].includes(phase)},
   get waiting(){return phase==='confront'||phase==='strike'},
+  get skipping(){return skipped},
+  get skippable(){return !skipped&&(this.waiting||phase==='stung'||phase==='reflection')},
+  skip(){
+   if(skipped||phase!=='message'&&!this.skippable)return false
+   skipped=true
+   return true
+  },
   step(dt,near){
    clock+=dt;time+=dt
    if(phase==='thought'&&clock>=.72)return notify()
    if(phase==='message'&&near&&time>=1.48){change('confront');return 'complain'}
+   // Keep the actual approach, contact and recoil. Skipping never deals
+   // damage directly or starts another swing if the hook is in flight.
+   if(skipped){
+    if(phase==='confront'&&time>=.36){change('strike');return 'hit'}
+    if(phase==='stung'&&time>=.35||phase==='reflection'){
+     skipped=false;change('counter');return 'tutorial'
+    }
+   }
    if(phase==='confront'&&!scolded&&time>=2.32){
     scolded=true
     return 'scold'

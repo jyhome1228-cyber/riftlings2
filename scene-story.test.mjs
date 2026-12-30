@@ -25,6 +25,41 @@ test('Message, approach, single impact, two seconds of stun, separate reflection
  assert.equal(a.phase,'counter')
  assert.ok(!a.locked&&a.fight()&&!a.fight())
 })
+for(const moment of ['message','confront','scold','strike','stung','reflection']){
+ test('Skip '+moment+' waits for a single live impact and unlocks the counter',()=>{
+  const a=opening()
+  assert.equal(a.skip(),false)
+  a.notify()
+  let hits=0,stuns=0,tutorials=0,used=false
+  function request(){
+   assert.ok(a.skip())
+   assert.ok(!a.skip()&&!a.skippable)
+   used=true
+  }
+  if(moment==='message')request()
+  a.step(4,false)
+  assert.equal(a.phase,'message')
+  assert.equal(a.step(.01,true),'complain')
+  for(let n=0;n<340&&a.phase!=='counter';n++){
+   if(!used&&a.phase===moment)request()
+   const action=a.step(.033,true)
+   if(action==='scold'){
+    assert.equal(used,false)
+    if(moment==='scold')request()
+   }
+   if(action==='hit')hits++
+   if(a.phase==='strike'){
+    assert.ok(a.locked)
+    if(a.time>.35){a.struck();stuns++}
+   }
+   if(action==='tutorial')tutorials++
+  }
+  assert.ok(used)
+  assert.deepEqual([hits,stuns,tutorials],[1,1,1])
+  assert.equal(a.phase,'counter')
+  assert.ok(!a.locked&&!a.skip()&&a.fight()&&!a.skip())
+ })
+}
 function staff(){
  return [{golf:true},{seat:{},responder:true},{seat:{},responder:true},{seat:{},responder:true},{seat:{},responder:true},{seat:{}},{seat:{}},{}].map((o,i)=>({...o,record:{z:i===7?-10:1},home:1,hp:100,seatBlend:!!o.seat,count:0}))
 }

@@ -23,6 +23,8 @@ import {policeResponse} from './police-response.js'
 import {manualAim} from './manual-aim.js'
 import {intercept,tacticalGear,coverStep,sidestep} from './intercept.js'
 import {shieldPose,strikeShield} from './riot-shield.js'
+import {responseDeck,patrolPost,responder,automaticOfficer,suppress,policePower} from './response-units.js'
+import {armResponder,fitResponder,supportPose} from './patrol-kit.js'
 import {entrance} from './commute.js'
 import {cleanerPose,fitCleaner,sheathe,challenge,lunge,bladeContact} from './cleaner.js'
 import {washroomProps,washroomPose} from './washroom-pose.js'
@@ -39,7 +41,8 @@ import {knockdown,tumblePose} from './tumble.js'
 import {mountBook} from './contacts.js'
 import {myNote} from './nicknames.js'
 import {conversation} from './dialogue.js'
-import {serving,setFull,sip,reachableCup,swallow} from './coffee.js'
+import {receptionAlarm,breachSound} from './lobby-assault.js'
+import {serving,setFull,sip,reachableCup,swallow,coffeeReserve} from './coffee.js'
 import {openingAt,throwLane,startFall,shovePose,dropView} from './window-fall.js'
 import {frameShoulder} from './shoulder.js'
 import {makeLens} from './optics.js'
@@ -391,6 +394,7 @@ const occupants=crowd(actor,p,uniform,(base,o)=>{
  outfit(base,o)
  if(o.role==='clean')fitCleaner(base,o)
  tacticalGear(base,o,{mesh,group,oval,batch})
+ fitResponder(base,o)
  dressBoss(base,o,mesh,group,oval,batch)
  base.styles??={}
  for(const node of Object.values(base.styles))node.visible=false
@@ -443,7 +447,50 @@ for(const node of [room,parked,patches,board.root,lockers.root,floors.interiors]
 for(const item of items)if(item.slot)skipHiddenBranch(item.node)
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
-const lobby=lobbyEncounter()
+const lobby=lobbyEncounter(),receptionFight=receptionAlarm()
+let breachNoticeUntil=0
+function crashReception(){
+ // Clients duck and clear the vehicle's path. Guards stay in the fight.
+ if(!lobby.active)witness(p)
+ for(const o of staff){
+  if(!o.client||!o.hp||o.count||o.down||o.swing||o.holding)continue
+  const at=elapsed+.025*(o.i%4),side=o.pos.x>0?1:-1
+  o.flee={at,end:at+1.38,aisle:side,side,stuck:0}
+  o.witness=null;o.time=0;o.nextRemark=at+4
+ }
+ const desk=tables.desks.find(d=>!d.inactive&&d.x===0&&d.z===-39)
+ if(desk)tables.hit({desk,point:new V(1.3,1.1,-39.4),dx:0,dz:1},true,audio)
+ pursue.invalidate()
+ breachSound(audio,true)
+ if(!reduceMotion.matches)motionCue.impact(.97,.4)
+}
+function sendResponse(index,x,z){
+ if(index===0)pursue.invalidate()
+ dismountOfficer(x,z,index)
+}
+function advanceBreach(dt){
+ if(floors.riding||floors.choosing||!p.hp||walkHome.active||crossed)return
+ const tank=floors.breach
+ if(!receptionFight.called&&receptionFight.advance(dt,elapsed,p.pos,
+      p.swing||p.combatUntil>elapsed||p.hit||lobby.active&&guards.some(g=>g.hp&&dist(g)<9))){
+  if(tank.start(shards)){
+   breachNoticeUntil=elapsed+3.98
+   breachSound(audio,false)
+  }
+ }
+ if(receptionFight.called)tank.step(dt,all,crashReception,sendResponse,reduceMotion.matches)
+}
+function lobbyNotice(shown,touch){
+ const panel=$('lobbyCue')
+ const breach=shown&&current===1&&elapsed<breachNoticeUntil&&!crossed&&!walkHome.active
+ const coffee=shown&&!breach&&elapsed<explainUntil&&reserve.count>0
+ hide(panel,!coffee&&!breach)
+ if(panel.hidden)return
+ const kind=breach?'breach':'supply'
+ if(panel.dataset.kind!==kind)panel.dataset.kind=kind
+ hudText($('lobbyCall'),breach?(floors.breach.time<1.78?'정문 돌파  ·  특공대 전차':'특공대 하차 중'):'비상 커피  × '+reserve.count)
+ hudText($('lobbyDetail'),breach?'출입구에서 물러나세요':(touch?'커피 버튼을 눌러':'T를 눌러')+' 체력 80%까지 회복')
+}
 // Reception has its own stock. The office mesh pool is recycled by storeys.
 const reception=[]
 for(const x of [-3.48,3.48]){
@@ -535,7 +582,7 @@ function intro(dt){
   guarded=false;crouch=false;air=0;combo=0
   kim.practice=false
   restClub(club,scene,clubSpot.x,clubSpot.z)
-  kim.msg='박 대리. 이게 최종이야?';kim.time=2.3
+  if(!story.skipping){kim.msg='박 대리. 이게 최종이야?';kim.time=2.3}
   face(kim,p);face(p,kim)
  }else if(action==='scold'){
   kim.msg='로고 키우랬더니 회사 이름을 잘라 먹어?!';kim.time=2.48
@@ -567,6 +614,7 @@ function intro(dt){
 }
 function notifyStory(touch){
  const phase=story.phase,active=current===3&&!ended&&!floors.riding&&!floors.choosing&&p.hp
+ $('skipKim').hidden=!(active&&story.skippable)
  $('clubMarker').hidden=true
  let title=''
  if(active){
@@ -681,6 +729,7 @@ function watch(o,dt){
 const magazine=()=>automatic?80:12
 const reloadTime=()=>(Math.ceil(reload*10)/10).toFixed(1)
 function pistol(o){
+ if(automaticOfficer(o))return armResponder(o)
  if(o===p&&automatic){
   o.gun=createMinigun()
   o.root.add(o.gun)
@@ -695,6 +744,7 @@ function pistol(o){
  o.muzzle=group(o.gun,0,-.206,0)
 }
 function stow(o){
+ if(o.salvo)o.salvo=null
  if(o===p)trigger=fireDrag=null
  o.gun?.removeFromParent();o.gun=o.muzzle=null;o.drawTime=0
 }
@@ -783,6 +833,7 @@ function travel(n){
  $('hit').textContent=''
 }
 function arrive(floor){
+ receptionFight.leave();breachNoticeUntil=0
  detail.reset();wanted=false;patrol.length=0;dispatchAt=dispatchCount=patrolShot=0
  pendingLanding=0
  landingArt=null
@@ -790,6 +841,7 @@ function arrive(floor){
  setDepartment(floor)
  if(current===1)clearReception()
  switchFixtures(current,floor)
+ if(floor===1&&reserve.issue())reserveHintPending=true
  if(floor===1)for(const cup of reception)if(!cup.absent){
   items.push(cup);cup.node.visible=true
  }
@@ -874,16 +926,18 @@ function hitPane(hit,power){
 }
 const traces=[]
 const bullets=bulletEffects(scene)
-function fire(from,to){
+function fire(from,to,burst){
+ if(current===1&&!crossed&&!walkHome.active)receptionFight.engage(elapsed)
  const start=from.muzzle.getWorldPosition(new V())
  // Player shots follow the center of the rendered view. Returning fire
  // is resolved separately so NPC targeting cannot steer the camera.
  const shot=from===p?manualAim(camera,start,npcs,{floors,lockers,walkHome,blocks,player:p,items}):null
- const end=shot?shot.point:to.pos.clone().setY(1.33)
+ const end=shot?shot.point:burst?new V(burst.x,burst.y,burst.z):to.pos.clone().setY(1.33)
  if(shot?.glass)hitPane(shot.glass,1.64)
- bullets.emit(start,end,from===p&&automatic)
+ bullets.emit(start,end,!!burst||from===p&&automatic)
  from.kickback=.14
- thud(audio,'shot',from===p&&automatic?.49:.8)
+ if(burst)thud(audio,from.unit==='heavy'?'heavyShot':'burst',.72)
+ else thud(audio,'shot',from===p&&automatic?.49:.8)
  if(shot){
   if(shot.part==='shield'){
    const o=shot.target
@@ -893,7 +947,7 @@ function fire(from,to){
     notice=o.shieldHP?.56:.96
    }
   }else if(shot.target)damage(p,shot.target,'사격')
- }else if(to.hp&&canSee(from.pos,to.pos))damage(from,to,'사격')
+ }else if((!burst||burst.hit)&&to.hp&&canSee(from.pos,to.pos))damage(from,to,'사격')
 }
 function shoot(){
  if(!gunMode||!p.gun||!p.muzzle||drinking||holding||p.drawTime||p.down||fireWait>0||reload>0||!rounds||!p.hp||p.swing||p.roll||p.dodge||air||floors.riding||floors.choosing||lockers.active||ended)return
@@ -905,7 +959,7 @@ function shoot(){
 }
 // Reinforcements reuse three rigs. The initial security roster alone
 // controls the street exit, so another patrol cannot lock it again.
-const patrol=[]
+const patrol=[],officers=responseDeck()
 let dispatchAt=0,dispatchCount=0,patrolShot=0
 function dispatch(){
  if(!exitClear()||walkHome.active||crossed||!p.hp||floors.riding||floors.choosing)return
@@ -915,23 +969,31 @@ function dispatch(){
   return
  }
  if(elapsed<dispatchAt)return
- let slot=patrol.findIndex(o=>!o.hp&&elapsed>=o.replaceAt)
- if(slot<0){
-  if(patrol.length>=3)return
-  slot=patrol.length
- }
- const old=patrol[slot]
+ const post=patrolPost(patrol,elapsed)
+ if(!post)return
+ const {slot,lane}=post,old=patrol[slot]
  if(old)stow(old)
- const record={police:true,security:true,entering:true,name:'경찰 '+(++dispatchCount),
-  nickname:slot===0?'방패 지원':'112 신고 출동',line:'경찰입니다! 멈추세요!',x:3.48+.52*slot,z:entrance-3.7,
-  hp:94,maxHP:94,coat:0x163659,client:false,shieldBearer:slot===0}
+ const record=responder(officers.next(++dispatchCount),3.48+.52*lane,entrance-3.7,dispatchCount)
  const officer=old?occupants.replaceOfficer(record,old):occupants.add(record)
  patrol[slot]=officer
- pistol(officer);officer.cd=1.75;officer.drawTime=.36
- dispatchAt=elapsed+2.18
+ if(!officer.gun)pistol(officer)
+ officer.cd=automaticOfficer(officer)?1.23:1.75;officer.drawTime=.36
+ dispatchAt=elapsed+1.94
+}
+function dismountOfficer(x,z,index){
+ const previous=patrol.find(o=>o.vehicleIndex===index)
+ if(previous)return previous
+ const record=responder(officers.seat(index),x,z,index+1,index)
+ const o=occupants.add(record)
+ patrol.push(o)
+ if(!o.gun)pistol(o)
+ face(o,p)
+ o.cd=.93+.12*index;o.drawTime=.42;o.msg=o.line;o.time=1.28
+ return o
 }
 function security(o,dt){
  o.moving=false
+ if(o.salvo&&(floors.riding||!p.hp||o.swing||o.hit>.12||o.flight||o.down||crossed))o.salvo=null
  if(floors.riding||!p.hp||o.swing||o.hit>.12||o.flight||o.down)return
  if(o.swat){
   detail.pursue(o,dt,elapsed,wanted&&(crossed||walkHome.active),!dispute.actor&&!p.roll&&!p.dodge&&!p.swing&&!air&&!guarded&&elapsed>=protectedUntil)
@@ -940,7 +1002,7 @@ function security(o,dt){
  if(o.police){
   if(crossed)return
   if(o.entering){
-   const z=o.pos.z+dt*4.96
+   const z=o.pos.z+dt*(o.unit==='heavy'?4.21:5.24)
    if(!route.valid(o.pos.x,z))return
    o.pos.z=z;o.moving=true;o.root.rotation.y=0
    if(z>entrance+.84){
@@ -961,16 +1023,26 @@ function security(o,dt){
  }
  if(o.gun){
   if(o.police){
-   if(!sight||d>10.8){navigate(o,p.pos,dt,5.46);return}
+   const rapid=automaticOfficer(o),heavy=o.unit==='heavy'
+   if(!sight||d>(rapid?13:10.8)){
+    o.salvo=null
+    navigate(o,p.pos,dt,heavy?3.88:5.46)
+    return
+   }
    face(o,p)
-   if(!floors.inCab&&!floors.choosing&&!o.drawTime&&o.cd<=0&&elapsed>=patrolShot&&
-      !p.roll&&!p.dodge&&!p.down&&!p.hit&&elapsed>=protectedUntil){
+   const ready=!floors.inCab&&!floors.choosing&&!o.drawTime&&!p.roll&&!p.dodge&&!p.down&&!lockers.active&&elapsed>=protectedUntil
+   if(rapid){
+    const firing=o.salvo
+    patrolShot=suppress(o,p,elapsed,patrolShot,ready,fire)
+    if(o.salvo)return
+    if(firing&&!heavy)coverStep(o,elapsed)
+   }else if(ready&&o.cd<=0&&elapsed>=patrolShot&&!p.hit){
     fire(o,p);o.cd=1.52+(o.i%3)*.13;patrolShot=elapsed+.65
     o.msg='멈춰!';o.time=.72
     coverStep(o,elapsed)
    }
    if(elapsed<o.strafeUntil)sidestep(o,p,move,dt,elapsed)
-   else if(d>(o.shieldHP?2.26:4.5+(o.i%3)*.68))navigate(o,p.pos,dt,4.38)
+   else if(d>(o.shieldHP?2.26:heavy?3.36:4.5+(o.i%3)*.68))navigate(o,p.pos,dt,heavy?3.14:4.38)
    return
   }
   if(!sight||d>7)navigate(o,p.pos,dt,2.95)
@@ -1610,6 +1682,37 @@ function pick(o,it){
 // H takes a serving directly from a nearby desk or the cup in hand.
 // Return a desk cup to precisely its old transform so it never blocks combat.
 let drinking=null,refreshUntil=0
+const reserve=coffeeReserve()
+let spareCup=null,reserveHintPending=false,explainUntil=0
+function drinkReserve(){
+ if(!reserve.issued||drinking||ended||!p.hp||p.down||p.flight||story.locked||floors.choosing||
+    floors.riding||seated||rise||lockers.active||collar.target||dispute.actor||air||p.roll||p.dodge||roadLoad)return
+ if(!reserve.gain(p)||holding||throwTime||p.swing||pendingThrow){
+  $('hit').textContent=!reserve.count?'비상 커피를 다 마셨습니다':!reserve.gain(p)?'체력이 80% 미만일 때 마실 수 있습니다':holding?'손에 든 물건을 먼저 놓으세요':'동작이 끝나면 마실 수 있습니다'
+  notice=1.35;return
+ }
+ // Reuse a single hand prop. It is never a world pickup or a throwable,
+ // even if the player cancels the drink or is knocked out mid-sip.
+ if(!spareCup){
+  const node=reception[0].node.clone()
+  node.name='비상 커피'
+  scene.add(node)
+  spareCup={node,kind:'coffee',label:'비상 커피',reserve:true,surface:node.children.slice(1,-1)}
+ }
+ const resume=p.club||null
+ if(resume)takeOffClub()
+ freeHands()
+ const cup=spareCup
+ setFull(cup,true)
+ cup.start=p.torso.localToWorld(new V(-.167,.168,.154))
+ cup.rot=p.root.quaternion.clone()
+ cup.node.position.copy(cup.start);cup.node.quaternion.copy(cup.rot)
+ cup.node.visible=true;cup.owner=p
+ holding=cup;selected=null;reachTime=.43
+ guarded=false;combo=0;crouch=chainKick=queueHook=false
+ drinking={cup,reserve:true,resume,t:0,settle:reachTime}
+ thud(audio,'swish',.34)
+}
 function coffeeNear(){
  if(collar.target)return null
  if(p.roll||p.dodge||ended||!p.hp||story.locked||seated||rise||gunMode&&!automatic||lockers.active||air||floors.inCab||
@@ -1641,6 +1744,10 @@ function finishDrink(restore){
  if(!drinking)return
  const {cup,fromDesk,resume}=drinking
  p.drinkPhase=null;drinking=null
+ if(cup.reserve){
+  cup.node.visible=false;cup.owner=null
+  if(holding===cup){holding=null;reachTime=0;pendingThrow=false}
+ }
  if(restore&&fromDesk&&holding===cup){
   cup.node.position.copy(cup.start);cup.node.quaternion.copy(cup.rot)
   cup.owner=holding=null;reachTime=0;pendingThrow=false
@@ -1660,7 +1767,7 @@ function advanceDrink(dt){
  const progress=(d.t-d.settle)/(d.fromDesk?1.29:.94)
  p.drinkPhase=min(1,progress)
  if(progress<.59)return
- const amount=sip(d.cup,p)
+ const amount=d.reserve?reserve.drink(p):sip(d.cup,p)
  if(amount){
   const cup=d.cup
   cup.owner=holding=null
@@ -1670,11 +1777,25 @@ function advanceDrink(dt){
   reachTime=0;pendingThrow=false
   swallow(audio)
   refreshUntil=elapsed+1.52
-  $('healed').textContent='커피  +'+amount+' HP'
+  $('healed').textContent=(d.reserve?'비상 커피':'커피')+'  +'+amount+' HP'
  }
  finishDrink(true)
 }
 function coffeeUI(touch){
+ const bag=$('reserveCoffee')
+ const shown=reserve.issued&&!ended&&p.hp>0&&!floors.riding&&!floors.choosing&&!seated&&!lockers.active&&!roadLoad
+ hide(bag,!shown)
+ if(shown){
+  if(reserveHintPending){reserveHintPending=false;explainUntil=elapsed+4.6}
+  const using=!!drinking?.reserve
+  const state=using?'sip':!reserve.count?'empty':reserve.gain(p)?'ready':'full'
+  if(bag.dataset.state!==state)bag.dataset.state=state
+  hudText($('reserveCount'),'×'+reserve.count)
+  hudText($('reserveText'),using?'마시는 중':'비상 커피')
+  if(using)bag.style.setProperty?.('--sip',Math.min(1,drinking.t/(drinking.settle+.94*.59)))
+ }
+ lobbyNotice(shown,touch)
+
  if(drinking){
   $('sipValue').textContent='마시는 중'
   $('sipHint').textContent='커피'
@@ -1682,7 +1803,7 @@ function coffeeUI(touch){
  }else $('drink').disabled=false
  const cup=drinking?null:coffeeNear()
  const button=$('drink')
- button.hidden=drinking?false:!cup||p.hp>=p.maxHP
+ button.hidden=drinking?!!drinking.reserve:!cup||p.hp>=p.maxHP
  if(cup&&!button.hidden){
   const gain=min(serving,p.maxHP-p.hp)
   $('sipHint').textContent=touch?'커피':'커피 마시기'
@@ -1970,6 +2091,7 @@ function damage(o,k,type,prop=null){
  if(collar.target&&(k===p||k===collar.target))collar.release()
  const punish=o===p&&!prop&&!k.swing&&elapsed<k.openUntil&&(type.endsWith('훅')||type.endsWith('차기')||type==='니킥')
  const defended=!punish&&k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
+ if(current===1&&!crossed&&!walkHome.active&&(k===p||o===p))receptionFight.engage(elapsed)
  const blocked=defended||type!=='사격'&&k===p&&guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting
  const swing=type==='골프채'?weaponSwing(o.swing.weapon,o.swing.style):null
  const rear=o===p&&o.swing?.rear&&type==='오른훅'
@@ -1979,7 +2101,7 @@ function damage(o,k,type,prop=null){
   guardStart=-Infinity
   o.sequence=null;o.cd=max(o.cd,1.24);o.openUntil=elapsed+1.12
  }
- let amount=perfect?0:blocked?1:dive?40:prop?.bulky?(o===p?30:13):o===p?({'내동댕이':28,'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.swing?.power??(o.security?(type==='사격'?(o.swat?4:9):o.boss?10:7):o.join?4:5+(o.i%5))
+ let amount=perfect?0:blocked?1:dive?40:prop?.bulky?(o===p?30:13):o===p?({'내동댕이':28,'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.swing?.power??(o.security?(type==='사격'?policePower(o):o.boss?10:7):o.join?4:5+(o.i%5))
  if(punish){amount+=9;k.openUntil=0}
  k.hp=max(0,k.hp-amount);k.hit=blocked?.12:.34;k.react=type;k.count++;k.guardedHit=!!blocked
  if(rear){k.react='뒤통수';k.guardedHit=false}
@@ -2057,7 +2179,7 @@ function damage(o,k,type,prop=null){
  if(!blocked&&k===p&&holding&&heavy)release(p,true)
  const feel=strikeFeedback(audio,rear?'뒤통수':type==='낚시가방'?'의자':type,{blocked,dive,tool:swing&&o.swing.weapon?.userData.kind,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,style:o.swing?.style,received:k===p})
  // Pausing the entire world for every bullet throttles a continuous burst.
- if(type!=='사격'||o!==p||!automatic)freeze=max(freeze,sweep&&o.swing.struck>1?.026:feel.stop)
+ if(type!=='사격'||!(o===p&&automatic||automaticOfficer(o)))freeze=max(freeze,sweep&&o.swing.struck>1?.026:feel.stop)
  hitCue(o,k,feel,blocked)
  $('hit').textContent=(k===p?'피격':dive?'드롭킥':o.swing?.running&&!prop?'러닝 '+type:type)+'  −'+amount;notice=.53
  if(sweep&&o.swing.struck>1){
@@ -2095,6 +2217,7 @@ const basePose=createPose({p,dist,state:()=>({seated,seating,rise,crouch,air,gun
 function pose(o,dt){
  basePose(o,dt)
  if(o.shield)shieldPose(o,elapsed)
+ if(automaticOfficer(o))supportPose(o,elapsed)
  if(o===p&&o.swing?.link&&o.swing.t<.22){
   const w=1-T.MathUtils.smoothstep(o.swing.t,0,.22),link=o.swing.link
   for(const [joint,q] of link.rotations)joint.quaternion.slerp(q,w)
@@ -2528,7 +2651,7 @@ function update(dt,moreSteps=false){
  }
  if(current===1){
   if(!walkHome.active&&route.complete&&route.inside&&p.hp){comeHome();return}
-  dispatch();walkHome.update(dt,elapsed)
+  advanceBreach(dt);dispatch();walkHome.update(dt,elapsed)
   if((crossed||walkHome.active)&&gunMode)wanted=true
   detail.update(wanted&&(crossed||walkHome.active)&&p.hp,walkHome.active,elapsed)
  }
@@ -3119,7 +3242,8 @@ function view(){
  camera.updateMatrixWorld()
  const currentSpeaker=chat.current?.who
  const hideGuide=!!(touch&&(innerWidth<685||innerHeight<430||!!currentSpeaker||!!attacking||!!chat.current||!$('objective').hidden)||ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||phone?.paused||story.phase==='thought')
- if(fieldGuide.hidden!==hideGuide)fieldGuide.hidden=hideGuide
+ const hideDuringDialogue=hideGuide||story.waiting||story.phase==='stung'||story.phase==='reflection'
+ if(fieldGuide.hidden!==hideDuringDialogue)fieldGuide.hidden=hideDuringDialogue
  showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
   currentSpeaker||story.phase==='stung'||story.phase==='reflection'||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused))
  let used=[]
@@ -3263,8 +3387,23 @@ directory.onclose=()=>{
  $('contacts').blur()
  last=performance.now()
 }
+function skipKimDialogue(){
+ if(openingScreen||pause.active||directory.open||guide.open||ended||current!==3||!p.hp)return
+ if(!phone?.paused&&!story.skippable||!story.skip())return
+ kim.time=kim.voiceUntil=0;kim.msg=''
+ if(phone?.paused)phone.seek()
+ else resetInput()
+}
+$('skipPhone').onclick=$('skipKim').onclick=skipKimDialogue
 onkeydown=e=>{
- if(roadLoad||openingScreen||pause.key(e)||phone?.paused)return
+ if(roadLoad||openingScreen||pause.key(e))return
+ if((e.code==='Enter'||e.code==='NumpadEnter')&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&
+    !directory.open&&!guide.open&&(phone?.paused||story.skippable)){
+  e.preventDefault()
+  if(!e.repeat)skipKimDialogue()
+  return
+ }
+ if(phone?.paused)return
  if(windowFallActive())return
  if(ended){
   if(!e.repeat&&['KeyE','Enter','Space'].includes(e.code)){e.preventDefault();location.reload()}
@@ -3285,7 +3424,8 @@ onkeydown=e=>{
   case 'KeyF':quickItem();break
   case 'KeyU':weaponKey();break
   case 'KeyR':cycleItem();break
-  case 'KeyT':turnStrike();break
+  case 'KeyT':if(air||!reserve.issued)turnStrike();else drinkReserve();break
+  case 'KeyY':turnStrike();break
   case 'KeyQ':raiseGuard();break
   case 'KeyE':if(!seated||ended)interact();break
   case 'KeyC':sitKey();break
@@ -3420,6 +3560,8 @@ $('weaponAction').onpointerdown=weaponKey
 $('weaponAction').onclick=e=>{if(e.detail===0)weaponKey()}
 $('seatAction').onclick=e=>{if(e.detail===0)sitKey()}
 $('drink').onpointerdown=e=>{e.preventDefault();drinkCoffee()}
+$('reserveCoffee').onpointerdown=e=>{e.preventDefault();e.stopPropagation?.();drinkReserve()}
+$('reserveCoffee').onclick=e=>{if(e.detail===0)drinkReserve()}
 $('next').onpointerdown=cycleItem
 $('turn').onpointerdown=turnStrike
 $('quickItem').onpointerdown=quickItem
@@ -3558,7 +3700,8 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
 
 // Read-only route diagnostics. No simulation or drawing controls.
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
- equipment:(p.gun||slung)?.name||'',slung:!!slung,reticle:!$('aim').hidden,collapsed:tables.desks.filter(d=>d.level===2&&!d.inactive).length,
+ breached:!!floors.breach?.broken,team:patrol.filter(o=>o.vehicleTeam&&o.hp).map(o=>o.unit),
+ coffees:reserve.count,emergencySip:!!drinking?.reserve,equipment:(p.gun||slung)?.name||'',slung:!!slung,reticle:!$('aim').hidden,collapsed:tables.desks.filter(d=>d.level===2&&!d.inactive).length,
  settled:npcs.filter(o=>!o.hp&&(o.settled||o.rest)).length,
  attackers:staff.filter(o=>o.hp&&o.count).map(o=>[o.name,o.fetchItem?.label,o.holding?.label,o.swing?.type,o.passes||0]),
  thrown:items.filter(it=>it.thrower&&!it.dropped&&!it.debris).map(it=>[it.thrower.name,it.label,it.elapsed]),

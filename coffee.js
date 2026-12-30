@@ -37,3 +37,23 @@ export function swallow(ctx){
   osc.start(at);osc.stop(at+.1)
  }
 }
+
+// The three carried servings belong to a run, not to a room's props.
+// Charge a serving only once the rim reaches the player's mouth.
+export function coffeeReserve(){
+ let issued=false,remaining=0
+ function issue(){
+  if(issued)return false
+  issued=true;remaining=3;return true
+ }
+ function gain(p){
+  if(!remaining||p.hp<=0)return 0
+  return Math.max(0,Math.floor(p.maxHP*.8)-p.hp)
+ }
+ function drink(p){
+  const hp=gain(p)
+  if(hp){p.hp+=hp;remaining--}
+  return hp
+ }
+ return {issue,gain,drink,get issued(){return issued},get count(){return remaining}}
+}

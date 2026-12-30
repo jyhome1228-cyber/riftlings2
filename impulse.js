@@ -64,6 +64,7 @@ export function thud(audio,type,amount=1){
    tap:[158,28,.62,.28,.08],hook:[127,23,.83,.49,.18],
    leg:[89,17,.71,.65,.16],land:[65,13,.49,.58,.3],
    swish:[278,14,.04,.006,.4],metal:[348,27,.48,.4,.34],
+   burst:[154,29,.99,.48,.31],heavyShot:[87,18,.92,.57,.49],
    shot:[109,15,.85,.49,.48],wood:[182,26,.45,.38,.22]
   })[type]||[110,22,.48,.49,.24]
   const rate=audio.sampleRate,length=type==='swish'?.19:.51
