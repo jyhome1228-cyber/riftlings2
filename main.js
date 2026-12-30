@@ -1,3 +1,4 @@
+import {phoneScene} from './phone-scene.js'
 import {titles as showOpening,chatPing} from './opening-screen.js'
 import {planarReflections} from './reflections.js'
 import {catchImpact,impactPose} from './impact-pose.js'
@@ -433,7 +434,7 @@ function intro(dt){
  const close=!rise&&!seated&&dist(kim)<1.49&&abs(p.pos.x)<.995
  const action=story.step(dt,close)
  if(action==='notify'){
-  if(chat.enabled)chatPing(audio)
+  phone?.notify()
  }else if(action==='complain'){
   guarded=false;crouch=false;air=0;combo=0
   kim.practice=false
@@ -469,6 +470,7 @@ function notifyStory(touch){
  $('clubMarker').hidden=true
  let title=''
  if(active){
+  if(phase==='message'&&phone)title=touch?'김 부장을 찾아가세요  ·  왼쪽 스틱으로 이동':'김 부장을 찾아가세요  ·  W A S D 이동'
   if(phase==='message')$('tip').textContent=seated?(touch?'터치해서 일어나기':'C  의자에서 일어나기'):touch?'김 부장에게 다가가세요':'골프 연습 중인 김 부장에게 다가가세요'
   if(story.waiting)$('tip').textContent=''
   if(phase==='counter'&&story.time<5&&!interaction())$('tip').textContent=touch?'훅  ·  발차기':'좌클릭  훅    우클릭  발차기'
@@ -484,8 +486,11 @@ function notifyStory(touch){
  }
  if(current===1&&!floors.riding&&!ended&&!walkHome.active&&exitClear())title=p.pos.z>entrance?(touch?'상점가로 가려면 정문 앞에서 건물 밖으로  ·  직진하면 새봄빌라':'정문 앞에서 E로 상점가 선택  ·  직진하면 새봄빌라'):''
  const guide=$('counterKeys')
- guide.hidden=!(active&&phase==='counter'&&story.time<5.8&&!p.swing&&!holding&&!p.club&&!drinking)
- if(!guide.hidden)guide.dataset.input=touch?'touch':'keys'
+ guide.hidden=!(active&&phase==='counter'&&!p.swing&&!holding&&!p.club&&!drinking)
+ if(!guide.hidden){
+  guide.dataset.input=touch?'touch':'keys'
+  if(phone)guide.querySelector('small').textContent=touch?'훅 버튼':'마우스 왼쪽 클릭'
+ }
  $('mission').hidden=!title
  $('mission').textContent=title
  const tool=!collar.target&&!ended&&!holding&&!drinking&&!gunMode&&(nearWeapon()||nearWeapon(5))
@@ -728,6 +733,9 @@ const mechanism=type=>type==='arrive'||type==='select'?liftChime(audio,type):doo
 // Doors and the lift remain usable without dropping what is in your hand.
 function grabCandidate(){
  if(collar.target||selected||p.down||p.swing||p.roll||p.dodge||air||drinking||throwTime||p.drawTime||p.pocket||floors.inCab||crossed)return
+ const follow=npcs.filter(k=>k.hookUntil>elapsed)
+ const comboTarget=follow.length&&collarTarget(p,follow,yaw,blocks,canSee,false,true)
+ if(comboTarget)return comboTarget
  const club=clubNear()
  const priority=club&&nearWeapon()?.node.userData.kind!=='bat'||nearestItem()?.kind==='coffee'
  if(club&&nearWeapon()?.node.userData.kind==='golf'&&current===3&&story.phase==='counter'&&story.time<.82)return
@@ -1038,7 +1046,8 @@ function strike(right){
  if(windowFallActive()||ended)return
  if(collar.target){
   if(right)return collar.release()
-  return attemptWindowThrow()
+  if(!attemptWindowThrow())collar.slam()
+  return
  }
  if(p.swing?.dive)return
  if(p.club&&!air){
@@ -1521,13 +1530,14 @@ function damage(o,k,type,prop=null){
  const swing=type==='골프채'?weaponSwing(o.swing.weapon,o.swing.style):null
  const rear=o===p&&o.swing?.rear&&type==='오른훅'
  const dive=o===p&&o.swing?.dive&&(type==='발차기'||type==='날아차기')&&!prop
- const amount=blocked?1:dive?40:prop?.bulky?(o===p?30:13):o===p?({'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.security?(type==='사격'?9:7):o.join?4:5+(o.i%5)
+ const amount=blocked?1:dive?40:prop?.bulky?(o===p?30:13):o===p?({'내동댕이':28,'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18,'사격':26})[type]+(o.swing?.running&&!prop?4:0):o.security?(type==='사격'?9:7):o.join?4:5+(o.i%5)
  k.hp=max(0,k.hp-amount);k.hit=blocked?.12:.34;k.react=type;k.count++;k.guardedHit=!!blocked
  if(rear){k.react='뒤통수';k.guardedHit=false}
  if(k.routine)k.routine.root.visible=false
  if(k!==p)k.time=2.3
  if(o===kim&&k===p&&story.phase==='strike'){
   story.struck()
+  pendingImpact=true
  }
  if(k!==p){
   if(k.seatBlend&&!k.riseAt)k.riseAt=rear?1.32:1.07
@@ -1549,7 +1559,7 @@ function damage(o,k,type,prop=null){
  if(k.flee)k.flee=null
  const heavy=type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
  k.pushAngle=a;k.lost=false;k.search=null
- const fall=o===p&&!blocked&&(dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
+ const fall=o===p&&!blocked&&(type==='내동댕이'?'hook':dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
  if(o===p)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
  const kinetic=k!==p&&(!k.security||fall)&&!k.seatBlend&&type!=='사격'&&!blocked
  if(kinetic){
@@ -1577,6 +1587,7 @@ function damage(o,k,type,prop=null){
   }
   if(prop?.kind==='chair')flight.range+=.76
   if(prop?.kind==='laptop')flight.range+=.28
+  if(type==='내동댕이'){flight.range=.91;flight.duration=.37}
   if(dive){flight.range=3.73;flight.duration=.62}
   else if(o.swing?.running&&!prop)flight.range+=.38
   // Hand a knockout to the joints during the initial recoil instead of
@@ -2001,7 +2012,7 @@ function update(dt){
   if(drinking.released&&abs(x)+abs(y)>.28)finishDrink(true)
  }
  advanceDrink(dt)
- collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,fast:sprintKey(),yaw,valid:carryClear}:null)
+ collar.step(dt,move,canSee,confront,collar.target?{x,y,moving:hypot(x,y)>.12,fast:sprintKey(),yaw,valid:carryClear}:null,k=>damage(p,k,'내동댕이'))
  if(collar.target)guarded=false
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
  const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime&&!p.pocket)
@@ -2472,13 +2483,18 @@ function view(){
  }
  const falling=windowFallActive()
  const busy=ended||falling||floors.choosing||floors.riding||lockers.active||!p.hp
- updateContext({player:p,level:current,camera,touch,held:collar.target,releasing:collar.releasing,
+ updateContext({player:p,level:current,camera,touch,held:collar.target,releasing:collar.releasing,slamming:collar.slamming,
   opening:busy||current===1||z<3.95?null:nearbyOpening(),
-  ready:!!(collar.target&&!collar.releasing&&canWindowThrow()),falling,ended:ended&&!won,fell:playerFell(),busy})
+  ready:!!(!collar.slamming&&collar.target&&!collar.releasing&&canWindowThrow()),falling,ended:ended&&!won,fell:playerFell(),busy})
  refreshSun(elapsed,current,sun.target.position,screenLoop.limited)
  draw.prepare?.(screenLoop.limited)
  planar.update(elapsed,current,!busy&&!screenLoop.limited&&!walkHome.active)
+ phone?.hud(story.phase,kim.pos.clone().setY(2.13).project(camera))
  draw(scene,camera)
+ if(phone&&pendingImpact){
+  pendingImpact=false
+  phone.impact()
+ }
 }
 $('voice').onclick=()=>chat.mute(elapsed)
 document.addEventListener('visibilitychange',()=>{
@@ -2519,6 +2535,7 @@ directory.onclose=()=>{
  last=performance.now()
 }
 onkeydown=e=>{
+ if(phone?.paused)return
  if(windowFallActive())return
  if(ended){
   if(!e.repeat&&['KeyE','Enter','Space'].includes(e.code)){e.preventDefault();location.reload()}
@@ -2645,11 +2662,15 @@ $('evade').onpointerdown=()=>evade(joyX<-.18?-1:1)
 $('jump').onpointerdown=jump
 $('jab').onpointerdown=()=>strike(false)
 $('special').onpointerdown=()=>strike(true)
+const phone=document.querySelector?.('#phoneScene')?phoneScene({
+ reset:resetInput,stand,ring:()=>{if(chat.enabled)chatPing(audio)},resume:()=>{last=performance.now()}
+}):null
 const cover=document.querySelector?.('#boot')
+let pendingImpact=false
 let openingScreen=!!cover
 let last=performance.now()
 function frame(t){
- if(directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
+ if(phone?.paused||directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
  if(!screenLoop.begin()){requestAnimationFrame(frame);return}
  const redrawing=screenLoop.resetTime()
  if(redrawing)last=t
@@ -2688,7 +2709,7 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
   if(document.hidden||guide.open||directory.open){setTimeout(cue,300);return}
   if(story.notify()){
    chat.update(elapsed,story,p,kim,npcs,dist,canSee,false,current)
-   if(chat.enabled)chatPing(audio)
+   phone?.notify()
   }
  }
  setTimeout(cue,1150)

@@ -7,14 +7,14 @@ const goal=new Vector3(),pole=new Vector3()
 
 // A candidate must be standing in a clear strip directly in front of the
 // player's chest. The camera may turn independently during a hold.
-export function collarTarget(p,people,yaw,blocks,clear,priority=false){
- let best=null,limit=priority?.634:.812
+export function collarTarget(p,people,yaw,blocks,clear,priority=false,follow=false){
+ let best=null,limit=follow?1.48:priority?.634:.812
  const dx=sin(yaw),dz=-cos(yaw)
  for(const o of people){
   if(!o.hp||o.role||o.seatBlend||o.riseAt||o.down||o.flight||o.holding||o.throwTime||
     o.gun||o.club||o.pocket||o.swing?.airborne||o.recoil>0||o.practice)continue
   const x=o.pos.x-p.pos.x,z=o.pos.z-p.pos.z,d=Math.hypot(x,z)
-  if(d<.436||d>limit||x*dx+z*dz<d*(priority?.95:.86)||!clear(p.pos,o.pos))continue
+  if(d<.436||d>limit||x*dx+z*dz<d*(follow?.72:priority?.95:.86)||!clear(p.pos,o.pos))continue
   // Chairs and desks are not part of the opaque-wall visibility test.
   if(blocks.some(([a,b,w,h])=>{
    const t=MathUtils.clamp(((a-p.pos.x)*x+(b-p.pos.z)*z)/(d*d),0,1)
@@ -45,25 +45,48 @@ function hold(o,l,point,weight,grip){
 
 export function collarHold(p){
  let target=null,t=0,fall=0,releaseAt=null,latched=false,until=1.73,travel=0,stride=0,pace=0,run=0
- const release=()=>{if(target&&releaseAt===null)releaseAt=t}
+ let queued=false,cast=0,closing=false
+ function release(){if(target&&releaseAt===null){releaseAt=t;queued=false;cast=0}}
+ function slam(){if(target&&releaseAt===null)queued=true}
  function reset(){
   if(target){
    target.moving=false
    target.cd=max(target.cd||0,.47)
   }
-  target=null;t=fall=0;releaseAt=null;latched=false;until=1.73;travel=stride=pace=run=0
+  target=null;queued=closing=false;cast=0;t=fall=0;releaseAt=null;latched=false;until=1.73;travel=stride=pace=run=0
  }
  function start(o){
   if(!o||target)return
   target=o
+  closing=p.pos.distanceTo(o.pos)>.812
   o.swing=o.witness=null
   o.moving=p.moving=false
   p.sprinting=false
  }
- function step(dt,move,clear,latch,drive){
+ function step(dt,move,clear,latch,drive,impact){
   const k=target
   if(!k)return
   if(!p.hp||!k.hp||k.flight||k.down){reset();return}
+  if(closing&&releaseAt===null){
+   const d=p.pos.distanceTo(k.pos)
+   if(!clear(p.pos,k.pos)||d>1.5||t>.42){reset();return}
+   if(d>.8){
+    const a=atan2(k.pos.x-p.pos.x,k.pos.z-p.pos.z)
+    turn(p,a,min(1,dt*24))
+    const ds=min(3.5*dt,d-.74)
+    move(p,sin(a)*ds,cos(a)*ds)
+    p.moving=true;t+=dt;return
+   }
+   closing=false;t=0;p.moving=false
+  }
+  if(queued&&latched&&t>=.54&&clear(p.pos,k.pos)){
+   cast+=dt
+   if(cast>=.36){
+    reset()
+    impact?.(k)
+   }
+   return
+  }
   if(t>=until||!clear(p.pos,k.pos)||p.pos.distanceTo(k.pos)>.86)release()
   if(releaseAt===null){
    t+=dt
@@ -109,11 +132,12 @@ export function collarHold(p){
   }
  }
  function pose(time){
-  if(!target)return
+  if(!target||closing)return
   const k=target
   const reach=ss(t,.009,.218)*(1-ss(fall,.174,.357))
   const bendKnees=ss(t,.024,.205)*(1-ss(t,.205,.552))*(1-ss(fall,0,.312))
   const up=ss(t,.217,.579)*(1-ss(fall,0,.232))
+  const pull=ss(cast,0,.14)*(1-ss(cast,.14,.32)),drive=ss(cast,.14,.36)
   const struggle=sin(t*16)*up
   const running=run*(1-ss(fall,0,.25))
   const gait=stride*(1-ss(fall,0,.213)),cycle=travel
@@ -131,6 +155,14 @@ export function collarHold(p){
   k.torso.rotation.set(lerp(k.torso.rotation.x,.076-.134*up-.057*running,reach),.039*struggle+.032*sin(cycle)*running,k.torso.rotation.z*(1-reach))
   k.head.rotation.x=lerp(k.head.rotation.x,-.177+.378*up+.051*struggle,reach)
   k.head.rotation.y=lerp(k.head.rotation.y,.125*struggle,reach)
+  if(cast){
+   p.body.position.y+=.046*pull-.138*drive
+   p.torso.rotation.x+=.61*drive-.15*pull
+   p.torso.rotation.y+=.32*pull-.48*drive
+   k.body.position.y+=.046*pull-.192*drive
+   k.torso.rotation.x-=.26*drive
+   k.torso.rotation.z+=.18*drive
+  }
   for(const l of p.limbs){
    const j=l.j
    const lift=max(0,j*sin(cycle))*gait
@@ -149,5 +181,5 @@ export function collarHold(p){
   p.expression(time,.68*reach)
   k.expression(time,0,.44*up,k.msg||false,k.speechLevel)
  }
- return {get running(){return run>.45},get latched(){return latched},get target(){return target},get releasing(){return releaseAt!==null},start,step,pose,release,reset}
+ return {get running(){return run>.45},get latched(){return latched},get target(){return target},get releasing(){return releaseAt!==null},get slamming(){return queued},start,step,pose,release,slam,reset}
 }

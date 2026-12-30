@@ -4,7 +4,7 @@ export function contextHUD($,body,again){
  const toggle=(id,on)=>body.classList.toggle(id,!!on)
  button.onclick=again
  function label(id,text){const n=$(id);if(n.textContent!==text)n.textContent=text}
- function show({player,level,camera,touch,held,releasing,opening,ready,falling,ended,fell,busy}){
+ function show({player,level,camera,touch,held,releasing,slamming,opening,ready,falling,ended,fell,busy}){
   toggle('hurt',player.hp<=32)
   toggle('falling',falling)
   toggle('finished',ended)
@@ -22,11 +22,11 @@ export function contextHUD($,body,again){
   if(busy)return
   if(held){
    label('gripName',held.name)
-   label('gripMove',releasing?'내려놓는 중':ready?'창밖으로 던지기':opening?'깨진 창을 향해 이동':'멱살 잡음')
-   label('gripKey',ready?touch?'던지기':'좌클릭':touch?'스틱':'WASD')
+   label('gripMove',releasing?'내려놓는 중':ready?'창밖으로 던지기':slamming?'내동댕이치는 중':'내동댕이치기')
+   label('gripKey',touch?ready?'던지기':'내동댕이':'좌클릭')
    $('gripKey').hidden=!!releasing
-   $('jab').disabled=!ready
-   label('jab','던지기')
+   $('jab').disabled=!!(releasing||slamming)
+   label('jab',ready?'던지기':'내동댕이')
   }else $('jab').disabled=false
   if(!opening)return
   const x=opening.x-player.pos.x,z=opening.z-player.pos.z

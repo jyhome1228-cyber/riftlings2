@@ -397,7 +397,7 @@ test('Touch actions: club drop and pickup, grounded spin, airborne kick, dodge a
 for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through Kim’s hit and two hooks, drink and restore a single cup',()=>{
  const {byId,state,step,until,walk,stop,use,hit,tap,key,up}=session(mobile)
  const drink=()=>mobile?byId('drink').onpointerdown({preventDefault(){}}):tap('KeyH')
- assert.equal(state().chat.current.who,state().p)
+ assert.equal(state().chat.current,null)
  use();step(39)
  walk(true);until(s=>s.story.phase==='message')
  // Allow a slight off-centre input just before Kim's first swing.
@@ -409,8 +409,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  until(s=>s.story.phase==='counter')
  assert.equal(state().p.hp,94)
  assert.equal(byId('drink').hidden,false)
- assert.equal(byId('channel').textContent,'속마음')
- assert.match(byId('words').textContent,/아\.\. 진짜 아프다.*그냥 다 패버릴까/)
+ assert.equal(byId('notification').hidden,true)
  assert.equal(byId('counterKeys').hidden,false)
  assert.equal(byId('counterKeys').dataset.input,mobile?'touch':'keys')
  assert.equal(state().yaw,look)
@@ -1304,4 +1303,22 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | A group receives
  assert.ok(p.hp<health,'attack reaches the player')
  const angles=[...bearings.values()]
  assert.ok(angles.some(a=>angles.some(b=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))>1.1)), 'separate actual attack bearings '+angles)
+})
+
+for(const mobile of [false,true])test((mobile?'Mobile':'PC')+' opening hook to collar slam',()=>{
+ const {state,until,counter,hit,step,use}=session(mobile)
+ counter()
+ const {kim}=state()
+ hit()
+ until(s=>s.story.phase==='brawl')
+ const hp=kim.hp
+ until(s=>s.action==='grab'&&!s.p.swing,40)
+ use()
+ until(s=>s.action==='letGo',10)
+ step(24)
+ hit()
+ until(()=>kim.down>0,25)
+ assert.equal(kim.hp,hp-28)
+ assert.equal(kim.react,'내동댕이')
+ assert.notEqual(state().action,'letGo')
 })

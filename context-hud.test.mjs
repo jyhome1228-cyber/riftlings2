@@ -19,7 +19,8 @@ test('A broken bay warns on approach, offers throw only with a clear lane and cl
  assert.equal($('edgeRange').textContent,'2.0 m')
  const held={name:'고 대리'}
  render({...scene,opening,held})
- assert.ok($('jab').disabled&&state.gripping)
+ assert.ok(!$('jab').disabled&&state.gripping)
+ assert.equal($('jab').textContent,'내동댕이')
  assert.equal($('gripName').textContent,held.name)
  render({...scene,opening,held,ready:true,touch:false})
  assert.equal($('gripKey').textContent,'좌클릭')

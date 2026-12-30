@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=20.1.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=20.2.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -460,7 +460,7 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  #edgeHint{font-size:11px;padding:5px 7px;gap:4px}
  #edgeRange{display:none}
  .gripping #jab:disabled{display:none}
- .gripping:not(.throwReady) #sit{grid-area:3/2/4/4}
+ .gripping:not(.throwReady) #sit{grid-area:2/2/3/4}
 }
 @media(max-width:660px) and (max-height:540px){#gripName{display:none}}
 @media(prefers-reduced-motion:no-preference){
@@ -525,6 +525,55 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  <div class="script"><time datetime="17:59">PM 05:59</time><p aria-live="polite"></p></div>
  <button type="button" disabled>사무실 준비 중…</button>
 </div>
+<style>
+#phoneScene{padding:0;border:none;background:none;color:#172330;width:min(380px,90vw);max-height:94dvh;overflow:auto;letter-spacing:-.03em}
+#phoneScene::backdrop{background:#051225af}
+#phoneScene button{font-size:16px;font-weight:750;background:#ffe347;color:#192031;min-height:50px;width:100%;border:0}
+#phoneScene button:focus-visible{outline:3px solid white;outline-offset:-4px}
+#phoneScene button:active{filter:brightness(.94)}
+#phoneScene svg{width:44px;height:44px;background:#b3cadb;border-radius:40%}
+#phoneOpen{padding:24px 16px;display:grid;justify-items:center;gap:10px;box-shadow:inset 0 -4px #e5be28}
+#phoneOpen strong{background:#382620;color:#ffe347;border-radius:50%;padding:14px 18px;font-size:21px;position:relative;margin-bottom:6px}
+#phoneOpen strong:after{content:'';position:absolute;bottom:-3px;left:12px;border-style:solid;border-width:11px 10px 0 0;border-color:#382620 transparent transparent;transform:skew(-20deg)}
+#phoneOpen span{font-size:14px;font-weight:550}
+#phoneOpen b{margin-top:4px;padding:10px 28px;background:#342824;color:white}
+#thread{background:#b6ccdc}
+#thread>div{display:flex;align-items:center;gap:10px;background:#f9fbfd;padding:13px 19px;font-size:17px}
+#thread small{margin-left:auto;font-size:12px;font-weight:500;color:#445569}
+#thread p{background:white;font-size:16px;line-height:1.5;font-weight:550;width:fit-content;margin:8px 12px 8px 24px;padding:10px 14px;border-radius:0 12px 12px;position:relative}
+#thread p:before{content:'';position:absolute;top:0;left:-8px;border-top:9px solid white;border-left:9px solid transparent}
+#thread p:first-of-type{margin-top:23px}
+#thread p:last-of-type{margin-bottom:28px}
+#phoneScene[data-step=stun]::backdrop,#phoneScene[data-step=reflect]::backdrop{background:radial-gradient(ellipse,#14233715,#06101be8);backdrop-filter:blur(4px) grayscale(.92)}
+#phoneScene[data-step=reflect]::backdrop{background:#061221ae;backdrop-filter:blur(2px) grayscale(.55)}
+#innerVoice{text-align:center;color:white;font-size:clamp(18px,4vw,25px);font-weight:650;line-height:1.65;text-shadow:0 2px 10px #06101b}
+#innerVoice b{color:#ffda83}
+body:has(#phoneScene[open]) :is(.notices,.tag,#tip,#markerKim,#actions,#grip,#seatAction,#stick,nav,header,aside,footer){visibility:hidden}
+#phoneScene[data-step=stun] #innerVoice{visibility:hidden}
+#counterKeys{padding:12px 14px;font-size:16px;border:0;background:#ffcf70;color:#142236;text-align:center}
+#counterKeys small{font-size:13px}
+body[data-call=seek] #mission{background:#ffcf70;color:#142236}
+body[data-call=counter] #jab{background:#ffcf70;color:#142236;box-shadow:0 0 0 2px #fff}
+body[data-call=seek] #markerKim{display:block}
+#markerKim{display:none;position:fixed;z-index:4;pointer-events:none;background:#ffcf70;color:#142236;padding:6px 12px;transform:translate(-50%,-100%);font-weight:800}
+#markerKim:after{content:'';position:absolute;left:calc(50% - 6px);top:100%;border:6px solid transparent;border-top-color:#ffcf70}
+body[data-call=seek] .tag,body[data-call=counter] #tip,body[data-call=counter] .tag,body[data-call=seek] #tip{display:none!important}
+@media(max-height:460px){#thread>div{padding:7px 16px}#thread p:first-of-type{margin-top:14px}#thread p:last-of-type{margin-bottom:16px}#thread p{font-size:15px;padding:7px 12px}#counterKeys{font-size:14px;padding:8px}#phoneOpen{padding:16px}}
+@media(prefers-reduced-motion:no-preference){#phoneOpen{animation:ringIn .38s ease-out}#innerVoice:not([hidden]){transition:opacity .25s}#phoneScene[data-step=stun] #innerVoice{opacity:0}#thread p{animation:lineIn .2s ease-out both}#thread p+p{animation-delay:.38s}}
+@keyframes ringIn{0%{transform:scale(.88)}40%{transform:rotate(-2deg)}70%{transform:rotate(2deg)}}
+@keyframes lineIn{from{opacity:0;transform:translateY(6px)}}
+</style>
+<dialog id="phoneScene" aria-label="박 대리의 퇴근 1분 전">
+ <button id="phoneOpen"><strong>카톡!</strong><span>김 부장님이 메시지를 보냈습니다.</span><b>카톡 눌러 열기</b></button>
+ <section id="thread" hidden>
+  <div><b>김 부장</b><small>오후 5시 59분</small></div>
+  <p>박 대리, 이걸 시안이라고 보냈어?</p>
+  <p>지금 당장 내 자리로 와.</p>
+  <button id="goKim">김 부장 찾아가기</button>
+ </section>
+ <div id="innerVoice" hidden>아.. 개아프네.<br>진짜 회사 다니기 싫다..<br><b>다 부숴버릴까?</b></div>
+</dialog>
+<div id="markerKim">김 부장</div>
 <div class="notices">
 <section id="notification" hidden role="status" aria-live="polite" aria-atomic="true">
  <svg class="profile" id="profile" viewBox="0 0 48 48" aria-hidden="true">
@@ -540,10 +589,7 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  </svg>
  <div class="words"><div><strong id="speaker"></strong><small id="channel"></small></div><p id="words"></p></div>
 </section>
-<div id="counterKeys" hidden>
- <span><kbd>좌클릭</kbd>훅</span><span><kbd>우클릭</kbd>발차기</span><span><kbd>Space</kbd> 후 <kbd>T</kbd>회전킥</span>
- <b>훅 · 발차기 · 점프 후 회전킥</b>
-</div>
+<div id="counterKeys" hidden>부장을 한 대 쳐보세요<small></small></div>
 <div id="mission" hidden></div></div>
 <div id="clubMarker" hidden>골프채</div>
 <button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><kbd>H</kbd><span id="sipHint"></span><small id="sipValue"></small></button>
@@ -619,6 +665,6 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 </style>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=20.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=20.2.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

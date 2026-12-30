@@ -3,7 +3,7 @@ import {makeBabble} from './babble.js'
 const $=id=>document.getElementById(id)
 const palettes=['#eed5ae','#bbd9df','#b9ceec','#c2dcd0','#e8c5bf','#d5c8e3']
 const summons='박 대리, 이걸 시안이라고 보냈어? 지금 당장 내 자리로 와.'
-const reply='아.. 진짜 아프다.. 나도 진짜 한 대 패고 아.. 그냥 다 패버릴까?'
+
 
 // One active line, one voice. During simultaneous reactions, the victim's
 // reaction wins over nearby exclamations. Don't build a backlog of old lines.
@@ -76,11 +76,11 @@ export function conversation(){
   if(phase!==stage){
    stage=phase
    if(phase==='counter'){
-    p.msg=reply;p.time=4.95
-    show(p,reply,now,p.time,'속마음',5)
+    stop()
+    p.time=0
    }else if(phase==='message'){
     p.time=0
-    show(kim,summons,now,Infinity,'카카오톡 · 지금',5,true)
+    if(!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'카카오톡 · 지금',5,true)
    }else if(phase==='confront'||phase==='brawl'){
     if(active)stop()
     next=now
@@ -88,7 +88,7 @@ export function conversation(){
    }
   }
   if(active&&now>=active.end)stop()
-  if(phase==='message'||phase==='thought')return
+  if(phase==='message'||phase==='thought'||phase==='counter')return
   let best=null
   for(const o of npcs){
    const prev=seen.get(o)
