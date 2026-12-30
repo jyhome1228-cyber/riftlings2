@@ -1785,8 +1785,17 @@ function chase(o,dt){
  // not wait for the whole group, but a blocked side will use the main route.
  const spread=flank&&o.pos.distanceTo(flank)>.42
  if(sight&&d<1.22)face(o,p)
- if(sight&&d<1.12&&o.cd<=0){
-  if(npcs.filter(k=>k!==o&&k.swing?.target===p&&k.swing.t<.60).length>=2){
+ // A clear reserved flank takes precedence over striking from a
+ // crowded lane; near enough to reach the assigned sector, engage.
+ const flankReady=!flank||!spread||!directLane(o.pos,flank)
+ if(sight&&d<1.12&&o.cd<=0&&flankReady){
+  const active=npcs.filter(k=>k!==o&&k.swing?.target===p&&k.swing.t<.60)
+  const myAngle=Math.atan2(o.pos.x-p.pos.x,o.pos.z-p.pos.z)
+  const sameLane=active.some(k=>{
+   const delta=Math.atan2(k.pos.x-p.pos.x,k.pos.z-p.pos.z)-myAngle
+   return Math.abs(Math.atan2(S(delta),C(delta)))<.69
+  })
+  if(active.length>=2||sameLane){
    if(spread)navigate(o,flank,dt,1.62,true)
    return
   }

@@ -38,6 +38,16 @@ function fragments(d,oak,edge){
   mesh.castShadow=mesh.receiveShadow=true;g.add(mesh)
  }
 }
+const corner=new T.Vector3()
+function floorContact(m){
+ const xyz=m.geometry.attributes.position
+ let lowest=Infinity
+ for(let i=0;i<xyz.count;i++){
+  corner.fromBufferAttribute(xyz,i).applyQuaternion(m.quaternion)
+  lowest=min(lowest,corner.y)
+ }
+ return .018-lowest
+}
 function surface(d,u){
  const lean=u*d.side
  const bounce=sin(PI*u)
@@ -53,11 +63,15 @@ function surface(d,u){
   const open=smoothstep(u,.11,.77)
   d.top.visible=u<.20
   d.fragments.visible=u>=.20
-  d.fragments.position.set(d.x,lerp(.755,.26,u),d.z-.052*u)
+  d.fragments.position.set(d.x,0,d.z-.052*u)
   for(const [i,m] of d.fragments.children.entries()){
    const side=i?1:-1
-   m.position.set(side*.16*open,side*.047*open,side*.093*open)
-   m.rotation.set(.26*u+side*.12*open,.10*side*open,(side*.34+.14*lean)*open)
+   m.rotation.set(.18*u+side*.12*open,.10*side*open,(side*.26+.11*lean)*open)
+   // Fall independently, stopping each torn face at the actual
+   // underside, rather than leaving both fragments suspended.
+   const landed=floorContact(m)
+   const fall=lerp(.755,landed,u*u)
+   m.position.set(side*.21*open,max(landed,fall+.032*bounce),side*.12*open)
   }
  }
  // Align the broad support surface with the fallen worktop.

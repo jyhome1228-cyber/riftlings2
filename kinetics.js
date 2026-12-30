@@ -156,6 +156,16 @@ export function clubChain(o,t,style){
  const brake=pulse(t,full?.793:.673,full?.87:.782,full?.982:.909)
  const turn=side*(carry-back)
  const unwind=full?pulse(t,.58,.754,.972):0
+ // Transfer the pelvis over each supporting leg, rather than just
+ // turning the torso around its original centre. Reach the neutral
+ // strike plane at contact; the lead hip absorbs the follow-through.
+ const rear=full?pulse(t,.015,.191,.43):0
+ const catchWeight=full?pulse(t,.43,.649,.979):0
+ const flex=full?pulse(t,.055,.211,.429):0
+ body.position.x+=side*(-.035*rear+.041*catchWeight)
+ body.position.y-=.025*flex+.016*catchWeight
+ body.rotation.z+=side*(-.043*rear+.039*catchWeight)
+ head.rotation.z-=side*(-.033*rear+.031*catchWeight)
  body.position.y+=top?.016*back-.037*carry:-.053*back-.043*carry
  body.position.z-=.044*back-.056*carry+.027*brake
  body.position.x+=(top?.008:.031)*turn

@@ -3,16 +3,16 @@
 export function display(renderer,camera,{reset,notice,retry,compact=false,mobile=false}){
  const canvas=renderer.domElement,gl=renderer.getContext?.()
  let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
- let busy=0,limited=compact
+ let busy=0,limited=compact,stable=0,restores=0
  const text=notice.querySelector?.('p')
- const resize=()=>{dirty=true;busy=0;limited=compact}
+ const resize=()=>{dirty=true;busy=0;stable=0;restores=0;limited=compact}
  const refresh=()=>{
   dirty=false
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
   // Bound the pixel workload in both orientations. Keep text at CSS
   // resolution. A lower pixel budget leaves room for the HDR target.
-  const cap=limited?(compact?784:872):mobile?984:1320
-  const next=Math.min(limited?1:mobile?1.28:1.45,devicePixelRatio,cap/Math.sqrt(x*y))
+  const cap=limited?(compact?784:1010):mobile?1160:1540
+  const next=Math.min(limited?1:mobile?1.48:1.65,devicePixelRatio,cap/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
   w=x;h=y;ratio=next
   camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
@@ -39,7 +39,7 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
  // Three.js rebuilds its GPU state before this listener. Keep the existing
  // physics world and poses, including any unfinished pickup or strike.
  canvas.addEventListener('webglcontextrestored',()=>{
-  pending=[];paused=false;first=true;dirty=true
+  pending=[];paused=false;first=true;dirty=true;stable=0
   renderer.shadowMap.needsUpdate=true
   notice.hidden=true;retry.hidden=false
   document.body.classList.remove('gpuUnavailable')
@@ -58,10 +58,16 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
    gl.deleteSync(pending.shift())
   }
   if(pending.length>=(compact?1:2)){
+   stable=0
    if(!limited&&(busy+=2)>=18){limited=true;dirty=true}
    return false
   }
   busy=Math.max(0,busy-1)
+  // Restore detail after a sustained period without a GPU queue. If
+  // that recovery stalls, increase the cooldown rather than oscillate.
+  if(limited&&!compact&&pending.length===0&&++stable>=540*(1+restores)){
+   limited=false;restores++;stable=0;dirty=true
+  }
   if(dirty&&pending.length)return false
   if(dirty)refresh()
   return true

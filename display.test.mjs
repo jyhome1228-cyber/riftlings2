@@ -72,3 +72,25 @@ test('Reusing a sun map never crosses a storey, light translation or time reset'
  r.shadowMap.needsUpdate=false
  clock(0,2,p,true);assert.equal(r.shadowMap.needsUpdate,true)
 })
+
+test('Higher pixel budget and stable-GPU recovery maintain the safety cap',()=>{
+ for(const mobile of [false,true]){
+  const sizes=[]
+  let ready=false
+  const gl={TIMEOUT_EXPIRED:3,clientWaitSync:()=>ready?4:3,fenceSync:()=>({}),deleteSync(){}}
+  const canvas={style:{},addEventListener(){}}
+  const renderer={domElement:canvas,getContext:()=>gl,setDrawingBufferSize:(...a)=>sizes.push(a)}
+  Object.assign(globalThis,{innerWidth:mobile?844:1920,innerHeight:mobile?390:1080,devicePixelRatio:2,document:{hidden:false,addEventListener(){}}})
+  const view=display(renderer,{updateProjectionMatrix(){}},{reset(){},notice:{},retry:{},mobile})
+  const [w,h,ratio]=sizes[0]
+  assert.ok(w*h*ratio**2 <= (mobile?1160:1540)**2+1)
+  assert.ok(ratio>(mobile?1.28:1320/Math.sqrt(w*h)))
+  for(let i=0;i<2;i++){assert.ok(view.begin());view.end()}
+  for(let i=0;i<9;i++)assert.equal(view.begin(),false)
+  ready=true
+  assert.ok(view.begin());assert.ok(view.limited)
+  for(let i=0;i<540;i++){assert.ok(view.begin());view.end()}
+  assert.equal(view.limited,false)
+  assert.deepEqual(sizes.at(-1),sizes[0])
+ }
+})

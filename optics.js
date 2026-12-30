@@ -86,7 +86,9 @@ const finish=common+`
    vec4 light=vec4(dot(l,lum),dot(r,lum),dot(u,lum),dot(d,lum));
    float edge=max(abs(light.x-light.y),abs(light.z-light.w));
    vec3 mean=.25*(l+r+u+d);
-   float amount=.43*smoothstep(.072,.4,edge/(center+.19));
+   // Keep small texture details and typography sharp. Filter only
+   // high-contrast silhouettes rather than softening all four taps.
+   float amount=.32*smoothstep(.13,.48,edge/(center+.19));
    col=mix(col,min(mean,1.4*col+.32),amount);
   #endif
   float sum=0.,weight=0.,glowWeight=0.;

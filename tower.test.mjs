@@ -744,8 +744,8 @@ test('Desktop: pick up the open laptop with both palms, then release, fly and cr
  assert.ok(!other.broken&&other.node.children[1].material===intact)
 })
 
-test('Touch: two separate kicks crack and collapse a desk, spilling its props without pulling down an adjacent laptop',()=>{
- const {state,counter,kick,step,until,byId}=session(true)
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+': two separate kicks crack and collapse a desk, spilling its props without pulling down an adjacent laptop',()=>{
+ const {state,counter,kick,step,until,byId}=session(mobile)
  counter()
  const {p,items}=state()
  p.pos.set(-1.55,0,3.48);step(4)
@@ -769,6 +769,12 @@ test('Touch: two separate kicks crack and collapse a desk, spilling its props wi
  step(32)
  assert.ok(d.top.position.y<.34&&d.collider.position.y<0)
  assert.ok(d.fragments?.visible&&!d.top.visible&&d.fragments.children.length===2)
+ for(const piece of d.fragments.children){
+  const attr=piece.geometry.attributes.position,point=p.pos.clone()
+  let low=Infinity
+  for(let i=0;i<attr.count;i++)low=Math.min(low,piece.localToWorld(point.fromBufferAttribute(attr,i)).y)
+  assert.ok(low>=.008&&low<.035,'fragment floor clearance '+low)
+ }
  assert.ok(!state().blocks.includes(d.rect)&&d.collapsed)
  assert.ok(laptop.node.position.y<.72)
  assert.ok(!neighbor.b&&neighbor.mount&&!neighbor.broken)
@@ -1267,8 +1273,8 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | three wooden clu
  assert.ok(!byId('actionProgress').hidden)
 })
 
-test('A group receives different approach slots and closes from both sides of the office',()=>{
- const {state,counter,step}=session(false)
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | A group receives different approach slots and closes from both sides of the office',()=>{
+ const {state,counter,step}=session(mobile)
  counter()
  const {p,staff,flanks}=state()
  p.pos.set(0,0,-6.45)
@@ -1284,4 +1290,18 @@ test('A group receives different approach slots and closes from both sides of th
  assert.equal(new Set(slots.map(s=>s.i)).size,slots.length)
  assert.ok(foes.some(o=>o.pos.x<-.65)&&foes.some(o=>o.pos.x>.65))
  assert.ok(foes.filter(o=>o.pos.distanceTo(p.pos)<2.3).length>=2)
+ // Advance the real enemy AI through attack start and contact, not
+ // just target assignment. Record attackers' actual relative positions.
+ for(const o of foes){o.cd=0;o.join=false;o.nextThrow=10000}
+ const bearings=new Map(),health=p.hp
+ for(let i=0;i<160&&p.hp>0;i++){
+  step()
+  for(const o of foes)if(o.swing?.target===p&&!bearings.has(o)){
+   bearings.set(o,Math.atan2(o.pos.x-p.pos.x,o.pos.z-p.pos.z))
+  }
+  if(p.hp<health&&bearings.size>=3)break
+ }
+ assert.ok(p.hp<health,'attack reaches the player')
+ const angles=[...bearings.values()]
+ assert.ok(angles.some(a=>angles.some(b=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))>1.1)), 'separate actual attack bearings '+angles)
 })

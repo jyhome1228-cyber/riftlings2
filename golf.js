@@ -393,7 +393,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   body.rotation.y-=.16*turn*scale
   torso.rotation.y-=.17*lag*scale
   head.rotation.y+=.258*lag*scale
-  body.position.z-=.078*turn*Math.abs(scale)
+  body.position.z-=.085*turn*Math.abs(scale)
   body.position.y+=.032*turn*Math.abs(scale)
  }
  if(horizontal){
@@ -403,7 +403,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   body.rotation.y+=direction*.21*wrap
   torso.rotation.y+=direction*.31*wrap
   body.position.x+=direction*.034*wrap
-  torso.rotation.x-=.058*wrap
+  torso.rotation.x-=.069*wrap
   head.rotation.y-=direction*.10*wrap
  }
  if(join){

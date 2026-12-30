@@ -168,11 +168,15 @@ export function divePose(o){
   lerp(s.takeoff.y,peak,ss(u,0,1))+s.takeoff.velocity*hit*u*(1-u)**2:
   .828-.105*push+.326*(1-(1-u)**2)
  const y=y0-(peak-.18)*clamp((t-hit)/(land-hit),0,1)**2+.052*bounce+.178*curl+.534*rise
- const z=.06*reach-.131*smack+.108*rise
- body.position.lerp(palm.set(.077*roll+.021*cart+.023*settle,y+.012*settle,z-.025*cart),w)
- rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.065*braceSide+.035*cart-.032*settle,w)
+ // The chest trails the accelerating pelvis, then moves forward
+ // over the support palm and planted foot on the way back upright.
+ const recoilWeight=s.landed?pulse(t,hit+.012,.476,.691):0
+ const plantWeight=pulse(t,.93,1.19,1.415)
+ const z=.065*reach-.131*smack+.108*rise-.024*recoilWeight+.022*plantWeight
+ body.position.lerp(palm.set(.077*roll+.021*cart+.023*settle+.014*plantWeight,y+.012*settle-.013*recoilWeight,z-.032*cart),w)
+ rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.074*braceSide+.035*cart-.032*settle,w)
  rotate(torso,.194+.225*push-1.503*reach-.181*smack+.139*bounce+2.029*curl-.539*rise,
-  .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart+.028*settle,w)
+  .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart+.028*settle-.021*plantWeight,w)
  rotate(head,-.074+.763*reach-.369*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
  // Tighten the hip/thigh alignment for unusually tall or low targets.
  ankle.set(0,soleY,soleZ).applyQuaternion(q.setFromEuler(e.set(-1.405,-.053,0,'YXZ')))

@@ -648,12 +648,15 @@ export function createPose({p,dist,state}){
    const phase=driving?clubPhase(swing.t,o.club,swing.style):0
    const turn=driving?ss(phase,.242,.514)*(1-ss(phase,full?.78:.687,full?.992:.977)):0
    const press=ready*turn*(lead?0:over?.51:1)
-   const twist=press*(reverse?-1:1)*(full?.61:.43)
+   const load=full&&driving?ss(phase,.008,.181)*(1-ss(phase,.225,.432)):0
+   // Trail foot opens before the hip crosses; keep the ball of each
+   // foot on its original footprint during both turns.
+   const twist=press*(reverse?-1:1)*(full?.67:.43)+ready*(reverse?-1:1)*(lead?0:-.114*load)
    const pivot=.196,initial=j*.205,angle=initial+twist
    toe=lerp(toe,angle,ready)
    x=lerp(x,j*.186+pivot*(S(initial)-S(angle)),ready)
    z=lerp(z,j*.092+pivot*(C(initial)-C(angle)),ready)
-   const roll=.294*press
+   const roll=(full?.337:.294)*press
    footPitch+=roll
    y+=pivot*S(roll)
    z+=pivot*(1-C(roll))
