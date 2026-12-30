@@ -148,7 +148,19 @@ export function makeLens(renderer,camera,compact=false){
  if(!target.samples)resolve.material.defines.EDGE_FILTER=1
  occlude.material.toneMapped=false
  const desired=new T.Vector2()
- const prepare=limited=>{uniforms.economy.value=limited||mobile||compact?1:0}
+ const samples=target.samples
+ const prepare=limited=>{
+  uniforms.economy.value=limited||mobile||compact?1:0
+  if(!samples)return
+  const next=limited?0:samples
+  if(next!==target.samples){
+   target.dispose()
+   target.samples=next
+   if(limited)resolve.material.defines.EDGE_FILTER=1
+   else delete resolve.material.defines.EDGE_FILTER
+   resolve.material.needsUpdate=true
+  }
+ }
  function draw(scene,camera){
   renderer.getDrawingBufferSize(desired)
   if(!desired.equals(size)){

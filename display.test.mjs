@@ -94,3 +94,15 @@ test('Higher pixel budget and stable-GPU recovery maintain the safety cap',()=>{
   assert.deepEqual(sizes.at(-1),sizes[0])
  }
 })
+
+test('Slow frames trigger a smaller target even without GPU fences, then recover',()=>{
+ const sizes=[],canvas={style:{},addEventListener(){}}
+ Object.assign(globalThis,{innerWidth:1440,innerHeight:900,devicePixelRatio:2,document:{hidden:false,addEventListener(){}}})
+ const view=display({domElement:canvas,setDrawingBufferSize:(...a)=>sizes.push(a)},{updateProjectionMatrix(){}},{reset(){},notice:{},retry:{}})
+ view.begin(0);view.resetTime()
+ for(let i=1;i<=12;i++)view.begin(i*42)
+ assert.ok(view.limited&&sizes.at(-1)[2]<sizes[0][2])
+ for(let i=1;i<=550;i++)view.begin(504+i*16)
+ assert.equal(view.limited,false)
+ assert.deepEqual(sizes.at(-1),sizes[0])
+})

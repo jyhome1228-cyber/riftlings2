@@ -60,9 +60,9 @@ export function conversation(){
   $('spectacles').style.display=elder||who.golf?'':'none'
   banner.hidden=false
   if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-   banner.animate?.([{opacity:.12,transform:'translate(-50%,-7px) scale(.985)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:220,easing:'ease-out'})
+   banner.animate?.([{opacity:.28,translate:'0 -5px'},{opacity:1,translate:'0 0'}],{duration:155,easing:'ease-out'})
   play(now)
-  next=now+Math.min(2.15,duration*.75)
+  next=now+Math.min(2.85,duration*.86)
  }
  function update(now,story,p,kim,npcs,dist,clear,blocked,floor){
   if(active&&!active.remote){
@@ -93,16 +93,16 @@ export function conversation(){
    if(prev===o.msg)continue
    seen.set(o,o.msg)
    const d=dist(o)
-   if(!o.hp||d>(o.security?14:7)||!clear(p.pos,o.pos))continue
+   if(!o.hp||d>(o.security?14:o.witness?.style==='whisper'?7.8:7)||!clear(p.pos,o.pos))continue
    const rank=o.grabbing?5:o.hit>0||o.golf&&story.waiting?4:o.security||o.throwTime?3:o.role==='clean'?2.5:o.count?2:1
    const priority=rank*10-d
    if(!best||priority>best.priority)best={o,priority,rank}
   }
   if(!best)return
   const {o,rank}=best
-  if(active&&now<next&&rank<=active.rank)return
+  if(active&&now<next&&(rank<=active.rank||rank<5&&active.end-now>2.25))return
   if(active&&rank<active.rank&&(now<spokenUntil||now<active.end-.25))return
-  show(o,o.msg,now,Math.max(2.8,Math.min(5,Math.max(o.time,1.75+o.msg.length*.092))),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)
+  show(o,o.msg,now,Math.max(3.25,Math.min(5.8,Math.max(o.time,2.05+o.msg.length*.109))),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)
  }
  return {unlock,mute,stop,update,pause:()=>synth?.stop(),get current(){return active},get enabled(){return enabled}}
 }

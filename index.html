@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=22.1.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=23.0.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -660,6 +660,7 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 </button>
 </header>
 <aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button></aside>
+<div id="playTip" hidden></div>
 <dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
 
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
@@ -735,9 +736,34 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 @media(min-width:1001px){.notices{width:min(564px,calc(100vw - var(--left) - var(--right) - 416px))}}
 @media(max-width:529px){#notification .profile{display:none}#notification{padding:9px 12px}}
 @media(max-height:440px){#notification #words{font-size:16px;line-height:1.32;margin-top:3px}#notification .profile,#notification #channel{display:none}}
+
+#playTip{position:fixed;top:calc(var(--top) + 76px);right:var(--right);width:fit-content;max-width:min(250px,26vw);
+ pointer-events:none;z-index:3;background:#09172ae8;color:white;padding:10px 13px;border-right:3px solid #ffd06d;
+ font-size:14px;line-height:1.5;letter-spacing:-.025em;word-break:keep-all;text-wrap:pretty}
+#playTip::before{content:'TIP';font-weight:850;color:#ffda86;margin-right:8px;font-size:.9em}
+:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable,.talking) #playTip,body:has(dialog[open]) #playTip{display:none}
+.tag[data-focus=yes]{background:#ffd477;color:#101d2e;border-color:#ffd477}
+.tag[data-focus=yes]:after{border-top-color:#ffd477}
+#notification:not([data-remote=yes]){background:#071322fa;border-left:4px solid var(--accent);padding:15px 19px;gap:16px}
+#notification:not([data-remote=yes]) #words{font-size:clamp(20px,1.75vw,25px);line-height:1.4;font-weight:720;margin:5px 0 0;text-wrap:balance}
+#notification:not([data-remote=yes]) #speaker{font-size:17px;font-weight:750}
+#notification:not([data-remote=yes]) #channel{display:none}
+@media(min-width:1001px){.notices{width:min(610px,calc(100vw - var(--left) - var(--right) - 410px))}}
+@media(pointer:coarse),(max-width:720px){#playTip{top:calc(var(--top) + 112px);max-width:min(218px,55vw);font-size:13px;padding:7px 10px}}
+@media(max-width:900px),(max-height:500px){
+ #notification:not([data-remote=yes]){padding:9px 12px;gap:9px}
+ #notification:not([data-remote=yes]) #speaker{font-size:14px}
+ #notification:not([data-remote=yes]) #words{font-size:18px;line-height:1.32;margin-top:3px}
+}
+@media(max-height:500px) and (min-width:530px){
+ #playTip{top:calc(var(--top) + 66px);right:calc(var(--right) + 69px);max-width:230px}
+ #notification:not([data-remote=yes]) .profile{display:none}
+ #notification:not([data-remote=yes]) .words>div{display:inline;margin-right:8px}
+ #notification:not([data-remote=yes]) #words{display:inline;font-size:17px}
+}
 </style>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=22.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=23.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 </body>
 </html>

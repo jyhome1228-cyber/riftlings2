@@ -3,15 +3,16 @@
 export function display(renderer,camera,{reset,notice,retry,compact=false,mobile=false}){
  const canvas=renderer.domElement,gl=renderer.getContext?.()
  let dirty=true,paused=false,first=true,w=0,h=0,ratio=0,pending=[]
+ let slow=0,previous,overload=false
  let busy=0,limited=compact,stable=0,restores=0
  const text=notice.querySelector?.('p')
- const resize=()=>{dirty=true;busy=0;stable=0;restores=0;limited=compact}
+ const resize=()=>{dirty=true;previous=undefined;slow=0;overload=false;busy=0;stable=0;restores=0;limited=compact}
  const refresh=()=>{
   dirty=false
   const x=Math.max(1,innerWidth),y=Math.max(1,innerHeight)
   // Bound the pixel workload in both orientations. Keep text at CSS
   // resolution. A lower pixel budget leaves room for the HDR target.
-  const cap=limited?(compact?784:1010):mobile?1220:1648
+  const cap=overload?(mobile?655:855):limited?(compact?784:1010):mobile?1100:1500
   const next=Math.min(limited?1:mobile?1.56:1.72,devicePixelRatio,cap/Math.sqrt(x*y))
   if(x===w&&y===h&&ratio===next)return
   w=x;h=y;ratio=next
@@ -48,8 +49,21 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   first=true
   if(document.hidden)reset()
  })
- function begin(){
+ function begin(now){
   if(paused||document.hidden)return false
+  // Frame intervals catch expensive CPU and synchronous drivers even when
+  // the GPU fence queue is empty. Ignore pauses and isolated long frames.
+  const interval=now-previous
+  previous=now
+  if((first&&now!=null)||interval>250){slow=stable=0}
+  else if(interval>0){
+   if(interval>25)stable=0
+   slow=Math.max(0,slow+(interval>36?2:interval>29?1:-2))
+   if(slow>=14&&!overload){
+    limited=overload=dirty=true
+    slow=stable=0
+   }
+  }
   // Do not keep adding frames while the driver is still busy. Never block
   // the main thread on a GPU wait. Each fence covers one complete render.
   while(pending.length){
@@ -66,7 +80,7 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   // Restore detail after a sustained period without a GPU queue. If
   // that recovery stalls, increase the cooldown rather than oscillate.
   if(limited&&!compact&&pending.length===0&&++stable>=540*(1+restores)){
-   limited=false;restores++;stable=0;dirty=true
+   limited=overload=false;restores++;stable=0;dirty=true
   }
   if(dirty&&pending.length)return false
   if(dirty)refresh()
@@ -89,7 +103,7 @@ export function shadowClock(renderer,mobile,compact){
  return (time,level,target,limited)=>{
   const map=renderer.shadowMap
   map.autoUpdate=false
-  const rate=compact||limited?18:mobile?24:30
+  const rate=compact||limited?12:mobile?20:24
   if(level!==floor||time<last||time-last>=.98/rate||
      Math.abs(x-target.x)+Math.abs(z-target.z)>.12||map.needsUpdate){
    map.needsUpdate=true

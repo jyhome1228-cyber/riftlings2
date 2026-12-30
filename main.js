@@ -1,3 +1,4 @@
+import {tipRotation} from './play-tips.js'
 import {staffGrip} from './collar.js'
 import {confrontation} from './confrontation.js'
 import {phoneScene} from './phone-scene.js'
@@ -2218,9 +2219,11 @@ function update(dt){
  // Accumulate time only for distant idle rigs. Simulation, hits and throws
  // continue at full rate. Refresh immediately when the camera sees them.
  if(!posed){
-  if(o!==p&&!o.root.visible&&!o.count&&!o.down&&!o.flight&&!o.holding&&!o.riseAt&&dist(o)>5){
+  if(o!==p&&!o.count&&!o.down&&!o.flight&&!o.holding&&!o.riseAt&&!o.swing&&!o.hit&&!o.time&&!o.golf&&!o.witness&&!o.moving&&dist(o)>5){
+   // A distant seated worker does not need a new finger/cloth pose on
+   // every substep. Active characters always run the full contact solver.
    o.poseLag=(o.poseLag||0)+dt
-   if(o.poseLag<.1)continue
+   if(o.poseLag<(o.root.visible?(screenLoop.limited?.09:.06):.15))continue
   }
   pose(o,o.poseLag||dt);o.poseLag=0
  }
@@ -2233,9 +2236,9 @@ function update(dt){
  simulate(dt);updateItems(dt);for(const o of all)if(!o.hp&&!o.flight){o.body.getWorldPosition(o.floor.position);o.floor.position.y=.009}
  const count=lobby.active?guards:npcs
  const down=count.filter(o=>!o.hp).length
- $('hp').textContent=p.hp+' HP';$('bar').style.width=p.hp+'%'
- $('score').textContent=(walkHome.active?'행인':lobby.active?'보안팀':current===7?'임원':'층 인원')+' '+(count.length-down)+' / '+count.length+
-   (gunMode?'  ·  '+(reload?'재장전':rounds+'발'):lobby.found?'  ·  권총 소지':'')
+ hudText($('hp'),p.hp+' HP');$('bar').style.width=p.hp+'%'
+ hudText($('score'),(walkHome.active?'행인':lobby.active?'보안팀':current===7?'임원':'층 인원')+' '+(count.length-down)+' / '+count.length+
+   (gunMode?'  ·  '+(reload?'재장전':rounds+'발'):lobby.found?'  ·  권총 소지':''))
  ended=p.fall===1
  if(ended&&document.pointerLockElement)document.exitPointerLock()
 }
@@ -2259,7 +2262,7 @@ function actionHints(touch,action,attacking){
   if(focus.textContent!==label)focus.textContent=label
  }
  $('turn').hidden=!touch||!canManeuver()||!!(p.club||gunMode||air&&p.swing)
- $('turn').textContent=air?'점프 회전킥':'뒤돌려차기'
+ hudText($('turn'),air?'점프 회전킥':'뒤돌려차기')
  const back=!walkHome.active&&!hidden&&!p.club&&!holding&&!combo&&isRearOpener(p,closest())
  if(back){
   if(touch)$('jab').textContent='후려치기'
@@ -2301,18 +2304,18 @@ function controls(touch,area,glazing){
  const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'대표이사 책상 · 권총 집기':'권총 집기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
- $('sit').textContent=label||'사용'
+ hudText($('sit'),label||'사용')
  $('sit').classList.toggle('interact',!!action)
  $('crouch').hidden=!!(seated||rise||floors.riding)
  const chair=nearbyChair()
- $('crouch').textContent=chair?'의자 앉기':crouch?'일어서기':'웅크리기'
+ hudText($('crouch'),chair?'의자 앉기':crouch?'일어서기':'웅크리기')
  $('crouch').classList.toggle('available',!!chair)
  $('seatAction').hidden=touch||(!seated&&!chair)||rise||!!seating
- $('seatLabel').textContent=seated?'일어나기':'의자 앉기'
+ hudText($('seatLabel'),seated?'일어나기':'의자 앉기')
  const airKick=p.club||gunMode?'날아차기':'드롭킥'
- $('jab').textContent=holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):gunMode?'사격':p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):combo?'왼훅':'훅'
- $('special').textContent=air?airKick:p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':p.swing?.dive||!gunMode&&p.sprinting?'드롭킥':kneeAvailable(target)?'니킥':'발차기'
- $('jump').textContent=p.swing?.dive&&p.swing.airborne&&p.swing.done&&p.swing.t<.81?'구르기 ×2':air&&advancing()&&elapsed>=nextEvade?'구르기':'점프'
+ hudText($('jab'),holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):gunMode?'사격':p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):combo?'왼훅':'훅')
+ hudText($('special'),air?airKick:p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':p.swing?.dive||!gunMode&&p.sprinting?'드롭킥':kneeAvailable(target)?'니킥':'발차기')
+ hudText($('jump'),p.swing?.dive&&p.swing.airborne&&p.swing.done&&p.swing.t<.81?'구르기 ×2':air&&advancing()&&elapsed>=nextEvade?'구르기':'점프')
  $('aim').hidden=!gunMode||ended
  const prefix=touch?'':'E  '
  function prompt(){
@@ -2415,7 +2418,7 @@ function routeHUD(){
  if(walkHome.active||current!==1||floors.riding||floors.choosing||p.pos.z>liftZ-16.5||!p.hp||ended)return
  const {x,z}=p.pos
  if(z<entrance){
-  $('where').textContent=route.region(p.pos)
+  hudText($('where'),route.region(p.pos))
   $('score').textContent=route.inside?'101호  ·  퇴근 완료':'새봄빌라 101호'
  }
  if(route.inside){
@@ -2437,6 +2440,11 @@ function routeHUD(){
 }
 const updateContext=contextHUD($,document.body,()=>{if(ended)location.reload()})
 const planar=planarReflections({scene,camera,renderer,glass,windows,compact,mobile:touchGPU,p,npcs})
+const showPlayTip=tipRotation($('playTip'))
+function hudText(element,value){
+ if(element.textContent!==value)element.textContent=value
+}
+const tagPosition=new V()
 function view(){
  const z=p.pos.z,carZ=z-liftZ,touch=matchMedia('(pointer:coarse),(max-width:720px)').matches
  const glazingAhead=!rise&&!seated&&!ended&&!gunMode&&floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076)
@@ -2451,7 +2459,7 @@ function view(){
  supply.cart.visible=current===2
  supply.kit.visible=!lobby.found
  supply.led.material.color.set(lobby.found?0x506474:0xffbc58)
- $('where').textContent=walkHome.active?walkHome.area:floors.riding?floors.level+' · 이동 중':floors.floor+'F · '+area
+ hudText($('where'),walkHome.active?walkHome.area:floors.riding?floors.level+' · 이동 중':floors.floor+'F · '+area)
  if(chainCount&&(elapsed>=chainUntil||ended||floors.riding))resetChain()
  const action=controls(touch,area,glazingAhead)
  const attacking=collar.target||p.sprinting||p.swing||p.roll||p.dodge||air>0
@@ -2487,7 +2495,10 @@ function view(){
  // frame, even if the player is outside or the door reverses mid-slide.
  const wetVisible=wetRoomVisible(floors.portals,camera.position,p.pos,!!fallState)
  floors.interiors.visible=wetVisible
+ camera.updateMatrixWorld()
  const currentSpeaker=chat.current?.who
+ showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
+  currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=1240&&innerHeight>=620))||!$('counterKeys').hidden||story.waiting||phone?.paused))
  let used=[]
  let bubbles=0,labels=0
  for(let o of [...npcs].sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||dist(a)-dist(b))){
@@ -2499,17 +2510,19 @@ function view(){
  if(o.pos.z< -18&&o.pos.z> -23&&abs(o.pos.x)>3.55&&!wetVisible){
   o.root.visible=o.floor.visible=false;o.tag.hidden=true;continue
  }
- const local=camera.worldToLocal(o.pos.clone())
+ const local=tagPosition.copy(o.pos).applyMatrix4(camera.matrixWorldInverse)
  if(!officeInView&&o.pos.z> -7.1||floors.riding||o.reinforcement&&floors.ascending&&floors.level!=='3F'){o.tag.hidden=true;o.root.visible=o.floor.visible=false;continue}
  o.floor.visible=true
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
- o.root.visible=(close&&p.swing?.target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));let v=o.pos.clone();v.y=(o===collar.target?2.21:o.role==='clean'?1.86:2.02)-.43*(o.seatBlend||0);v.project(camera)
- if(o.root.visible&&o.poseLag&&o.hp){pose(o,o.poseLag);o.poseLag=0}
+ o.root.visible=(close&&p.swing?.target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));if(o.root.visible&&o.poseLag&&o.hp&&(dist(o)<=5||o.count||o.swing)){pose(o,o.poseLag);o.poseLag=0}
+ if(!o.root.visible||close||lockers.active||o.down||!o.hp){if(!o.tag.hidden)o.tag.hidden=true;continue}
+ let v=tagPosition.copy(o.pos);v.y=(o===collar.target?2.21:o.role==='clean'?1.86:2.02)-.43*(o.seatBlend||0);v.project(camera)
+
  let x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2
- const speaking=o.time>0&&o.msg&&bubbles<(innerWidth<670?1:2)
+ const speaking=!currentSpeaker&&o.time>0&&o.msg&&bubbles<1
  const brawling=o.count>0||o.security&&lobby.active
- const caption=!speaking&&o.nickname&&labels<(innerWidth<670?2:3)
- const show=(speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
+ const caption=!currentSpeaker&&!speaking&&o.nickname&&labels<(innerWidth<670?2:3)
+ const show=(o===currentSpeaker||speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
  o.tag.hidden=close||lockers.active||!!o.down||!show
  if(o.tag.hidden)continue
  const margin=speaking?min(124,innerWidth*.31):caption?min(89,innerWidth*.245):o.age?86:52
@@ -2529,11 +2542,15 @@ function view(){
  if(caption)labels++
  const note=o.tag.childNodes[3]
  if(note&&note.textContent!==(caption?o.nickname:''))note.textContent=caption?o.nickname:''
- o.tag.dataset.named=caption?'yes':'no'
+ const named=caption?'yes':'no'
+ if(o.tag.dataset.named!==named)o.tag.dataset.named=named
+ const focus=o===currentSpeaker?'yes':'no'
+ if(o.tag.dataset.focus!==focus)o.tag.dataset.focus=focus
  const meter=o.tag.childNodes[2]
  meter.hidden=!brawling
  if(meter.firstChild)meter.firstChild.style.width=o.hp/o.maxHP*100+'%'
- o.tag.childNodes[1].nodeValue=(o.displayName||o.name)+(brawling?'  '+o.hp:'')
+ const label=(o.displayName||o.name)+(brawling?'  '+o.hp:'')
+ if(o.tag.childNodes[1].nodeValue!==label)o.tag.childNodes[1].nodeValue=label
  }
  const falling=windowFallActive()
  const busy=ended||falling||floors.choosing||floors.riding||lockers.active||!p.hp
@@ -2720,7 +2737,7 @@ let openingScreen=!!cover
 let last=performance.now()
 function frame(t){
  if(phone?.paused||directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
- if(!screenLoop.begin()){requestAnimationFrame(frame);return}
+ if(!screenLoop.begin(t)){requestAnimationFrame(frame);return}
  const redrawing=screenLoop.resetTime()
  if(redrawing)last=t
  let rest=min(.19,max(0,(t-last)/1000))*(crashTime>.16?.61:1);last=t

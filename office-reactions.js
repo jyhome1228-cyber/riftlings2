@@ -92,7 +92,7 @@ export function officeReactions(){
    const d=range(o.pos,p.pos)
    // Only talk about what is visible. A witness on the far side of a
    // closed door should not know that a colleague on our side fell over.
-   if(d>(event==='noise'?4.26:6.35)||!canSee(o.pos,p.pos)||
+   if(d>(event==='noise'?4.26:event==='manager'?7.8:6.35)||!canSee(o.pos,p.pos)||
     at!==p.pos&&(range(o.pos,at)>6.35||!canSee(o.pos,at)))continue
    candidates.push({o,d})
   }
