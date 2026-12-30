@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=31.0.2" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=32.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -476,7 +476,7 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  #edgeHint{font-size:11px;padding:5px 7px;gap:4px}
  #edgeRange{display:none}
  .gripping #jab:disabled{display:none}
- .gripping:not(.throwReady) #sit{grid-area:2/2/3/4}
+
 }
 @media(max-width:660px) and (max-height:540px){#gripName{display:none}}
 @media(prefers-reduced-motion:no-preference){
@@ -783,8 +783,8 @@ header{justify-content:flex-end;gap:5px}
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
 <button id="help" aria-label="조작법 보기" aria-haspopup="dialog" title="조작법 (I)"><kbd>I</kbd>조작법</button>
 <dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>깨진 창 앞에서 좌클릭</span><b>잡은 사람 던지기</b></div><div><span>달리며 우클릭</span><b>드롭킥</b></div><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>T · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>Space 후 T</span><b>점프 회전킥 · 다수 타격</b></div><div><span>맨손 점프 후 우클릭</span><b>공중 드롭킥</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>P</span><b>일시정지 · 계속하기</b></div><div><span>M · N</span><b>음악·대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
-<div class="bindings touchHelp"><section><h3>이동</h3><div><span>왼쪽 위 Ⅱ</span><b>일시정지</b></div><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>의자 앉기 / 웅크리기</span><b>가까운 의자에 착석 · 자세 전환</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 길게 누르기</span><b>측면 근접 모드</b></div></section>
-<section><h3>격투</h3><div><span>사람 앞에서 멱살 잡기</span><b>잡아 올리기</b></div><div><span>잡고 스틱 끝까지 밀기</span><b>빠르게 이동</b></div><div><span>내려놓기</span><b>멱살 놓기</b></div><div><span>깨진 창 앞에서 던지기</span><b>잡은 사람 던지기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>뒤돌려차기</span><b>지상 회전킥</b></div><div><span>공중에서 ‘점프 회전킥’</span><b>다수 타격</b></div><div><span>맨손 점프 후 드롭킥</span><b>양발 타격</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
+<div class="bindings touchHelp"><section><h3>이동</h3><div><span>왼쪽 위 Ⅱ</span><b>일시정지</b></div><div><span>빈 화면 밀기</span><b>시점 회전</b></div><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>의자 앉기 / 웅크리기</span><b>가까운 의자에 착석 · 자세 전환</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 버튼 길게 누르기</span><b>측면 근접 모드</b></div></section>
+<section><h3>격투</h3><div><span>사람 앞에서 멱살 잡기</span><b>잡아 올리기</b></div><div><span>잡고 스틱 끝까지 밀기</span><b>빠르게 이동</b></div><div><span>내려놓기</span><b>멱살 놓기</b></div><div><span>깨진 창 앞에서 던지기</span><b>잡은 사람 던지기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>발차기 빠르게 두 번</span><b>뒤돌려차기</b></div><div><span>공중에서 ‘점프 회전킥’</span><b>다수 타격</b></div><div><span>맨손 점프 후 드롭킥</span><b>양발 타격</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
 <section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>마신 뒤 장비 복귀</b></div><div><span>던지기</span><b>시선 방향으로 투척</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
 <section><h3>골프채 · 몽둥이 · 장우산 · 대걸레</h3><div><span>골프채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>양손 풀스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>골프채 놓기</span><b>맨손으로 전환</b></div></section>
 </div>
@@ -813,10 +813,10 @@ header{justify-content:flex-end;gap:5px}
  <circle class="point" cx="20" cy="20" r="2.25" fill="white"/>
 </svg></div><div id="pick" hidden></div>
 <nav aria-label="터치 조작">
- <button id="crouch">앉기</button><button hidden id="next">바꾸기</button>
+ <div id="actionRow"><button id="crouch">앉기</button><button id="turn" hidden>뒤돌려차기</button><button hidden id="next">바꾸기</button></div>
  <button id="guard">가드</button><button id="evade">회피</button><button id="sit">사용</button>
- <button id="view" title="길게 눌러 측면 근접 모드 전환">가까이</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
- <button id="turn" hidden>뒤돌려차기</button><button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
+ <button id="view" title="길게 눌러 측면 근접 모드 전환">시점</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
+ <button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>
 <div id="bossClear" role="status" hidden><span id="bossProgress"></span><strong id="bossResult"></strong></div>
 <section id="homecoming" role="dialog" aria-labelledby="homeTitle" hidden>
@@ -934,7 +934,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=31.0.2" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=32.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1050,6 +1050,157 @@ body #fieldGuide #playTip{position:static;max-width:100%;margin:7px 0 0 auto;fon
 #roadLoad small{color:#ffcd77;font-weight:800}#roadLoad strong{font-size:clamp(26px,5vw,58px);letter-spacing:-.05em}
 #roadLoad span{font-size:14px;color:#cad3df}#roadLoad:after{content:"";width:min(340px,72vw);height:3px;background:linear-gradient(90deg,#ffffff20,#ffcf79,#ffffff20) 0 0/200% 100%;animation:roadSlide 1s linear infinite}
 @keyframes roadSlide{to{background-position:200% 0}}
+</style>
+<style>
+/* Spoken dialogue needs local contrast, not a veil over the player's legs. */
+body .notices #notification:not([data-remote=yes])::before{
+ inset:-6px -5% -2px;transform:none;width:auto;
+ background:linear-gradient(90deg,transparent,#081321cf 24% 76%,transparent)}
+@media(pointer:coarse),(max-width:720px){
+ :root{
+  --edge:10px;--padW:clamp(172px,51vw,212px);--padH:112px;
+  --ring:clamp(94px,28vw,106px);--tools:calc(var(--bottom) + var(--padH) + 7px);
+  --caption:calc(var(--tools) + 49px);--room:calc(100vw - var(--left) - var(--right));
+  --floorWidth:clamp(103px,31vw,159px)
+ }
+ /* One 44px row. The entire left area remains the pause target. */
+ header,aside,body #view,body #help{height:44px;top:var(--top);bottom:auto;box-shadow:0 1px 6px #08132140;background:#0b192adb}
+ header{width:132px;padding:0;gap:0}
+ #pauseGame{font-size:0;gap:0;width:calc(100% - 40px);height:100%;padding-left:9px}
+ #pauseGame::after{display:none}
+ #voice{height:100%;width:40px;right:0}
+ header .identity{position:absolute;font-size:0;left:30px;top:8px}
+ header #hp{font-size:14px}
+ header i{position:absolute;left:30px;right:39px;bottom:10px;height:4px}
+ aside{width:var(--floorWidth);max-width:none;min-width:0}
+ #contacts{padding:0 7px;gap:2px}
+ #contacts small{white-space:normal;font-size:11px;line-height:1.06}
+ #contacts svg{display:none}
+ #where{font-size:13px;line-height:1.15;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #score{font-size:11px;line-height:1.05}
+ body #view,body #help{position:fixed;width:44px;min-height:44px;left:auto;right:calc(var(--right) + var(--floorWidth) + 4px);font-size:0;padding:0}
+ body #help::before{content:'?';font:700 18px Arial}
+ body #view{right:calc(var(--right) + var(--floorWidth) + 52px);font-size:12px}
+ #fieldGuide .taps{display:none}
+ body #fieldGuide{top:calc(var(--top) + 52px);width:min(200px,29vw)}
+ body #fieldGuide #playTip{display:block;margin-top:0;font-size:12px}
+ /* Keep both attacks in fixed positions, even when there is no pickup. */
+ nav{width:var(--padW);height:var(--padH);grid-template-columns:.89fr 1fr 1fr;
+     grid-template-rows:45px 1fr;gap:5px}
+ nav button{min-width:0;font-size:12px;line-height:1.12;gap:3px;overflow-wrap:anywhere;
+     padding:0 3px;letter-spacing:-.04em;font-weight:700;text-wrap:balance;border-color:#ecf6ff50;background:#091523bd}
+ nav #guard{grid-area:2/1}
+ nav #jab{grid-area:2/2;background:#eff6fff2}
+ nav #special{grid-area:2/3;background:#ffce6a}
+ nav #evade{grid-area:1/1}
+ nav #jump{grid-area:1/3}
+ nav #sit{grid-area:1/2}
+ nav #sit:not(.interact){display:none}
+ #sit.interact{background:#cdf0e3f7;border-color:#bfffee}
+ nav #evade,nav #jump{background:#0d1d30bc}
+ nav button:is(:active,:focus-visible),nav #guard:active{box-shadow:inset 0 0 0 2px white;filter:brightness(1.28)}
+ nav #guard:active{background:#ffda84;color:var(--ink)}
+ nav :is(#jab,#special,#guard)::before{height:21px;width:22px}
+ nav #stick{left:calc(var(--left) + 5px);bottom:calc(var(--bottom) + 4px);width:var(--ring);height:var(--ring);background:#0a1b302e;border:1.5px solid #ffffff9c;box-shadow:inset 0 0 23px #09172666,0 1px 4px #0002}
+ #stick::before{content:'';position:absolute;inset:-7px}
+ #stick.running::before{display:block;content:'';inset:-7px;background:none}
+ nav #stick div{width:40%;height:40%;background:#f0f7ffed;box-shadow:0 0 0 5px #ffffff1c,0 2px 9px #0003}
+ nav #stick.running div{background:var(--gold)}
+ /* The second row follows context, not the number of items in range. */
+ #actionRow{position:fixed;bottom:var(--tools);left:var(--left);width:var(--room);display:flex;align-items:center;gap:4px;height:44px;pointer-events:none}
+ #actionRow :is(button,#healed){pointer-events:auto;position:static;flex:0 1 auto;
+   height:44px;min-height:44px;width:auto;min-width:44px;max-width:98px;padding:1px 8px;
+   gap:2px;font-size:12px;white-space:normal;text-align:center;line-height:1.13;letter-spacing:-.04em;
+   color:white;background:#0a1a2dbd;box-shadow:none;border:1px solid #ffffff47}
+ #actionRow #turn{color:#ffe19c;margin-right:auto}
+ #actionRow:has(:is(#quickItem,#weaponAction,#next):not([hidden])) #crouch{margin-right:auto}
+ #actionRow :nth-child(1 of :not([hidden],#turn,#crouch)){margin-left:auto}
+ #actionRow #drink,#actionRow #healed{font-weight:750;color:#b0ffdb;background:#0a322fd9}
+ #actionRow #drink svg,#actionRow kbd{display:none}
+ #actionRow #weaponAction,#actionRow #sidearm{color:var(--gold)}
+ #actionRow #crouch.available{background:#12283add;color:#b9f6e0}
+ #actionRow[data-state=air] #crouch,#actionRow:is([data-state=inside],[data-state=seated],[data-state=intro]) :is(#turn,#crouch,#next),
+ nav:has(#actionRow:is([data-state=inside],[data-state=seated],[data-state=intro])) :is(#jab,#special,#guard,#evade,#jump),
+ nav:has(#actionRow[data-state=throw]) :is(#guard,#special,#evade,#jump,#crouch),
+ nav:has(#actionRow[data-state=air]) #sit,.gripping #actionRow{display:none}
+ nav:has(#actionRow[data-state=throw]) #jab{grid-area:2/2/3/4}
+ nav:has(#actionRow:is([data-state=seated],[data-state=inside])) #sit{grid-area:2/2/3/4;font-size:14px}
+ .gripping nav #jab{grid-area:2/2/3/4}
+ .gripping nav #sit{grid-area:1/2/2/4}
+ .gripping.throwReady nav #jab{background:var(--gold);color:var(--ink)}
+ body:has(#actionRow:is([data-state=inside],[data-state=seated],[data-state=intro])){--caption:calc(var(--bottom) + 80px)}
+ body:has(#actionRow[data-state=intro]){--caption:calc(var(--bottom) + 12px)}
+ body:has(#actionRow[data-state=intro]):not([data-call=seek]) #stick{display:none}
+ body[data-call=seek] #stick{opacity:1}
+ #actionRow:has(:is(#quickItem,#weaponAction,#next):not([hidden])) #turn{display:none}
+ #actionRow[data-state=air] #turn{margin-left:auto;margin-right:0}
+ nav:has(#actionRow[data-state=air]) #evade{visibility:hidden}
+ #actionRow #drink{min-width:58px;flex-shrink:0}
+ #actionRow #drink small{white-space:nowrap}
+ #actionRow #next{padding-inline:4px;min-width:45px}
+ #actionRow #crouch{min-width:52px}
+ #actionRow #turn{min-width:74px}
+ #actionRow #sidearm{min-width:56px}
+ #actionRow :is(#weaponLabel,#extraLabel){overflow-wrap:anywhere}
+ body[data-call=seek] #actionRow,nav:has(#actionRow[data-state=intro]) #actionRow{display:none}
+ body:has(#actionRow[data-state=intro]) #view{visibility:hidden}
+ body[data-call=seek]:has(#actionRow[data-state=intro]) #view{visibility:visible}
+ /* One feedback lane leaves the middle of the screen open to looking. */
+ body .prompts,body:has(#notification:not([data-remote=yes]):not([hidden])) .prompts{
+  left:var(--left);top:calc(var(--top) + 50px);bottom:auto;align-items:flex-start;
+  transform:none;max-width:var(--room);gap:3px;text-align:left}
+ body #tip{font-size:12px;padding:5px 8px;background:#081726b8;pointer-events:none}
+ .talking #tip,body:has(:is(#waypoint,#objective):not([hidden])) #tip,
+ body:has(#actionRow:is([data-action=pick],[data-action=club],[data-action=grab],[data-action=stand],[data-action=lift])) #tip,
+ body:has(#hit:not(:empty)) #tip{display:none}
+ .feedback{gap:3px}
+ #streak,#hit{font-size:13px;padding:4px 7px}
+ #actionProgress{min-width:0}
+ body .notices:has(#notification:not([data-remote=yes]):not([hidden])){
+  left:var(--left);right:var(--right);width:auto;top:auto;transform:none;bottom:var(--caption)}
+ body .notices #notification:not([data-remote=yes]){padding:5px;max-width:470px}
+ body .notices #notification:not([data-remote=yes])::before{
+  inset:0;mask:none;background:linear-gradient(90deg,transparent,#06101ee6 16% 84%,transparent)}
+ body .notices #notification:not([data-remote=yes]) #words{font-size:clamp(16px,4.5vw,19px);margin-top:3px;line-height:1.21;-webkit-text-stroke:1.8px #081425}
+ body .notices #notification:not([data-remote=yes]) #speaker{font-size:13px}
+ .talking #mission{display:none}
+ body #objective[data-mode]{top:calc(var(--top) + 93px);padding:5px 16px}
+ body #objective[data-mode] strong{font-size:clamp(17px,4vw,22px)}
+ body #objective[data-mode] small{font-size:12px}
+ body #objective[data-mode=danger]{top:calc(var(--top) + 95px)}
+ body:has(#objective:not([hidden])) #actionProgress{display:none}
+ #edgeHint{z-index:2}
+}
+@media(max-width:361px){
+ :root{--edge:7px;--floorWidth:98px;--ring:89px;--padH:107px}
+ header{width:111px}
+ #voice{width:35px}
+ #pauseGame{width:calc(100% - 35px);padding-left:6px}
+ header .identity{left:24px}
+ header i{left:24px;right:34px}
+ #contacts{padding:0 3px}
+ #where{font-size:12px}
+ body #view,body #help{width:42px}
+ body #view{right:calc(var(--right) + var(--floorWidth) + 49px)}
+ #actionRow :is(button,#healed){padding-inline:4px;font-size:11px}
+}
+@media(min-width:530px) and (pointer:coarse) and (orientation:landscape),
+ (min-width:530px) and (max-width:720px) and (orientation:landscape){
+ :root{--padW:clamp(179px,26vw,217px);--padH:109px;--ring:98px}
+ #actionRow{width:var(--room)}
+ #actionRow :is(#turn,#crouch){max-width:69px;padding:2px 6px}
+ body .notices:has(#notification:not([data-remote=yes]):not([hidden])){
+  left:calc(var(--left) + var(--ring) + 20px);right:calc(var(--right) + var(--padW) + 9px);bottom:var(--bottom)}
+ body .notices #notification:not([data-remote=yes]) #words{font-size:clamp(15px,2.12vw,18px)}
+ body #objective[data-mode]{top:calc(var(--top) + 77px)}
+}
+@media(max-height:410px) and (min-width:530px) and (max-width:720px){
+ body #objective[data-mode=danger]{top:calc(var(--top) + 91px)}
+}
+@media(max-height:450px) and (max-width:529px){
+ :root{--padH:102px;--ring:88px}
+ body .notices #notification:not([data-remote=yes]) #words{font-size:15px}
+}
 </style>
 </body>
 </html>

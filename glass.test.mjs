@@ -60,3 +60,24 @@ test('Repeated glass bursts stay bounded, settle and expire',()=>{
  fx.dispose()
  assert.equal(mesh.parent,null)
 })
+
+test('Settled chips skip GPU uploads until fading, packing or a fresh impact',()=>{
+ const scene=new T.Scene(),fx=createSplinters(scene)
+ const panel={x:0,y:1.36,z:0,width:1.1,height:2.55,axis:'x'}
+ fx.burst(panel)
+ const mesh=scene.getObjectByName('Tempered glass fragments'),film=mesh.geometry.attributes.film
+ const version=()=>[mesh.instanceMatrix.version,film.version]
+ for(let i=0;i<225;i++)fx.update(1/60)
+ const before=version()
+ for(let i=0;i<18;i++)fx.update(1/60)
+ assert.deepEqual(version(),before)
+ const count=mesh.count
+ for(let i=0;i<65;i++)fx.update(1/60)
+ assert.equal(mesh.instanceMatrix.version,before[0])
+ assert.ok(film.version>before[1])
+ assert.ok(Array.from({length:count},(_,i)=>film.getZ(i)).some(a=>a<1))
+ fx.burst({...panel,x:2.5})
+ assert.ok(mesh.instanceMatrix.version>before[0]&&mesh.count>count)
+ assert.ok(mesh.instanceMatrix.array[16*count+12]>1.9)
+ fx.dispose()
+})

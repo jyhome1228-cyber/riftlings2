@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {fractureWeb} from './glass.js'
+import {chipShadows,supported} from './debris.js'
 
 const {sin,cos,PI}=Math
 const V=T.Vector3,clamp=T.MathUtils.clamp
@@ -198,14 +199,31 @@ function impact(audio,monitor){
  source.connect(audio.destination);source.start()
 }
 
-export function createPropFX(scene,hideSlot){
+// Thin, bowed ceramic pieces retain the curvature of the original pot.
+function ceramicChip(){
+ const rim=[[-.5,.32],[-.15,-.42],[.43,-.31],[.5,.15],[.09,.51]]
+ const shape=new T.Shape(rim.map(p=>new T.Vector2(...p)))
+ const geo=new T.ExtrudeGeometry(shape,{depth:.49,bevelEnabled:false})
+ geo.translate(0,0,-.245).rotateX(-PI/2)
+ const p=geo.attributes.position
+ for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+.25-2*p.getX(i)**2)
+ geo.computeVertexNormals()
+ return geo
+}
+
+export function createPropFX(scene,hideSlot,desks=[]){
  const scraps=[],flicker=[]
  const capacity=340,matrix=new T.Matrix4(),scaleBuffer=new T.Vector3()
  const pieces=new T.InstancedMesh(new T.DodecahedronGeometry(.5,0),
   new T.MeshPhongMaterial({specular:0x8d969a,shininess:35}),capacity)
+ const ceramic=new T.InstancedMesh(ceramicChip(),new T.MeshPhongMaterial({specular:0x515355,shininess:57}),capacity)
+ const shadows=chipShadows(scene,capacity,'Prop contact')
+ pieces.receiveShadow=ceramic.receiveShadow=true
+ pieces.name='Display and soil debris';ceramic.name='Ceramic shards'
  const sparks=new T.InstancedMesh(new T.BoxGeometry(),
   new T.MeshBasicMaterial({color:0xffefb0,blending:T.AdditiveBlending,transparent:true,depthWrite:false}),capacity)
- for(const m of [pieces,sparks]){
+ const pools=[pieces,sparks,ceramic]
+ for(const m of pools){
   m.frustumCulled=m.visible=false
   m.count=0
   m.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -232,11 +250,15 @@ export function createPropFX(scene,hideSlot){
   const origin=node.localToWorld(local.clone())
   const speed=clamp(Math.hypot(v.x,v.y,v.z)*.098,.7,1.56)
   const size=monitor?1:clamp(item.size*1.5,.42,1.3)
-  const tabletop=!item.b&&center.y-item.halfHeight>.68
-  const surface=tabletop?{x:center.x,y:center.y-item.halfHeight,z:center.z}:null
+  // Laptop origins are at their hinges, monitor origins are at the stand.
+  // Use the real support for both instead of guessing the top from the pivot.
+  const desk=!item.b&&desks.find(d=>supported(d,center.x,center.z))
+  const top=desk?(desk.topY??.755)+.026:center.y-item.halfHeight
+  const surface=!item.b&&top>.68?{x:center.x,y:top,z:center.z,desk}:null
   for(let j=0;j<(monitor?72:88);j++){
    const spark=monitor&&j<27,leaf=!monitor&&j<14,grit=!monitor&&j>=39
-   const a=rand(0,2*PI),r=rand(.24,spark?4.4:2.19)*speed
+   const shard=!monitor&&!leaf&&!grit
+   const a=rand(0,2*PI),r=rand(.24,spark?4.4:grit?1.5:2.19)*speed
    const color=spark?0xfffbc3:leaf?[0x437847,0x264d33,0x67834b][j%3]:
     grit?[0x44372a,0x724a35,0x917455][j%3]:monitor?
      [0x0e1a25,0x32404d,0x232a32,0x090f16,0xacc6cc,0xc68f64][j%6]:
@@ -247,21 +269,25 @@ export function createPropFX(scene,hideSlot){
    scale.multiplyScalar(k)
    const pos=origin.clone()
    if(leaf)pos.y+=rand(.14,.62)*size
-   if(!spark){
+   if(shard){
+    pos.x+=sin(a)*.162*item.size;pos.z+=cos(a)*.162*item.size
+    pos.y+=rand(-.17,.16)*item.size
+   }else if(!spark){
     pos.x+=rand(-.071,.071)*size;pos.z+=rand(-.067,.067)*size
    }
    const vel=new V(r*sin(a)+.115*v.x,rand(-.32,spark?3.2:2.33),r*cos(a)+.115*v.z)
    const q=new T.Quaternion().setFromAxisAngle(new V(0,1,0),a)
    if(spark)q.setFromUnitVectors(new V(0,0,1),vel.clone().normalize())
    const spin=new T.Quaternion().setFromAxisAngle(new V(rand(-1,1),rand(-1,1),rand(-1,1)).normalize(),rand(.09,.37))
-   scraps.push({spark,leaf,scale,pos,vel,q,spin,ink:new T.Color(color),surface,age:0,life:spark?rand(.09,.33):rand(3.5,7),bounces:0})
+   scraps.push({spark,leaf,shard,scale,pos,vel,q,spin,ink:new T.Color(color),surface,base:0,
+    restitution:leaf?.04:grit?.12:shard?.36:.24,age:0,life:spark?rand(.09,.33):rand(3.5,7),bounces:0})
   }
   if(scraps.length>capacity)scraps.splice(0,scraps.length-capacity)
   impact(audio,monitor)
   update(0)
   return true
  }
- const stepSpin=new T.Quaternion(),rest=new T.Quaternion()
+ const stepSpin=new T.Quaternion(),rest=new T.Quaternion(),forward=new V(0,0,1),direction=new V()
  function update(dt){
   if(!scraps.length&&!flicker.length)return
   for(let i=flicker.length-1;i>=0;i--){
@@ -278,37 +304,49 @@ export function createPropFX(scene,hideSlot){
    if(a.age>.66)flicker.splice(i,1)
   }
   let active=0
-  pieces.count=sparks.count=0
+  pieces.count=sparks.count=ceramic.count=0
   for(const f of scraps){
    f.age+=dt
    if(f.age>=f.life)continue
    const {pos,vel,surface}=f
+   // If the desk shatters a moment after a screen, settled chips fall too.
+   if(f.bounces===3&&f.base&&surface?.desk&&surface.desk.level===2){
+    f.bounces=0;f.base=0
+   }
    if(f.bounces<3){
-    vel.y-=dt*(f.leaf?5.2:9.81)
+    const above=surface&&pos.y>=surface.y-.01
+    if(f.leaf)vel.multiplyScalar(Math.exp(-2.3*dt))
     pos.addScaledVector(vel,dt)
-    if(!f.spark)f.q.multiply(stepSpin.identity().slerp(f.spin,dt*60))
-    const on=surface&&Math.abs(pos.x-surface.x)<(surface.y>.99?.31:1)&&
-     pos.z>surface.z-.295&&pos.z<surface.z+.681
-    const floor=(on?surface.y:0)+.009+f.scale.y*.46
+    pos.y-=4.905*dt*dt;vel.y-=9.81*dt
+    if(f.spark)f.q.setFromUnitVectors(forward,direction.copy(vel).normalize())
+    else f.q.multiply(stepSpin.identity().slerp(f.spin,Math.min(1,dt*60)))
+    const on=above&&(surface.desk?supported(surface.desk,pos.x,pos.z):
+     Math.abs(pos.x-surface.x)<(surface.y>.99?.31:1)&&pos.z>surface.z-.295&&pos.z<surface.z+.681)
+    f.base=on?surface.y:0
+    const floor=f.base+.007+f.scale.y*.5
     if(pos.y<floor&&vel.y<0){
-     pos.y=floor;vel.x*=.53;vel.z*=.53;vel.y*=-.29
+     pos.y=floor;vel.x*=.53;vel.z*=.53;vel.y*=-f.restitution
      f.bounces++
-     if(vel.y<.34)f.bounces=3
+     if(vel.y<.34||f.bounces>=3){f.bounces=3;vel.set(0,0,0)}
     }
    }else{
-    rest.setFromAxisAngle(T.Object3D.DEFAULT_UP,f.ink.r*29)
+    rest.setFromAxisAngle(T.Object3D.DEFAULT_UP,f.spin.y*29)
     f.q.slerp(rest,Math.min(1,dt*18))
    }
-   const mesh=f.spark?sparks:pieces
+   const mesh=f.spark?sparks:f.shard?ceramic:pieces
    const fade=clamp((f.life-f.age)/(f.spark?.05:.72),0,1)
-   matrix.compose(pos,f.q,scaleBuffer.copy(f.scale).multiplyScalar(fade))
+   if(!f.spark)shadows.add(pos,f.q,f.scale,f.base,fade)
+   scaleBuffer.copy(f.scale).multiplyScalar(fade)
+   if(f.spark)scaleBuffer.z*=clamp(vel.length()*.33,.14,1.6)
+   matrix.compose(pos,f.q,scaleBuffer)
    mesh.setMatrixAt(mesh.count,matrix)
    if(!f.spark)mesh.setColorAt(mesh.count,f.ink)
    mesh.count++
    scraps[active++]=f
   }
   scraps.length=active
-  for(const mesh of [pieces,sparks]){
+  shadows.flush()
+  for(const mesh of pools){
    mesh.visible=mesh.count>0
    if(!mesh.visible)continue
    mesh.instanceMatrix.needsUpdate=true
@@ -316,7 +354,8 @@ export function createPropFX(scene,hideSlot){
   }
  }
  return {breakProp,update,clear(){
-  scraps.length=flicker.length=pieces.count=sparks.count=0
-  pieces.visible=sparks.visible=false
+  scraps.length=flicker.length=0
+  for(const mesh of pools){mesh.count=0;mesh.visible=false}
+  shadows.flush()
  }}
 }

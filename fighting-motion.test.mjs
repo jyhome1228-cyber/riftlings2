@@ -148,3 +148,70 @@ test('Opposite hooks turn the neck in opposite directions, and a seated hit stay
  assert.ok(neck('왼훅',0)<0&&neck('오른훅',0)>0)
  assert.equal(neck('왼훅',1),0)
 })
+
+test('Hooks wrap past the cheek, front kicks rechamber and knee strikes rise through contact',()=>{
+ for(const type of ['오른훅','왼훅','발차기','니킥']){
+  const {p,start,step}=setup(type==='니킥'?.55:type==='발차기'?.995:.695)
+  const s=start(type),leg=p.limbs.find(l=>l.j===s.side)
+  let hit
+  for(let i=0;i<=200;i++){
+   s.t=i/200;step(s.duration/200)
+   if(i===86)hit=strikePoint(p)
+   if(i===104&&!s.leg){
+    const through=strikePoint(p).sub(hit)
+    assert.ok(-s.side*through.x>.149&&Math.abs(through.y)<.05)
+   }
+   if(type==='니킥'&&i===92)assert.ok(strikePoint(p).y>hit.y+.008)
+   if(type==='발차기'&&i===130){
+    assert.ok(leg.knee.rotation.x>2.2)
+    assert.ok(leg.knee.getWorldPosition(new V()).y>p.body.position.y+.18)
+    assert.ok(p.body.position.x>.08)
+   }
+  }
+ }
+})
+
+test('A clean standing hit alternates recovery feet and protects the struck area without moving the collision root',()=>{
+ for(const type of ['오른훅','왼훅','발차기','니킥']){
+  const {target:k,step}=setup(),side=type==='왼훅'?-1:1
+  const near=k.limbs.find(l=>l.j===side),off=k.limbs.find(l=>l.j!==side)
+  const y=n=>n.getWorldPosition(new V()).y,origin=k.pos.clone()
+  step(.001)
+  catchImpact(k,0,type,null,0)
+  k.react=type;k.count=1;k.quietUntil=1.2
+  for(let i=0;i<=100;i++){
+   const t=.34*i/100
+   k.hit=.34-t;step(.0034);impactPose(k,t)
+   assert.ok(k.pos.equals(origin))
+   if(i===30)assert.ok(y(near.shoe)>y(off.shoe)+.045)
+   if(i===50){
+    assert.ok(k.body.position.x*side>.022)
+    if(type.endsWith('훅'))assert.ok(y(near.hand)>1.28&&y(near.hand)>y(off.hand)+.1)
+    else assert.ok(y(near.hand)<1.15&&y(off.hand)<1.15)
+   }
+   if(i===66)assert.ok(y(off.shoe)>y(near.shoe)+.075)
+  }
+  assert.ok(k.limbs.every(l=>y(l.shoe)<.07&&l.arm.position.z===0))
+ }
+})
+
+test('A guarded hook leaves both feet planted through the short block',()=>{
+ const {target:k,step}=setup()
+ k.react='오른훅';k.guardedHit=true;k.count=1;k.stance=1;k.block=1;k.cd=1
+ for(let i=0;i<=12;i++){
+  k.hit=.12-i*.01;step(.01)
+  for(const l of k.limbs)assert.ok(l.shoe.getWorldPosition(new V()).y<.07)
+ }
+})
+
+test('A point-blank block clears the attacking shoulder without flipping the elbow',()=>{
+ for(const type of ['왼훅','오른훅'])for(const d of [.41,.46,.50,.56]){
+  const {p,target,start,step}=setup(d)
+  target.count=1;target.cd=1.3;target.stance=1;target.block=1
+  const s=start(type),check=monitor(p,.19)
+  for(let i=0;i<=200;i++){
+   s.t=i/200;step(s.duration/200);check()
+   if(i===86)assert.ok(contactGap(p)<.002)
+  }
+ }
+})

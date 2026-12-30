@@ -2,8 +2,9 @@ import * as T from 'three'
 import {restoreBody,retrieve,toss} from './rag.js'
 import {setFull} from './coffee.js'
 import {thud} from './impulse.js'
+import {chipShadows,supported} from './debris.js'
 const {abs,min,max,sin,cos,PI}=Math
-const {lerp,smoothstep}=T.MathUtils
+const {lerp,smoothstep,clamp}=T.MathUtils
 // Keep the entire furnishing (including its mounted props) in its own
 // batch so a collapsing desk never leaves a floating screen or drawer.
 export function fitDesk(rect,parent,nodes,batch,scope,localZ=rect[1]){
@@ -96,18 +97,23 @@ function surface(d,u){
   d.pedestal.rotation.set(.032*u,.225*u,.09*u)
  }
  if(d.fragments){
-  const open=smoothstep(u,.11,.77)
-  d.top.visible=u<.20
-  d.fragments.visible=u>=.20
-  d.fragments.position.set(d.x,0,z-.052*u)
+  const open=smoothstep(u,.04,.74)
+  d.top.visible=u<.054
+  d.fragments.visible=u>=.054
+  // The impulse carries both panels in the strike direction. The struck
+  // side hits the floor first and rebounds once before the frame settles.
+  d.fragments.position.set(d.x+(d.wound?.dx||0)*.098*open,0,z+(d.wound?.dz||0)*.098*open)
   for(const [i,m] of d.fragments.children.entries()){
    const side=i?1:-1
-   m.rotation.set(.18*u+side*.12*open,.10*side*open,(side*.26+.11*lean)*open)
+   const landing=side===-d.side?.746:.877
+   const phase=min(1,u/landing)
+   const recoil=sin(PI*smoothstep(u,landing,1))
+   m.rotation.set(.18*u+side*.12*open,.10*side*open,(side*.26+.11*lean)*open+side*.044*recoil)
    // Fall independently, stopping each torn face at the actual
    // underside, rather than leaving both fragments suspended.
    const landed=floorContact(m)
-   const fall=lerp(y,landed,u*u)
-   m.position.set(side*min(.21,d.rect[2]*.31)*open,max(landed,fall+.032*bounce),side*min(.12,d.rect[3]*.32)*open)
+   const fall=lerp(y,landed,phase)+.036*recoil
+   m.position.set(side*min(.21,d.rect[2]*.31)*open,max(landed,fall),side*min(.12,d.rect[3]*.32)*open)
   }
  }
  // Align the broad support surface with the fallen worktop.
@@ -118,26 +124,109 @@ function surface(d,u){
   b.aabbNeedsUpdate=true
  }
 }
+// A gouge opens inwards from the impact. Clamp every vertex to the
+// tabletop so small café tables never have cracks hanging in mid-air.
 function damageLines(d){
- const g=new T.Group(),path=[]
- let x=0,z=0
- for(let k=0;k<13;k++){
-  const u=x+.047+Math.random()*.056,v=z-.011+Math.random()*.056
-  path.push(x,0,z,u,0,v)
-  if(k%3===0)path.push(x,0,z,x+.112,0,z-.086)
-  x=u;z=v
+ const mesh=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+ mesh.position.y=.028
+ d.top.add(mesh)
+ return mesh
+}
+function tear(d){
+ const {x,z}=d.wound,w=d.rect[2],h=d.rect[3]
+ const heading=Math.atan2(-z,-x),positions=[],colors=[]
+ const dark=new T.Color(0x362012),raw=new T.Color(0xe5b981)
+ function vertex(a,b,color){
+  const r=d.round?max(1,Math.hypot(a/w,b/h)):1
+  positions.push(clamp(a/r,-w,w),0,clamp(b/r,-h,h))
+  colors.push(color.r,color.g,color.b)
  }
- const geom=new T.BufferGeometry()
- geom.setAttribute('position',new T.Float32BufferAttribute(path,3))
- const crack=new T.LineSegments(geom,new T.LineBasicMaterial({color:0x372215}))
- g.add(crack);d.top.add(g)
- return g
+ for(let branch=-1;branch<=1;branch++){
+  const a=heading+.57*branch,dx=cos(a),dz=sin(a)
+  const length=min(.96,Math.hypot(w,h)*.91)*(branch?.42:1)
+  let px=x,pz=z
+  for(let i=0;i<12;i++){
+   const len=(i+1)*length/12,jag=sin(i*28.68+branch*49.22)*.022
+   const qx=x+dx*len-dz*jag,qz=z+dz*len+dx*jag
+   const width=(branch?.007:.016)*(1-i/13)
+   for(const side of [-1,1]){
+    const c=side===1?raw:dark
+    vertex(px,pz,dark);vertex(px+side*dz*width,pz-side*dx*width,c);vertex(qx,qz,dark)
+    vertex(qx,qz,dark);vertex(px+side*dz*width,pz-side*dx*width,c);vertex(qx+side*dz*width*.78,qz-side*dx*width*.78,c)
+   }
+   px=qx;pz=qz
+  }
+ }
+ const geo=d.lines.geometry
+ if(geo.hasAttribute('position'))geo.dispose()
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.computeBoundingSphere()
+}
+
+function woodChips(scene){
+ const capacity=56,chips=[],matrix=new T.Matrix4(),size=new T.Vector3()
+ // Long, irregular tear-out rather than square blocks. The cross-grain
+ // splinter shares geometry, lighting and a single draw across every desk.
+ const shape=new T.Shape([[-.5,.18],[-.16,-.42],[.5,-.21],[.25,.01],[.33,.44],[-.29,.21]].map(p=>new T.Vector2(...p)))
+ const geo=new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false}).translate(0,0,-.5).rotateX(-PI/2)
+ const mesh=new T.InstancedMesh(geo,new T.MeshPhongMaterial({specular:0x2f2019,shininess:12}),capacity)
+ mesh.name='Torn wood';mesh.count=0;mesh.visible=mesh.frustumCulled=false
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ mesh.receiveShadow=true
+ scene.add(mesh)
+ const shadows=chipShadows(scene,capacity,'Wood contact')
+ const hues=[0x875637,0xc28b5d,0xe8c287,0xefd2a8].map(c=>new T.Color(c))
+ const spin=new T.Quaternion(),rest=new T.Quaternion()
+ function scatter({desk:d,dx,dz},burst){
+  const count=burst?24:7
+  if(chips.length+count>capacity)chips.splice(0,chips.length+count-capacity)
+  for(let i=0;i<count;i++){
+   const large=burst&&i%4===0
+   const force=(burst?1.74:.84)*(large?.66:1)
+   const scale=new T.Vector3((large?.12:.022)+Math.random()*.077,.004+Math.random()*.011,.008+Math.random()*.023)
+   const pos=new T.Vector3(d.x+d.wound.x,(d.topY??.755)+.037,d.z+d.wound.z)
+   const velocity=new T.Vector3((dx+Math.random()*2-1)*force,1+Math.random()*(large?1.45:2.6),(dz+Math.random()*2-1)*force)
+   const axis=new T.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize()
+   const yaw=(i+.7)*2.39996,q=new T.Quaternion().setFromAxisAngle(T.Object3D.DEFAULT_UP,yaw)
+   chips.push({d,scale,pos,velocity,q,yaw,axis,speed:large?9:19+i%7,age:0,life:2.3+Math.random()*1.8,ink:hues[i%4],settled:false,base:0})
+  }
+ }
+ function update(dt){
+  if(!chips.length)return
+  let n=0
+  for(const c of chips){
+   c.age+=dt
+   if(c.age>=c.life)continue
+   const {d,scale,pos,velocity:v,q}=c
+   if(c.base&&!supported(d,pos.x,pos.z)){c.settled=false;c.base=0}
+   if(!c.settled){
+    const top=(d.topY??.755)+.026,above=pos.y>=top-.01
+    pos.addScaledVector(v,dt);pos.y-=4.905*dt*dt;v.y-=9.81*dt
+    q.multiply(spin.setFromAxisAngle(c.axis,c.speed*dt))
+    c.base=above&&supported(d,pos.x,pos.z)?top:0
+    const y=c.base+scale.y*.5+.007
+    if(pos.y<=y&&v.y<0){
+     pos.y=y;v.y*=-.25;v.x*=.5;v.z*=.5;c.speed*=-.47
+     if(v.y<.41){v.set(0,0,0);c.settled=true}
+    }
+   }
+   if(c.settled)q.slerp(rest.setFromAxisAngle(T.Object3D.DEFAULT_UP,c.yaw),1-Math.exp(-27*dt))
+   const fade=smoothstep(c.life-c.age,0,.62)
+   matrix.compose(pos,q,size.copy(scale).multiplyScalar(fade))
+   mesh.setMatrixAt(n,matrix);mesh.setColorAt(n,c.ink)
+   shadows.add(pos,q,scale,c.base,fade)
+   chips[n++]=c
+  }
+  chips.length=mesh.count=n;mesh.visible=n>0
+  if(n)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+  shadows.flush()
+ }
+ return {scatter,update,clear(){chips.length=mesh.count=0;mesh.visible=false;shadows.flush()}}
 }
 export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSlot,invalidate}){
- const saved=new Map(),moving=new Set(),chips=[]
- const cube=new T.BoxGeometry()
+ const saved=new Map(),moving=new Set(),chips=woodChips(scene)
  const edge=new T.MeshStandardMaterial({color:0xb38a5c,roughness:.96})
- const wood=[0x885635,0xc99663,0xf2d29a].map(color=>new T.MeshLambertMaterial({color}))
  const desks=[],impacts=new Map()
  function register(d){
   desks.push(d)
@@ -179,25 +268,8 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
   return {desk,point,dx:v.x/speed,dz:v.z/speed}
  }
  function leaveMark(d){
-  d.lines.visible=d.level>0
-  if(!d.level)return
-  const {x,z}=d.wound
-  d.lines.position.set(x,.028,z)
-  d.lines.rotation.y=Math.atan2(z,-x)+.21
- }
- function scatter({point,dx,dz},burst){
-  for(let i=0;i<(burst?24:7);i++){
-   let piece=chips.find(p=>!p.visible)
-   if(!piece&&chips.length<56){
-    piece=new T.Mesh(cube,wood[i%3]);scene.add(piece);chips.push(piece)
-   }
-   if(!piece)break
-   piece.visible=true;piece.position.copy(point)
-   piece.scale.set(.024+Math.random()*.12,.005+Math.random()*.014,.009+Math.random()*.021)
-   piece.rotation.set(i*3,i*.78,i)
-   const force=burst?1.67:.79
-   piece.userData={vx:(dx+Math.random()*2-1)*force,vy:1+Math.random()*2.2,vz:(dz+Math.random()*2-1)*force,age:0}
-  }
+  d.lines.visible=d.level===1
+  if(d.lines.visible)tear(d)
  }
  function spill(d,dx,dz){
   for(const it of items){
@@ -215,10 +287,14 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
   const {desk:d,point,dx,dz}=aim
   if(d.inactive||d.level===2)return false
   d.level=heavy?2:d.level+1;d.age=0
-  d.wound={x:point.x-d.x,z:point.z-d.z}
+  d.wound={x:clamp(point.x-d.x,-d.rect[2],d.rect[2]),z:clamp(point.z-d.z,-d.rect[3],d.rect[3]),dx,dz}
+  if(d.round){
+   const norm=max(1,Math.hypot(d.wound.x/d.rect[2],d.wound.z/d.rect[3]))
+   d.wound.x/=norm;d.wound.z/=norm
+  }
   d.side=d.wound.x<0?1:-1
   leaveMark(d);moving.add(d)
-  scatter(aim,d.level===2)
+  chips.scatter(aim,d.level===2)
   thud(audio,'wood',d.level===2?.97:.59)
   if(d.level===2){
    fragments(d,oak,edge)
@@ -237,7 +313,7 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
    d.age+=dt
    if(d.level===2){
     const u=min(1,d.age/.39)
-    if(before<.31&&d.age>=.31)thud(audio,'metal',.56)
+    if(before<.33&&d.age>=.33)thud(audio,'metal',.56)
     surface(d,u*u+.055*sin(PI*u))
     if(u===1){
      moving.delete(d);d.collapsed=true
@@ -253,21 +329,11 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
     if(d.age>.55){surface(d,0);moving.delete(d)}
    }
   }
-  for(const m of chips)if(m.visible){
-   const c=m.userData
-   c.age+=dt;c.vy-=9.81*dt
-   m.position.x+=c.vx*dt;m.position.z+=c.vz*dt;m.position.y+=c.vy*dt
-   m.rotation.x+=8*dt;m.rotation.y+=4*dt
-   if(m.position.y<.011){
-    m.position.y=.011;m.rotation.x=m.rotation.z=0
-    c.vy*=-.23;c.vx*=.37;c.vz*=.37
-   }
-   if(c.age>1.67)m.visible=false
-  }
+  chips.update(dt)
  }
  function arrive(from,to){
   moving.clear();impacts.clear()
-  for(const m of chips)m.visible=false
+  chips.clear()
   saved.set(from,desks.map(({level,wound,side})=>({level,wound,side})))
   const states=saved.get(to)
   desks.forEach((d,i)=>{

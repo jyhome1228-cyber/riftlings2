@@ -47,7 +47,8 @@ function fragmentMaterial(){
      float alpha=film.z*smoothstep(.12,.46,d);
      rim=position.y;
      if(position.z==0.){
-      p.xz+=vec2(.28,-.17)*center.y;
+      // Short contact projection recedes away from the sunlit windows.
+      p.xz-=vec2(.14,.35)*center.y;
       p.y=.009;
       tint=vec4(.012,.032,.038,alpha*.36*(1.-smoothstep(.025,.23,center.y)));
       rim=-1.;
@@ -221,8 +222,9 @@ export function createSplinters(scene){
  }
  function update(dt){
   if(!chips.length)return
-  let n=0
+  let n=0,moved=false,changed=false
   for(const c of chips){
+   const moving=!c.asleep,previous=c.age
    c.age+=dt
    if(c.age>=c.life){dirty=true;continue}
    let left=Math.min(c.age,dt)
@@ -235,17 +237,27 @@ export function createSplinters(scene){
     const p=c.points,a=p[Math.min(j*2,p.length-1)],b=p[Math.min(j*2+1,p.length-1)]
     corners[j].setXYZW(n,a[0],a[1],b[0],b[1])
    }
-   matrix.makeRotationFromQuaternion(c.q).setPosition(c.pos)
-   mesh.setMatrixAt(n,matrix)
-   const fade=T.MathUtils.smoothstep(c.life-c.age,0,Math.min(1.65,c.life*.47))
-   film.setXYZW(n,c.thickness,c.tint,fade,.34*Math.exp(-19*Math.max(0,c.age)))
+   // After settling the reflection still tracks the camera in the shader.
+   // Only compaction or another impact can change an asleep chip's matrix.
+   if(dirty||moving){
+    matrix.makeRotationFromQuaternion(c.q).setPosition(c.pos)
+    mesh.setMatrixAt(n,matrix)
+    moved=true
+   }
+   const duration=Math.min(1.65,c.life*.47)
+   if(dirty||previous<.61||c.life-c.age<duration){
+    const fade=T.MathUtils.smoothstep(c.life-c.age,0,duration)
+    film.setXYZW(n,c.thickness,c.tint,fade,c.age>=.61?0:.34*Math.exp(-19*Math.max(0,c.age)))
+    changed=true
+   }
    n++
   }
   chips.length=mesh.count=n
   mesh.visible=n>0
   if(dirty)for(const a of corners)a.needsUpdate=true
   dirty=false
-  film.needsUpdate=mesh.instanceMatrix.needsUpdate=true
+  if(changed)film.needsUpdate=true
+  if(moved)mesh.instanceMatrix.needsUpdate=true
  }
  function dispose(){
   chips.length=0

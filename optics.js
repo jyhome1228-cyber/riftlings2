@@ -57,7 +57,9 @@ const occlusion=common+`
    sum+=occ*(1.-smoothstep(.003,.045,len));
    dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
   }
-  float a=clamp(1.-sum*(3.39/float(count)),.24,1.);
+  // Retain reflected light in deep folds. Nearby occluders still cast
+  // tighter contacts than the broad shallow pockets around shoulders.
+  float a=clamp(1.-sum*(3.12/float(count)),.35,1.);
   // Include the centre and adjacent pixels rather than four displaced
   // copies of the original shape.
   vec2 tap=px*.85;
@@ -114,6 +116,11 @@ const finish=common+`
   glow/=glowWeight;
   float peak=max(col.x,max(col.y,col.z));
   col*=mix(sum/weight,1.,.68*smoothstep(.62,1.4,peak));
+  // Roll off shadow compression on nearby surfaces only. The depth
+  // gate excludes the bright city plate and the much more distant sky.
+  // Scale in linear space so true black stays black and hue is preserved.
+  float nearFill=(1.-smoothstep(2.6,8.,z))*(1.-smoothstep(.018,.24,peak));
+  col*=1.+.29*nearFill;
   col+=glow*mix(.070,.111,hdr);
   vec2 v=(vUv-.5)*1.56;
   col*=1.-.122*dot(v,v);

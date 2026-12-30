@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {microfacet,texturedFinish} from './surface-relief.js'
 import {brushedMetal} from './surfaces.js'
+import {deskShadows} from './daylight.js'
 
 function clothTile(){
  // Two-by-two 500 mm planks: alternating tuft direction, cut pile and dark cut edges.
@@ -20,10 +21,10 @@ function clothTile(){
   const trim=seam===0?-20:seam<3?-6:seam<5?3:0
   const tuft=yarn[(u>>3)+(v>>4)*64]
   const fleck=noise()
-  const tint=trim+flip*4+16*runs[u]+12*runs[u>>2]+8*tuft+
+  const tint=trim+flip*5+17*runs[u]+14*runs[u>>2]+12*tuft+
      20*(fleck-.5)+(fleck>.985?22:0)+5*Math.sin(u*1.57+.67*Math.sin(v*.15))+
      6*runs[(u>>4)*2+(v>>4)]
-  rgba[i]=70+tint;rgba[i+1]=83+tint;rgba[i+2]=94+tint;rgba[i+3]=255
+  rgba[i]=79+tint;rgba[i+1]=90+tint;rgba[i+2]=99+tint;rgba[i+3]=255
  }
  g.putImageData(data,0,0)
  const tex=new T.CanvasTexture(c)
@@ -53,13 +54,6 @@ function underlay(){
   spot(side*6.957,0,.175,16,.064,.95)
   spot(side*3.89,-7.32,.94,.82,.084,.84)
   spot(0,7.935*side,14,.105,.037,.86)
-  for(const z of [-4.8,-1.35,2.1,5.55]){
-   spot(side*3.21,z,4.25,1.32,.34,.62)
-   for(const x of [side*2.17,side*4.25]){
-    spot(x+.65,z+.08,.55,.78,.079,.79)
-    for(const j of [-1,1])spot(x+.94*j,z,.113,.881,.043,.95)
-   }
-  }
  }
  // Preserve the red occlusion channel while storing traffic in green.
  // Feather the busy route in from the exit, across each row of desks and
@@ -87,11 +81,12 @@ function underlay(){
  tex.anisotropy=8
  return tex
 }
-export function carpetFloor(){
- const {map,detail}=clothTile(),ao=underlay()
- return texturedFinish({map},detail,s=>{
+export function carpetFloor(stations=[]){
+ const {map,detail}=clothTile(),ao=underlay(),desks=deskShadows(stations)
+ const mat=texturedFinish({map},detail,s=>{
   s.uniforms.underDesk={value:ao}
-  s.fragmentShader='uniform sampler2D underDesk;\n'+s.fragmentShader.replace('#include <metalnessmap_fragment>',`
+  s.uniforms.deskHeights={value:desks.value}
+  s.fragmentShader='uniform sampler2D underDesk; uniform mat4 deskHeights;\n'+s.fragmentShader.replace('#include <metalnessmap_fragment>',`
     #include <metalnessmap_fragment>
     vec3 p=cameraPosition-vViewPosition * mat3(viewMatrix);
     vec2 floorMask=texture2D(underDesk,vec2(p.x/14.+.5,.5-p.z/16.)).rg;
@@ -110,9 +105,29 @@ export function carpetFloor(){
     outgoingLight*=mix(vec3(1.),vec3(.67,.77,.84),lane);
     outgoingLight+=vec3(.10,.103,.106)*piping;
     nap*=(.71+.73*sheen)*(1.-.31*wear);
-    outgoingLight=(outgoingLight+nap*vec3(.029,.035,.04))*(.22+.78*floorMask.r);
+    // Evaluate just the current cell. The overhang contracts as the
+    // frame buckles. The split slab leaves a low, wider contact patch.
+    float outerBay=step(3.21,abs(p.x));
+    int bay=int(p.x<0.?1.-outerBay:2.+outerBay);
+    int row=int(clamp(floor((p.z+6.525)/3.45),0.,3.));
+    float standing=deskHeights[bay][row];
+    float contact=0.;
+    if(standing>=0.){
+     vec2 q=p.xz-vec2((p.x<0.?-1.:1.)*mix(2.17,4.25,outerBay),3.45*float(row)-4.8);
+     float shade=1.-smoothstep(.17,1.03,abs(q.y));
+     vec2 leg=abs(vec2(abs(q.x)-.94,q.y));
+     float foot=(1.-smoothstep(.012,.104,leg.x))*(1.-smoothstep(.37,.53,leg.y));
+     vec2 base=abs(q-vec2(.65,.08))-vec2(.217,.325);
+     float pedestal=1.-smoothstep(-.04,.14,max(base.x,base.y));
+     float slab=1.-smoothstep(.34,.75,abs(q.y));
+     contact=mix(.53*slab,.33*shade+.45*foot+.36*pedestal,standing);
+     contact*=1.-smoothstep(.96,1.045,abs(q.x));
+    }
+    outgoingLight=(outgoingLight+nap*vec3(.033,.041,.048))*(.31+.69*floorMask.r)*(1.-contact);
     #include <opaque_fragment>`)
  })
+ mat.onBeforeRender=desks.update
+ return mat
 }
 
 function ceilingMaterial(){

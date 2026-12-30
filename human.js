@@ -9,11 +9,21 @@ const fabrics=new Map(),skins=new Map()
 export function fabric(color){
  if(!fabrics.has(color)){
   const cloth=new T.MeshStandardMaterial({color,...weave,normalScale:new T.Vector2(.75,.75),roughness:.879,side:T.DoubleSide})
-  // A soft fibre sheen at grazing angles while keeping the base colour matte.
+  // The yarn catches a broad sky reflection along the fold. Use the
+  // existing tangent frame and roughness sample, not another texture.
   cloth.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-    float nap=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-    outgoingLight+=(.012+.076*diffuseColor.rgb)*nap*nap;
+    vec3 eyeDir=normalize(vViewPosition);
+    float nap=1.-clamp(abs(dot(normal,eyeDir)),0.,1.);
+    float fibre=clamp(1.22-roughnessFactor,.14,.87);
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+     fibre*=1.-.39*abs(dot(tbn[1],eyeDir));
+    #endif
+    vec3 jacketNormal=normal*mat3(viewMatrix);
+    float upLight=clamp(.43+.45*jacketNormal.y+.21*jacketNormal.z,.11,1.);
+    vec3 bounce=reflectedLight.indirectDiffuse;
+    outgoingLight+=bounce*(.15+.53*fibre)*upLight;
+    outgoingLight+=(vec3(.043,.055,.071)+.128*diffuseColor.rgb)*nap*nap*fibre*(.55+upLight);
     #include <opaque_fragment>`)
   }
   fabrics.set(color,cloth)

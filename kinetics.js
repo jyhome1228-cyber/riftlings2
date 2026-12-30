@@ -33,12 +33,13 @@ export function hookChain(o,t,j,goal){
  // shoulder blade retracts a fraction later. Keep the impact unchanged.
  const catchHip=pulse(t,.452,.557,.711)
  const catchRib=pulse(t,.51,.63,.766)
+ const cross=pulse(t,.43,.531,.697)
  const {body,torso,head}=o
- body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil+.014*catchHip)
- body.position.y-=.057*load+.021*drive+.021*follow
+ body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil+.014*catchHip-.026*cross)
+ body.position.y-=.057*load+.021*drive+.021*follow+.016*catchHip
  body.position.y+=.007*release
  body.position.z+=.032*drive-.026*load+.018*follow
- body.rotation.y+=j*(.065*load-.136*drive+.059*recoil)
+ body.rotation.y+=j*(.065*load-.136*drive+.059*recoil-.069*cross)
  torso.rotation.y+=j*(.078*load-.091*chest-.119*follow+.056*recoil+.088*catchRib)
  torso.rotation.z+=j*(.124*load+.134*chest+.083*follow+.063*recoil)
  torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil+.022*release
@@ -49,15 +50,20 @@ export function hookChain(o,t,j,goal){
  // the forearm instead of folding the wrist back into its own shoulder.
  const depth=o.root.worldToLocal(aim.copy(goal)).z
  const crowd=(1-ss(depth,.295,.593))*ss(t,.112,.412)*(1-ss(t,.516,.703))
- body.position.z-=.089*crowd
+ // At clinch distance the opposing guard can sit inside the elbow's
+ // minimum reach. Sit back and drop the hips before bringing the elbow
+ // up, otherwise the fist crosses its own shoulder and flips the joint.
+ const clinch=(1-ss(depth,.112,.319))*ss(t,.053,.304)*(1-ss(t,.552,.718))
+ body.position.z-=.089*crowd+.116*clinch
+ body.position.y-=.03*clinch
  body.rotation.y+=j*.087*crowd
- torso.rotation.x-=.154*crowd
+ torso.rotation.x-=.154*crowd+.164*clinch
  torso.rotation.y+=j*.331*crowd
  const reach=pulse(t,.188,.43,.714)
  for(const l of o.limbs){
   const active=l.j===j
   clavicle(l,active?.043*reach-.014*load-.006*release-.012*catchRib:.013*load+.004*chest+.005*release,
-   active?.054*reach-.029*load-.012*recoil-.026*crowd:.022*load-.024*chest+.023*follow)
+   active?.054*reach-.029*load-.012*recoil-.026*crowd+.016*cross:.022*load-.024*chest+.023*follow)
  }
 }
 
@@ -101,7 +107,7 @@ export function arcHook(o,l,t,point){
  if(!engage)return
  const rotate=pulse(t,.145,.389,.558)
  const load=pulse(t,0,.188,.427)
- const retract=ss(t,.43,.59)
+ const retract=ss(t,.457,.607)
  const foldBack=pulse(t,.474,.595,.72)
  const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
  // Lift the fist outside its shoulder and swing inwards. The opponent
@@ -115,10 +121,13 @@ export function arcHook(o,l,t,point){
   // Narrow acceleration around the contact plane. A longer wind-up
   // alone makes the punch stop on the cheek and drag on retraction.
   const snap=pulse(t,.284,.43,.529)
-  const sweep=(.43-t)*(2.14+.59*snap)*ss(t,.135,.285)*(1-ss(t,.414,.594))
-  pole.x+=j*sweep
-  pole.z-=.72*sweep*sweep+.072*retract
-  pole.y-=.028*retract
+  // Bend around the cheek after impact. The ribcage brakes while the
+  // knuckles still travel inward, then the elbow folds under the fist.
+  const sweep=(.43-t)*(2.14+.59*snap)*ss(t,.135,.285)*(1-ss(t,.445,.623))
+  const wrap=pulse(t,.43,.535,.663)*ss(pole.z,.375,.585)
+  pole.x+=j*(sweep-.048*wrap)
+  pole.z-=.72*sweep*sweep+.072*retract+.028*wrap
+  pole.y-=.028*retract-.031*wrap
   aim.lerp(pole,strike)
  }
  aim.sub(o.body.position).applyQuaternion(armSpace)
@@ -137,19 +146,59 @@ export function kickChain(o,t,j,knee){
  const catchFoot=pulse(t,.617,.769,.981)
  const recover=pulse(t,.56,.716,.956)
  const amount=knee?.56:1
- const heelCatch=pulse(t,.665,.82,.995)
- body.position.x-=j*amount*(.023*gather+.027*thrust-.017*catchFoot)
- body.position.y-=.044*gather+.038*catchFoot+.022*heelCatch
+ const heelCatch=pulse(t,.753,.901,.999)
+ // Stay over the supporting instep while folding the heel under the
+ // knee. Settle on the returning foot only once it reaches the floor.
+ const recenter=pulse(t,.454,.673,.882)
+ body.position.x-=j*amount*(.023*gather+.027*thrust+.053*recenter-.026*heelCatch)
+ body.position.y-=.044*gather+.016*catchFoot+.042*heelCatch
  body.position.z+=amount*(.071*thrust-.018*gather-.016*catchFoot)
  body.rotation.y+=j*amount*(.097*gather-.156*thrust+.064*catchFoot)
  body.rotation.z-=j*amount*(.091*thrust-.039*catchFoot)
- torso.rotation.y+=j*amount*(.27*pulse(t,.24,.467,.716)-.094*gather)
+ torso.rotation.y+=j*amount*(.27*pulse(t,.24,.467,.716)-.094*gather-.103*recenter)
  torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot-.026*recover+.041*heelCatch)
  for(const l of o.limbs){
   const same=l.j===j
   clavicle(l,.012*gather+(same?-.023:.021)*thrust+(same?.009:-.006)*recover,
    (same?.029:-.012)*gather+(same?-.049:.042)*thrust)
  }
+}
+
+// On a standing hit the first shoulder yields, then the belt moves onto
+// the catching foot. Work in skeleton space so walls and knockback distance
+// stay under the collision controller. Keep the two arm sockets on the coat.
+export function takeWeight(o,t,side,ribs){
+ const give=pulse(t,0,.248,.67),plant=pulse(t,.158,.513,.808)
+ const settle=pulse(t,.586,.79,1)
+ o.body.position.x+=side*(.061*plant-.019*settle)
+ o.body.position.y-=.042*plant+.019*settle
+ o.body.rotation.y+=side*(.156*plant-.061*settle)
+ o.torso.rotation.z-=side*(.116*plant-.058*settle)
+ o.head.rotation.z+=side*.059*settle
+ for(const l of o.limbs){
+  const near=l.j===side
+  clavicle(l,(near?.038:-.014)*give+.012*plant,
+    (ribs?.028:near?-.039:.026)*give+(near?.026:-.022)*plant)
+ }
+}
+
+// A hook draws the near hand towards the cheek and opens the other arm
+// for balance. A body blow folds the elbows around the ribs instead.
+export function braceHit(l,t,side,ribs){
+ const {arm,elbow,hand,fingers,j}=l,near=j===side
+ const catchHand=ribs||near
+ const w=pulse(t,.043,near?.424:.517,.988)
+ if(!w)return
+ if(catchHand){
+  aim.set(j*(ribs?(near?.121:.17):.14),ribs?(near?.179:.278):.556,ribs?.216:.232)
+  pole.set(.72*j,-1,-.39)
+ }else{
+  aim.set(j*.582,.323,.296)
+  pole.set(.88*j,-.47,-.48)
+ }
+ bend(arm,elbow,aim,pole,.31,.346,-1,w)
+ hand.rotation.y+=j*(catchHand?-.282:.423)*w
+ fingers.rotation.z=MathUtils.lerp(fingers.rotation.z,-j*(catchHand?1.32:.18),w)
 }
 
 // The lead shoulder reaches across the chest on the backswing. The other

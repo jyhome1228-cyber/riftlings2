@@ -80,12 +80,14 @@ import * as T from 'three'
 import {createBatcher,instanceAccessories} from './gpu.js'
 import {display,shadowClock} from './display.js'
 import {streetScore} from './street-score.js'
+import {readStick,lookRate,fitActionRow} from './touch-pad.js'
 import {bootProgress} from './boot-progress.js'
 function* buildGame(){
 yield [15,'그래픽 준비 중',true]
 let initialized=false
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const touchControls=matchMedia('(pointer:coarse),(max-width:720px)')
+fitActionRow($,touchControls)
 const motionCue=movementFeel(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const scene=new T.Scene, camera=new T.PerspectiveCamera(56,1,.047,90), renderer=startRenderer()
 function startRenderer(){
@@ -138,7 +140,8 @@ const batch=createBatcher(flatPaint)
 let holding=null,throwTime=0,reachTime=0,pendingThrow=false,look=0,tilt=0
 const room=group(scene),steel=0x354352,white=0xe6e5df
 const box=(...a)=>mesh(room,...a)
-box(carpetFloor(),0,-.06,0,14,.12,16)
+const stations=[]
+box(carpetFloor(stations),0,-.06,0,14,.12,16)
 const ceiling=architecture(box)
 let streetBackdrop
 const wallFinish=interior(finish(1,0xeff1ed,7,2))
@@ -158,7 +161,7 @@ for(let side of [-1,1]){
  }
 }
 const oak=interior(finish(0,0xf5c89b,1,.74,19))
-const blocks=[],stations=[]
+const blocks=[]
 const titles=['TYPE','SEOUL','FORM','OBJECT']
 const inks=['#213345','#ab553a','#366663','#454552']
 const covers=titles.map((name,i)=>new T.MeshStandardMaterial({map:texture(g=>{
@@ -325,7 +328,7 @@ const pursue=routing(blocks,floors),flanks=approachPlan(),tactics=officeTactics(
 const flankFree=(x,z)=>floors.valid(x,z)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.24&&abs(z-b)<h+.23)
 const tables=workstations({stations,fixtures:floors.stationary,scene,items,blocks,oak,hideSlot,invalidate:()=>pursue.invalidate()})
 const board=executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel,white,windows,onDesk:tables.register})
-const propFX=createPropFX(scene,hideSlot)
+const propFX=createPropFX(scene,hideSlot,tables.desks)
 renderer.shadowMap.enabled=true
 const refreshSun=shadowClock(renderer,touchGPU,compact)
 renderer.shadowMap.type=T.PCFShadowMap
@@ -348,6 +351,7 @@ const shadow=new T.MeshBasicMaterial({map:texture(g=>{
 }),transparent:true,depthWrite:false})
 const patches=group(scene)
 for(const rect of blocks){
+ if(rect.station?.legs)continue // the carpet follows these desks as they collapse
  const [x,z,w,d]=rect
  if(rect.item){
   rect.item.shadow=mesh(scene,shadow,x,.004,z,.99,1,1.01,new T.PlaneGeometry().rotateX(-PI/2))
@@ -2103,7 +2107,9 @@ function navigate(o,target,dt,speed,flank=false){
  o.moving=hypot(o.pos.x-x,o.pos.z-z)>.001
 }
 
-const holdingLine=()=>squad.length>0&&floors.locked&&p.pos.z< -15.35
+// A knockback towards the pantry mustn't reopen the office wave behind
+// the player. Let the lift clear announcement finish before pursuit resumes.
+const holdingLine=()=>squad.length>0&&(floors.locked||showMessage>0)&&p.pos.z< -10.8
 function chase(o,dt){
  if(o.onWatch)return watch(o,dt)
  if(o.secret&&!o.count){
@@ -2189,10 +2195,10 @@ function chase(o,dt){
  }
  // When the lift opens, the office crowd gives the arriving team room.
  // Keep the way back through the corridor clear for a retreat.
- if(holdingLine()&&!o.reinforcement&&!o.role&&!o.holding&&!o.throwTime){
+ if(holdingLine()&&!o.reinforcement&&!o.role&&!o.throwTime){
   o.runUp=null
-  if(o.pos.z< -14.7){
-   o.waitSpot??=new V((o.i%2?1:-1)*1.24,0,-14.32+(o.i%3)*.86)
+  if(o.pos.z< -11.8||o.pos.z< -10.8&&abs(o.pos.x)<.84){
+   o.waitSpot??=new V((o.i%2?1:-1)*1.24,0,-11.35+(o.i%3)*.86)
    navigate(o,o.waitSpot,dt,3.1)
   }else face(o,p)
   return
@@ -2771,6 +2777,15 @@ function actionHints(touch,action,attacking){
  }
  $('turn').hidden=!touch||!canManeuver()||!!(p.club||gunMode||air&&p.swing)
  hudText($('turn'),air?'점프 회전킥':'뒤돌려차기')
+ if(touch){
+  const pad=$('actionRow').dataset
+  const state=air?'air':holding?'throw':seated?'seated':lockers.active?'inside':story.locked?'intro':'free'
+  if(pad.state!==state)pad.state=state
+  const cue=action||'none'
+  if(pad.action!==cue)pad.action=cue
+  // No object cycling while the player can't actually change pickups.
+  if(hidden||holding||p.club||gunMode||seated||air)$('next').hidden=true
+ }
  const back=!walkHome.active&&!hidden&&!p.club&&!holding&&!combo&&isRearOpener(p,closest())
  if(back){
   if(touch)$('jab').textContent='후려치기'
@@ -2812,7 +2827,7 @@ function controls(touch,area,glazing){
  const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'책상 아래 · 기관총 집기':'권총 집기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
- hudText($('sit'),label||'사용')
+ hudText($('sit'),touch&&action==='pick'&&item?item.label+' 집기':touch&&action==='kit'&&current===7?'미니건 집기':label||'사용')
  $('sit').classList.toggle('interact',!!action)
  $('crouch').hidden=!!(seated||rise||floors.riding)
  const chair=nearbyChair()
@@ -3037,13 +3052,16 @@ function view(){
  floors.interiors.visible=wetVisible
  camera.updateMatrixWorld()
  const currentSpeaker=chat.current?.who
- const hideGuide=!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||phone?.paused||story.phase==='thought')
+ const hideGuide=!!(touch&&(innerWidth<685||innerHeight<430||!!currentSpeaker||!!attacking||!!chat.current||!$('objective').hidden)||ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||phone?.paused||story.phase==='thought')
  if(fieldGuide.hidden!==hideGuide)fieldGuide.hidden=hideGuide
  showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
   currentSpeaker||story.phase==='stung'||story.phase==='reflection'||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused))
  let used=[]
  let bubbles=0,labels=0
  const cueVisible=!$('objective').hidden
+ // Suppress labels at the window instead of drawing names through the warning.
+ const edge=ended||fallState||floors.choosing||floors.riding||lockers.active||!p.hp||current===1||z<3.95?null:nearbyOpening()
+ const dangerAtEdge=edge&&(collar.target||Math.hypot(edge.x-p.pos.x,edge.z-p.pos.z)<=2.45)
  let threats=0
  visibleOrder.length=0
  for(const actor of npcs){
@@ -3073,7 +3091,7 @@ function view(){
  const speaking=!currentSpeaker&&o.time>0&&o.msg&&bubbles<1
  const brawling=o.count>0||o.police||o.security&&lobby.active
  const caption=!currentSpeaker&&!speaking&&o.nickname&&labels<(innerWidth<670?2:3)
- const show=(o===currentSpeaker||speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.police||o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
+ const show=!(touch&&dangerAtEdge&&!collar.target)&&!(touch&&chat.current&&!brawling)&&(o===currentSpeaker||speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.police||o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
  o.tag.hidden=close||lockers.active||!!o.down||!show
  if(o.tag.hidden)continue
  const margin=speaking?min(124,innerWidth*.31):caption?min(89,innerWidth*.245):o.age?86:52
@@ -3084,6 +3102,7 @@ function view(){
  const lower=(chat.current?minTag:54)+(speaking?(compact?59:82):caption?49:23)
  if(caption&&!brawling&&(y<lower-21||x<185&&y<202&&p.hp<p.maxHP)){o.tag.hidden=true;continue}
  y=max(lower,y)
+ if(touch&&((y>innerHeight-(chat.current?193:118))||y<122&&!!$('hit').textContent&&x<240)){o.tag.hidden=true;continue}
  if(!fieldGuide.hidden&&x+margin>innerWidth-280&&y<296&&o!==currentSpeaker){o.tag.hidden=true;continue}
  if(cueVisible&&abs(x-innerWidth/2)<min(330,innerWidth*.38)+margin&&y<innerHeight*.4+52){o.tag.hidden=true;continue}
  if(used.some(([a,b,w])=>abs(a-x)<margin+w&&abs(b-y)<(speaking?94:62))){o.tag.hidden=true;continue}
@@ -3108,7 +3127,7 @@ function view(){
  const falling=windowFallActive()
  const busy=ended||falling||floors.choosing||floors.riding||lockers.active||!p.hp
  updateContext({player:p,level:current,camera,touch,held:collar.target,releasing:collar.releasing,slamming:collar.slamming,
-  opening:busy||current===1||z<3.95?null:nearbyOpening(),
+  opening:busy?null:edge,
   ready:!!(!collar.slamming&&collar.target&&!collar.releasing&&canWindowThrow()),falling,ended:ended&&!won,fell:playerFell(),busy})
  // Hold the cheaper pass through short gaps between attacks. No target
  // reallocation or shader recompilation when a fighter enters or leaves.
@@ -3246,19 +3265,19 @@ canvas.onpointerdown=e=>{
  // available as on touch. A granted lock consumes a pending tap only once.
  if(drag&&drag.id!==e.pointerId)return
  canvas.setPointerCapture(e.pointerId)
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0,mouse}
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0,mouse,rate:mouse?.007:lookRate(innerWidth,gunMode)}
  if(mouse)try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
 }
 canvas.onpointermove=e=>{
  if(pause.active||ended||windowFallActive())return
  if(document.pointerLockElement||floors.riding||floors.choosing)return
  if(drag?.id!==e.pointerId)return
- let x=e.clientX-drag.x,y=e.clientY-drag.y;drag.m+=abs(x)+abs(y)
- drag.x=e.clientX;drag.y=e.clientY
- if(drag.m<7)return
- yaw+=x*.007;pitch=max(-.57,min(.6,pitch+y*.004))
+ const x=e.clientX-drag.x,y=e.clientY-drag.y
+ if(drag.m<7&&hypot(x,y)<7)return
+ drag.m=7;drag.x=e.clientX;drag.y=e.clientY
+ yaw+=x*drag.rate;pitch=max(-.57,min(.6,pitch+y*.004))
 }
-canvas.onpointerup=e=>{endBurst(e);if(drag?.id!==e.pointerId)return;if(drag.m<7)strike(drag.b===2);drag=null}
+canvas.onpointerup=e=>{endBurst(e);if(drag?.id!==e.pointerId)return;if(drag.mouse&&drag.m<7)strike(drag.b===2);drag=null}
 canvas.onpointercancel=e=>{endBurst(e);if(drag?.id===e.pointerId)drag=null}
 // Act on contact so holding the movement stick cannot suppress a synthetic tap.
 $('sit').onpointerdown=e=>{e.preventDefault();interact()}
@@ -3266,7 +3285,7 @@ $('sit').onclick=e=>{if(e.detail===0)interact()}
 function toggleView(side=false){
  if(side||cinema)cinema=!cinema
  else closeView=!closeView
- $('view').textContent=cinema?'측면 켬':closeView?'기본 시점':'가까이'
+ $('view').textContent=cinema?'측면 켬':closeView?'기본 시점':'시점'
 }
 let cameraPress
 $('view').onpointerdown=e=>{cameraPress=e.timeStamp}
@@ -3277,13 +3296,23 @@ $('view').onclick=e=>{
 }
 let stickControl=null
 const stick=$('stick')
+let stickBox
 function joystick(e){
- let r=stick.getBoundingClientRect(),x=e.clientX-r.left-(r.width||106)/2,y=e.clientY-r.top-(r.height||106)/2,k=max(32,hypot(x,y))
- touchRun=hypot(x,y)>=(touchRun?42:48)
+ const {left,top,width=106,height=106}=stickBox
+ const input=readStick(e.clientX-left-width/2,e.clientY-top-height/2,width,touchRun)
+ touchRun=input.run
  stick.classList.toggle('running',touchRun)
- joyX=x/k;joyY=y/k;stick.firstChild.style.transform='translate('+joyX*32+'px,'+joyY*32+'px)'
+ joyX=input.x;joyY=input.y
+ stick.firstChild.style.transform='translate('+joyX*input.travel+'px,'+joyY*input.travel+'px)'
 }
-stick.onpointerdown=e=>{if(stickControl!==null&&stickControl!==e.pointerId)return;stickControl=e.pointerId;stick.setPointerCapture(e.pointerId);joystick(e)}
+stick.onpointerdown=e=>{
+ if(stickControl!==null&&stickControl!==e.pointerId)return
+ stickControl=e.pointerId
+ stickBox=stick.getBoundingClientRect()
+ stick.setPointerCapture(e.pointerId)
+ joystick(e)
+}
+addEventListener('resize',()=>{if(stickControl!==null)stickBox=stick.getBoundingClientRect()})
 stick.onpointermove=e=>{if(stickControl===e.pointerId&&stick.hasPointerCapture(e.pointerId))joystick(e)}
 stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
  if(e?.pointerId!=null&&stickControl!==e.pointerId)return
@@ -3317,7 +3346,7 @@ function beginBurst(e){
  shoot()
 }
 function endBurst(e){if(e.pointerId===trigger)trigger=null}
-canvas.onlostpointercapture=endBurst
+canvas.onlostpointercapture=canvas.onpointercancel
 $('jab').onpointerdown=e=>{
  if(!automatic||!gunMode||!e)return strike(false)
  e.currentTarget?.setPointerCapture(e.pointerId)

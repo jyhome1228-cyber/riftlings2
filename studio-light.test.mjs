@@ -2,7 +2,49 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {officeProbe} from './studio-light.js'
-import {windowLight} from './daylight.js'
+import {windowLight,deskShadows} from './daylight.js'
+
+test('Carpet contacts follow the live desk frame and clear empty or inactive bays after a lift trip',()=>{
+ const stations=[]
+ const shadows=deskShadows(stations),matrix=shadows.value
+ assert.ok(matrix.elements.every(v=>v===-1))
+ for(const x of [-4.25,-2.17,2.17,4.25])for(const z of [-4.8,-1.35,2.1,5.55]){
+  if(x===-2.17&&z===5.55)continue
+  stations.push({x,z,legs:{position:{y:.365}}})
+ }
+ stations.push({x:-2.18,z:4.21}) // side table is not a workstation
+ shadows.update()
+ assert.equal(matrix.elements[7],-1)
+ assert.equal(matrix.elements.filter(v=>v>.9999).length,15)
+ const falling=stations.find(d=>d.x===2.17&&d.z===-1.35)
+ falling.legs.position.y=.223
+ shadows.update()
+ assert.ok(Math.abs(matrix.elements[9]-.5)<.0001)
+ falling.legs.position.y=.081
+ shadows.update()
+ assert.equal(matrix.elements[9],0)
+ falling.inactive=true
+ shadows.update()
+ assert.equal(matrix.elements[9],-1)
+ falling.inactive=false;falling.legs.position.y=.365
+ shadows.update()
+ assert.equal(matrix,shadows.value)
+ assert.ok(matrix.elements[9]>.9999)
+})
+
+test('Projected slats and shadow softness use the same window distance with no additional shadow reads',()=>{
+ for(const [material,src] of [[new T.MeshStandardMaterial(),T.ShaderLib.standard],
+                              [new T.MeshLambertMaterial(),T.ShaderLib.lambert]]){
+  windowLight(new T.Mesh(new T.BoxGeometry(),material))
+  const shader={...src}
+  material.onBeforeCompile(shader)
+  const source=shader.fragmentShader
+  assert.match(source,/fwidth\(hit\.y\)/)
+  assert.match(source,/directionalLightShadow\.shadowRadius\*mix\([^;]*run\)/)
+  assert.equal(source.match(/getShadow\( directionalShadowMap/g)?.length,1)
+  assert.ok(source.indexOf('float run=')<source.indexOf('directionalLightShadow.shadowRadius'))
+ }
+})
 
 test('Office cube has six linear HDR faces and a complete prefiltered mip chain down to 1×1',()=>{
  const probe=officeProbe()

@@ -1919,3 +1919,23 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | equipped minigun
  toggle();step(16)
  assert.ok(state().gunMode&&p.gun&&state().rounds===left-1)
 })
+
+test('Touch | resting the look thumb cannot punch, a lost look pointer frees the next drag',()=>{
+ const {counter,state,step}=session(true)
+ counter()
+ const {canvas,p,yaw}=state()
+ const e={pointerType:'touch',pointerId:8,clientX:208,clientY:125}
+ canvas.onpointerdown(e)
+ canvas.onpointermove({...e,clientX:210})
+ canvas.onpointerup(e);step(3)
+ assert.ok(!p.swing)
+ assert.equal(state().yaw,yaw)
+ canvas.onpointerdown(e)
+ canvas.onlostpointercapture(e)
+ const next={...e,pointerId:4}
+ canvas.onpointerdown(next)
+ for(let d=1;d<=29;d++)canvas.onpointermove({...next,clientX:208+d})
+ canvas.onpointerup(next)
+ assert.ok(state().yaw>yaw+.18)
+ assert.ok(!p.swing)
+})

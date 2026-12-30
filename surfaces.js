@@ -47,7 +47,7 @@ function packSurface(ctx,type,bytes){
  const heights=new Uint8Array(n*n)
  for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]
  // Retain the distinctive oak grain, soften the mottling of painted plaster.
- const contrast=[1.31,.49,.96][type]
+ const contrast=[1.53,.55,1.03][type]
  const seal=[119,206,103][type],absorb=[.48,.18,.35][type]
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const pos=512*y+x,i=4*(512*(511-y)+x)
@@ -99,27 +99,33 @@ function relief(shader,mat){
  const axis='varying vec3 grainU;\nvarying vec3 grainV;\n'
  shader.uniforms.finishRepeat={value:mat.userData.repeats}
  shader.vertexShader=axis+'uniform vec2 finishRepeat;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-  vec3 wn=abs(mat3(modelMatrix)*objectNormal);
+  vec3 wn=abs(objectNormal);
   bool horizontal=wn.y>.8;
   vec3 xAxis=vec3(1.,0.,0.),yAxis=vec3(0.,1.,0.),zAxis=vec3(0.,0.,1.);
   vec3 U=wn.x>.8?zAxis:xAxis;
   vec3 V=horizontal?zAxis:yAxis;
   ${type===0?`
-   // Run grain the length of desks and the conference tabletop.
+   // Stick the grain to each leaf as the desktop is hit and splits.
+   // Use the original bay as the seed so both halves keep the same
+   // slice of oak through the change from the intact to the broken mesh.
    bool meeting=buildingPos.z< -8. && buildingPos.z> -18. && buildingPos.x>2.;
    if(horizontal&&!meeting){U=zAxis;V=xAxis;}
-   vMapUv=vec2(dot(buildingPos,U),dot(buildingPos,V))*vec2(1.13,.52);
-   vMapUv.x+=dot(buildingPos,cross(U,V))*.74;
-   if(horizontal&&buildingPos.z> -7.8){
-    vMapUv+=uv*.055;
+   vec3 localWood=transformed;
+   vec3 pivot=modelMatrix[3].xyz;
+   if(abs(pivot.x)>1.55&&abs(pivot.x)<4.85&&pivot.z> -5.5&&pivot.z<6.3){
+    localWood.x+=sign(pivot.x)*(abs(pivot.x)<3.21?2.17:4.25);
+    localWood.z+=floor((pivot.z+6.525)/3.45)*3.45-4.8;
+    localWood.y+=.755;
    }
+   vMapUv=vec2(dot(localWood,U),dot(localWood,V))*vec2(1.13,.52);
+   vMapUv.x+=dot(localWood,cross(U,V))*.74;
   `:`
    vMapUv=uv*finishRepeat;
   `}
-  grainU=mat3(viewMatrix)*U;
-  grainV=mat3(viewMatrix)*V;
+  grainU=normalize(mat3(modelViewMatrix)*U);
+  grainV=normalize(mat3(modelViewMatrix)*V);
   #include <project_vertex>`)
- const strength=[.76,.41,.29][type]
+ const strength=[.93,.45,.36][type]
  shader.fragmentShader=axis+shader.fragmentShader
   .replace('#include <map_fragment>',`
    vec4 detail=texture2D(map,vMapUv);
@@ -208,6 +214,15 @@ export function interior(mat,kind='solid'){
        float mouse=1.-smoothstep(.031,.058,length(vec2(dx-.342,(dz-.207)*.57)));
        outgoingLight*=1.-.41*base-.32*wire-.43*keys-.35*mouse;
        outgoingLight+=vec3(.101,.092,.083)*spec*pores*(.74+lacquer);
+       // Broad window return in the satin seal. Project the perturbed
+       // normal rather than an unbroken mirror of the skyline.
+       vec3 ray=reflect(normalize(delta),normal*mat3(viewMatrix));
+       vec2 pane=wp.xy+ray.xy*((7.96-wp.z)/max(.06,ray.z));
+       float sky=smoothstep(.11,.37,ray.z)*smoothstep(.49,1.22,pane.y)
+        *(1.-smoothstep(2.9,3.93,pane.y))*(1.-smoothstep(6.31,7.3,abs(pane.x)));
+       float frameShade=.53+.47*smoothstep(.02,.21,abs(mod(pane.x+.7,1.4)-.7));
+       float glaze=clamp(1.15-roughnessFactor,.08,.91)*(.28+lacquer*lacquer);
+       outgoingLight+=vec3(.125,.166,.207)*sky*frameShade*glaze*pores;
       }
     `:''}
     ${kind==='tile'?`

@@ -1,4 +1,4 @@
-import {resetShoulders,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride} from './kinetics.js'
+import {resetShoulders,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride,takeWeight,braceHit} from './kinetics.js'
 import {pace,runTorso,runArms,recovery} from './stride.js'
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
@@ -306,6 +306,8 @@ export function createPose({p,dist,state}){
  const response=down||!(o.hit>0)?1:clamp(1-o.hit/(blocked?.12:.34),0,1)
  const recoil=o.react==='왼훅'?-1:1
  const bodyBlow=o.react==='발차기'||o.react==='니킥'
+ const catching=o.hit>0&&!blocked&&!seat&&!swing&&!o.swing&&!club&&!loaded&&!o.gun&&!down&&o.hp>0&&
+  !o.roll&&!o.dodge&&!squat&&!standing&&!air&&(bodyBlow||o.react==='오른훅'||o.react==='왼훅')
  const flinch=o.react==='뒤통수'&&o.hit>0&&seat>0
  const absorb=blocked?bell(response,0,.29,.97):0
  const r=down?(o.launchReaction||0)*transfer:bell(response,0,.305,1)*(blocked?.31:1)
@@ -399,6 +401,7 @@ export function createPose({p,dist,state}){
   head.rotation.x+=.158*sweep
  }
  if(flow>0)runTorso(o,w,flow)
+ if(catching)takeWeight(o,response,recoil,bodyBlow)
  if(driving&&(me||o.ceo))clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
  else if(hook)hookChain(o,t,side,aim)
  else if(grounded&&leg)kickChain(o,t,side,knee)
@@ -713,6 +716,18 @@ export function createPose({p,dist,state}){
    y+=pivot*S(roll)
    z+=pivot*(1-C(roll))
   }
+  if(catching&&!me){
+   // Split the retreat into two steps. The back foot catches the body
+   // as the other toe trails, then the trailing knee bends to recover.
+   const catchSide=j===recoil
+   const reach=bell(response,0,.429,.975)
+   const step=catchSide?bell(response,.018,.259,.464):bell(response,.362,.648,.982)
+   const toeOff=catchSide?0:bell(response,.094,.349,.596)
+   x+=j*(catchSide?.054:.026)*step
+   z+=(catchSide?-.136:.189)*reach
+   footPitch+=.272*toeOff-.143*step
+   y+=(catchSide?.142:.106)*step+.052*toeOff
+  }
   if(seat&&!me){
    support(thigh,shin,shoe,body,lerp(x,j*.14,seat),lerp(y,.061,seat),
     lerp(z,.407+j*.038,seat),toe,footPitch)
@@ -731,7 +746,7 @@ export function createPose({p,dist,state}){
    shoe.quaternion.slerp(q1.setFromAxisAngle(right,.42),tuck)
   }
   if(leg&&active){
-   const load=ss(t,0,.232)*(1-(fly?ss(t,.546,leap?.864:.921):ss(t,.62,.976)))
+   const load=ss(t,0,.232)*(1-(fly?ss(t,.546,leap?.864:.921):ss(t,grounded&&!knee?.656:.62,.976)))
    const flying=fly&&me
    const fire=grounded&&!knee?ss(t,.127,.37)*(1-ss(t,.478,.745)):
     spin?ss(raw,.24,.515)*(1-ss(raw,.646,.873)):
@@ -741,17 +756,19 @@ export function createPose({p,dist,state}){
    // Load just outside the kicking hip and open the ankle on recovery.
    // Stagger the knee, heel and foot peaks to avoid a rigid fold.
    const chamberLift=flying?bell(t,.03,.223,.47)+.67*bell(t,.464,.676,.909):
-    grounded&&!knee?.83*bell(t,.015,.219,.445)+.76*bell(t,.485,.685,.925):0
-   const retract=flying?bell(t,.506,.731,.924):grounded&&!knee?.72*bell(t,.512,.706,.932):0
+    grounded&&!knee?.83*bell(t,.015,.219,.445)+.94*bell(t,.469,.65,.901):0
+   const retract=flying?bell(t,.506,.731,.924):grounded&&!knee?bell(t,.471,.655,.904):0
    q1.setFromAxisAngle(right,spin?-.854:knee?-1.59:-1.462-.54*chamberLift)
     .multiply(q2.setFromAxisAngle(forward,j*(spin?.33:.17+.118*chamberLift)))
    thigh.quaternion.slerp(q1,load)
-   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945+.224*chamberLift+.105*retract),load)
+   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945+.224*chamberLift+(grounded?.228:.105)*retract),load)
    shoe.quaternion.slerp(q1.setFromAxisAngle(right,spin?-.391:.137-.27*retract),load)
    if(fire>0){
     root.worldToLocal(goal.copy(aim))
     if(knee){
-     // The strike lands on the front of the flexed knee.
+     // Rise through the target. A held knee otherwise parks just below
+     // the chest before contact, then returns down the same path.
+     goal.y+=(t-.43)*1.27*bell(t,.174,.43,.612)
      local.copy(goal).sub(body.position).applyQuaternion(q1.copy(body.quaternion).invert()).sub(thigh.position)
      q1.setFromUnitVectors(a.copy(bentKnee).normalize(),local.normalize())
      thigh.quaternion.slerp(q1,fire);shin.rotation.x=lerp(shin.rotation.x,kneeFlex,fire)
@@ -760,7 +777,7 @@ export function createPose({p,dist,state}){
       // Do not hold the foot on a moving target. Drive the sole through
       // the jacket, then pull the heel back under the knee before landing.
       const past=t-.43
-      const reach=past<0?1.52*past:1.52*past*(1-ss(t,.43,.5))-.34*ss(t,.48,.714)
+      const reach=past<0?1.52*past:1.52*past*(1-ss(t,.447,.521))-.416*ss(t,.483,.692)
       goal.z+=reach
       goal.y+=.41*reach-.17*ss(abs(past),.046,.257)
       goal.x+=j*.112*ss(abs(past),0,.226)
@@ -934,6 +951,7 @@ export function createPose({p,dist,state}){
    arm.rotation.x=lerp(arm.rotation.x,-.31,flinch)
    arm.rotation.z=lerp(arm.rotation.z,-.24,flinch)
   }
+  if(catching)braceHit(l,response,recoil,bodyBlow)
   if(grounded&&!active)cover(o,l,t)
   else if(hook&&active)arcHook(o,l,t,aim)
   else if(swing?.rear&&active)rearStrike(o,l,t)
