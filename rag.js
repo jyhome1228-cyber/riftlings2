@@ -120,8 +120,13 @@ export function syncPanels(){
   b.aabbNeedsUpdate=true
  }
 }
+const isDynamic=b=>b.type===P.Body.DYNAMIC
 export function simulate(dt){
  syncPanels()
+ // Walking and melee use the character controller. With only fixtures
+ // and doors left, Cannon would test every pair of colliders at 90 Hz.
+ // Keep moving doors in sync and wake on the very first thrown prop.
+ if(!falls.size&&!world.bodies.some(isDynamic))return
  world.step(step,dt,7)
  for(const fall of falls){
   // Count completed physics ticks, not wall time. A slow rendering frame

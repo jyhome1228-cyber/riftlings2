@@ -12,17 +12,22 @@ const slots=[[-3.89,-7.32,'01'],[3.89,-7.32,'02'],[2.42,-22.39,'03']]
 function enamel(){
  const cv=document.createElement('canvas')
  cv.width=cv.height=512
- const g=cv.getContext('2d')
+ const g=cv.getContext('2d',{willReadFrequently:true})
  let seed=831
  function rand(){seed=Math.imul(seed,1664525)+1013904223|0;return (seed>>>0)/4294967296}
  const base=g.createLinearGradient(0,0,94,512)
  base.addColorStop(0,'#b8c3c6');base.addColorStop(.47,'#aebbc1');base.addColorStop(1,'#8e9fa8')
  g.fillStyle=base;g.fillRect(0,0,512,512)
  const img=g.getImageData(0,0,512,512)
- for(let i=0;i<img.data.length;i+=4){
-  const a=10*(rand()+rand()-1)
-  for(let j=0;j<3;j++)img.data[i+j]+=a
+ let state=seed
+ const bytes=img.data
+ for(let i=0;i<bytes.length;i+=4){
+  const x=state=Math.imul(state,1664525)+1013904223>>>0
+  const y=state=Math.imul(state,1664525)+1013904223>>>0
+  const a=10*((x+y)/4294967296-1)
+  bytes[i]+=a;bytes[i+1]+=a;bytes[i+2]+=a
  }
+ seed=state
  g.putImageData(img,0,0)
  for(let i=0;i<230;i++){
   const x=rand()*514,y=rand()**.5*512

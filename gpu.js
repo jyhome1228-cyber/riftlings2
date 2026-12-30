@@ -176,10 +176,19 @@ export function instanceAccessories(scene,actors){
   for(const o of actors)register(o)
   for(const {parts,pool} of buckets.values()){
    if(!pool)continue
-   let count=0,colors=false
+   let count=0,colors=false,firstChanged=-1
    for(const part of parts){
     if(!shown(part.parent))continue
-    pool.setMatrixAt(count,part.matrixWorld)
+    // A reflection and the main pass can see the exact same animated
+    // transforms. Reuse the uploaded prefix. Once a joint differs, write
+    // the rest without comparing every float on moving characters.
+    if(firstChanged<0){
+     const values=part.matrixWorld.elements,stored=pool.instanceMatrix.array
+     for(let k=0,i=count*16;k<16;k++){
+      if(stored[i+k]!==Math.fround(values[k])){firstChanged=count;break}
+     }
+    }
+    if(firstChanged>=0)pool.setMatrixAt(count,part.matrixWorld)
     const c=part.material.color,a=pool.instanceColor?.array,i=count*3
     if(!a||a[i]!==Math.fround(c.r)||a[i+1]!==Math.fround(c.g)||a[i+2]!==Math.fround(c.b)){
      pool.setColorAt(count,c)
@@ -188,12 +197,18 @@ export function instanceAccessories(scene,actors){
     count++
    }
    pool.visible=count>0;pool.count=count
-   if(count){
-    pool.instanceMatrix.clearUpdateRanges()
-    pool.instanceMatrix.addUpdateRange(0,count*16)
-    pool.instanceMatrix.needsUpdate=true
-    if(colors)pool.instanceColor.needsUpdate=true
+   if(firstChanged>=0){
+    const attr=pool.instanceMatrix
+    // If a hidden or culled pool hasn't been uploaded yet, include the
+    // previous dirty range, even when fewer actors are now visible.
+    const pending=attr.updateRanges[0]
+    const start=Math.min(firstChanged*16,pending?.start??Infinity)
+    const end=Math.max(count*16,pending?pending.start+pending.count:0)
+    attr.clearUpdateRanges()
+    attr.addUpdateRange(start,end-start)
+    attr.needsUpdate=true
    }
+   if(colors)pool.instanceColor.needsUpdate=true
   }
  }
  scene.onBeforeRender=function(...args){

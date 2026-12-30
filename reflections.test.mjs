@@ -89,3 +89,21 @@ test('A cancelled pass restores the scene, player visibility, shadows and caller
  assert.equal(renderer.getRenderTarget(),prior)
  assert.ok(glass.visible&&renderer.shadowMap.autoUpdate&&!p.root.visible)
 })
+
+test('A regular sun redraw can defer a cached mirror by at most one frame',()=>{
+ const {renderer,update,draws,look}=make()
+ renderer.shadowMap.autoUpdate=false
+ const tick=1/60
+ update(.5,3)
+ assert.equal(draws.length,1)
+ for(let i=1;i<=7;i++)update(.5+tick*i,3)
+ assert.equal(draws.length,1)
+ update(.5+8*tick,3)
+ assert.equal(draws.length,2)
+ look(-4.2,1.65,-21,-4,1.5,-18.17)
+ update(.5+9*tick,2)
+ assert.equal(draws.length,3)
+ renderer.shadowMap.needsUpdate=false
+ for(let i=10;i<=13;i++)update(.5+i*tick,2)
+ assert.equal(draws.length,4)
+})

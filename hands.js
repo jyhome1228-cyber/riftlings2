@@ -7,8 +7,12 @@ const {clamp,smoothstep:ss}=T.MathUtils
 const {abs,sin,exp,PI}=Math
 const bell=(v,s)=>exp(-((v/s)**2))
 
+// The topology, crease colours and bind weights are identical for every
+// actor of a given handedness. Only the skeleton and skin tint are per actor.
+const handShapes=new Map()
 export function articulatedHand(hand,j,skin,group){
  const fingers=group(hand,0,-.09,0),thumb=group(hand,-j*.025,-.055,.04)
+ let geometry=handShapes.get(j)
  const frame=new T.Group(),pieces=[],bones=[]
  const bone=(parent,x=0,y=0,z=0)=>{
   const b=new T.Bone();b.position.set(x,y,z);parent.add(b)
@@ -19,6 +23,7 @@ export function articulatedHand(hand,j,skin,group){
  const digits=[]
  // Build all vertices and skin weights in the detached wrist space.
  function piece(rings,cols,weight,color){
+  if(geometry)return
   const m=form(frame,skin,rings,cols),g=m.geometry,a=g.attributes.position
   const n=a.count,indices=new Uint16Array(4*n),weights=new Float32Array(4*n),rgb=new Float32Array(3*n)
   for(let i=0;i<n;i++){
@@ -51,6 +56,7 @@ export function articulatedHand(hand,j,skin,group){
   const baseY=-.09+[.003,-.001,-.003,0][f]
   const a=bone(row,0,baseY+.09,z),b=bone(a,0,-m,0),c=bone(b,0,m-d,0)
   digits.push([a,b,c])
+  if(geometry)continue
   const profile=[[1,.001,.003],[.985,.0048,.0062],[.95,.0072,.0075],[.88,.0081,.0087],
     [.79,.0086,.0088],[.735,.0091,.0092],[.64,.0084,.0088],[.54,.0085,.0085],
     [.49,.0104,.0098],[.425,.0099,.0093],[.33,.0088,.009],[.18,.0099,.010],[.07,.011,.0105],[-.11,.0092,.0094]]
@@ -85,17 +91,21 @@ export function articulatedHand(hand,j,skin,group){
   const v=1-.133*bell(d-.027,.0019)*abs(sin(a))
   return [v+.1*nail,v*.98+.15*nail,v*.96+.16*nail]
  })
- const geometry=mergeGeometries(pieces)
- for(const g of pieces)g.dispose()
+ if(!geometry){
+  geometry=mergeGeometries(pieces)
+  handShapes.set(j,geometry)
+  for(const g of pieces)g.dispose()
+ }
  const material=skin.clone();material.vertexColors=true
  const mesh=new T.SkinnedMesh(geometry,material)
  mesh.name='Articulated hand'
  frame.remove(carpus);mesh.add(carpus)
  mesh.updateMatrixWorld(true)
  mesh.bind(new T.Skeleton(bones))
- // The hand remains a single coloured and a single shadow draw. Its
- // fingers can leave the open-hand bounds when the club pulls the wrist.
- mesh.frustumCulled=false
+ // The .09 m knuckle offset plus the longest finger, grip displacement
+ // and palm thickness fit within this wrist-centred sphere. Supplying it
+ // also prevents a CPU skinning pass for depth sorting on first use.
+ mesh.boundingSphere=new T.Sphere(new T.Vector3(),.26)
  hand.add(mesh)
  function close(){
   const grip=clamp(abs(fingers.rotation.z)/2.15,0,1)

@@ -6,8 +6,7 @@ import {form} from './detail.js'
 const {smoothstep:ss}=T.MathUtils
 const {exp,abs,sin,cos,sqrt}=Math
 const bell=(x,w)=>exp(-((x/w)**2))
-export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
- const cut=abs(joint.position.y),leg=kind==='leg'
+function garmentGeometry(material,upper,lower,side,width,cut,leg){
  const raw=lower.filter(r=>r[0]<-.003).map(([y,w,d,z=0,x=0,f=0])=>[y-cut,w*width,d*width,z,x*side,f])
  raw.push(...upper.filter(r=>r[0]>=-cut).map(([y,w,d,z=0,x=0,f=0])=>[y,w*width,d*width,z,x*side,f]))
  // Extra samples in areas that fold in a deep kneel or elbow bend.
@@ -58,12 +57,40 @@ export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
   }
   return new T.BufferAttribute(a,3)
  })
+ // Rotating either side of a two-bone limb preserves distance from
+ // the hinge. Linear blending stays inside the same ball. Allow another
+ // 2 cm for both compression morphs and roundoff.
+ let radiusSq=0
+ for(let k=0;k<n;k++){
+  const x=p.getX(k),y=p.getY(k)+cut,z=p.getZ(k)
+  radiusSq=Math.max(radiusSq,x*x+y*y+z*z)
+ }
+ shape.userData.hingeRadius=sqrt(radiusSq)+.02
+ return shape
+}
+// Animation only varies the skeleton and morph weights, never the sewn
+// surface. Cache by both cut profiles and their exact fitting parameters.
+const patterns=new WeakMap()
+export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
+ const cut=abs(joint.position.y),leg=kind==='leg'
+ let matches=patterns.get(upper)
+ if(!matches)patterns.set(upper,matches=new WeakMap())
+ let sizes=matches.get(lower)
+ if(!sizes)matches.set(lower,sizes=new Map())
+ const key=[leg,side,width,cut,material.map?.repeat.x].join('/')
+ let shape=sizes.get(key)
+ if(!shape){
+  shape=garmentGeometry(material,upper,lower,side,width,cut,leg)
+  sizes.set(key,shape)
+ }
  const mesh=new T.SkinnedMesh(shape,material)
  mesh.name=leg?'Tailored trouser leg':'Tailored sleeve'
  const root=new T.Bone(),hinge=new T.Bone()
  mesh.add(root);root.add(hinge);hinge.position.copy(joint.position)
  mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton([root,hinge]))
- mesh.frustumCulled=false
+ // Avoid CPU skinning thousands of vertices for first-frame sorting.
+ const radius=shape.userData.hingeRadius
+ mesh.boundingSphere=new T.Sphere(new T.Vector3(0,-cut,0),radius)
  const axis=new T.Vector3()
  parent.add(mesh)
  // Ragdolls and pose overrides can move a joint after the ordinary
@@ -71,6 +98,7 @@ export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
  const update=mesh.updateMatrixWorld
  mesh.updateMatrixWorld=function(force){
   hinge.position.copy(joint.position);hinge.quaternion.copy(joint.quaternion)
+  mesh.boundingSphere.radius=radius+joint.position.distanceTo(mesh.boundingSphere.center)
   axis.set(0,-1,0).applyQuaternion(joint.quaternion)
   const compression=ss(1+axis.y,.035,.7)
   mesh.morphTargetInfluences[0]=compression*ss(-axis.z,-.05,.48)

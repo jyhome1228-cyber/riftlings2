@@ -1582,6 +1582,12 @@ test('Reception recovery, pedestrian hit and courier bag throw',()=>{
  p.pos.set(first.pos.x,0,first.pos.z+4)
  tap('KeyG');step(28)
  assert.ok(state().gunMode)
+ // Align the offset shoulder camera with the pedestrian as in live play.
+ // Standing on the same X no longer aims a shot after the manual sight update.
+ state().lookDownAisle();step(3)
+ const dx=first.pos.x-p.pos.x,dz=p.pos.z-first.pos.z
+ const offset=state().camera.position.x-p.pos.x
+ state().lookDownAisle(Math.atan2(dx,dz)-Math.asin(offset/Math.hypot(dx,dz)));step(4)
  const hp=first.hp
  hit();step(2)
  assert.equal(first.hp,hp-26)

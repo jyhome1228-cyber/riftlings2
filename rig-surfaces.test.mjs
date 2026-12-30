@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3,ShaderLib} from 'three'
 import {articulatedHand} from './hands.js'
+import {dressActor} from './tailor.js'
 import {fittedShell} from './apparel.js'
 import {skinMat,fabric,portrait} from './human.js'
 import {hairHeight} from './hairline.js'
@@ -58,4 +59,44 @@ test('facial action channels independently react to speech and impacts; hairline
  assert.ok(new Set(Array.from({length:8},(_,i)=>hairHeight(.83,i).toFixed(4))).size===8)
  for(let i=0;i<8;i++)for(let a=-Math.PI;a<=Math.PI;a+=.12)
   assert.ok(hairHeight(a,i)>.065&&hairHeight(a,i)<.29)
+})
+
+test('matching outfits reuse immutable buffers without sharing hand, sleeve or trouser movement',()=>{
+ function actor(i,coat){
+  const root=new Group(),body=group(root,0,.91),torso=group(body),head=group(torso,0,.58)
+  const rig=dressActor({body,torso,head,group,oval:(p,m,...v)=>group(p,...v),coat,i})
+  root.updateMatrixWorld(true)
+  const meshes=[]
+  root.traverse(m=>{if(m.isSkinnedMesh)meshes.push(m)})
+  const cap=head.children.find(n=>n.isLOD).levels[0].object.children.find(o=>o.geometry?.userData.scalpCap)
+  return {root,rig,meshes,cap:cap.geometry}
+ }
+ const a=actor(2,0x243958),b=actor(10,0x212129)
+ assert.equal(a.meshes.length,6)
+ assert.equal(new Set([...a.meshes,...b.meshes].map(m=>m.geometry)).size,6)
+ for(const [i,m] of a.meshes.entries()){
+  const other=b.meshes[i]
+  assert.equal(m.geometry,other.geometry)
+  assert.notEqual(m.skeleton,other.skeleton)
+  assert.notEqual(m.skeleton.bones[0],other.skeleton.bones[0])
+  if(m.morphTargetInfluences)assert.notEqual(m.morphTargetInfluences,other.morphTargetInfluences)
+ }
+ assert.notEqual(a.rig.suit,b.rig.suit)
+ assert.equal(a.cap.index,b.cap.index)
+ assert.notDeepEqual(a.cap.attributes.position.array,b.cap.attributes.position.array)
+ const still=b.meshes.map(m=>m.getVertexPosition(7,new Vector3()))
+ const limb=a.rig.limbs[0]
+ limb.fingers.rotation.z=1.7;limb.elbow.rotation.x=-1.1;limb.knee.rotation.x=1
+ limb.curl();a.root.updateMatrixWorld(true);b.root.updateMatrixWorld(true)
+ b.meshes.forEach((m,k)=>assert.ok(still[k].distanceTo(m.getVertexPosition(7,new Vector3()))<1e-6))
+ const vertex=new Vector3()
+ for(const actor of [a,b])for(const mesh of actor.meshes){
+  assert.ok(mesh.frustumCulled&&mesh.boundingSphere)
+  for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+   assert.ok(mesh.boundingSphere.containsPoint(mesh.getVertexPosition(i,vertex)),mesh.name)
+  }
+ }
+ const sleeve=m=>m.meshes.find(o=>o.name==='Tailored sleeve')
+ assert.ok(sleeve(a).morphTargetInfluences.some(w=>w>0))
+ assert.ok(sleeve(b).morphTargetInfluences.every(w=>w===0))
 })

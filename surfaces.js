@@ -25,7 +25,7 @@ function packSurface(ctx,type,bytes){
   // Fine pores in the open grain and a few breaks in the satin seal.
   const rand=randomSequence(112)
   for(let k=0;k<1300;k++){
-   const x=n*rand(),y=n*rand(),length=.47+13*rand()**3
+   const x=n*rand(),y=n*rand(),u=rand(),length=.47+13*u*u*u
    ctx.fillStyle=k%3?'#1b1a142b':'#f1e3c436'
    ctx.fillRect(x,y,.41+.41*rand(),length)
   }
@@ -33,7 +33,7 @@ function packSurface(ctx,type,bytes){
  if(type===2){
   const rand=randomSequence(741)
   for(let k=0;k<2150;k++){
-   const x=n*rand(),y=n*rand(),r=.48+2.1*rand()**4
+   const x=n*rand(),y=n*rand(),u=rand(),r=.48+2.1*u*u*u*u
    ctx.beginPath()
    for(let j=0;j<5;j++){
     const a=j*1.257+.69*rand(),d=(.5+rand()*.5)*r
@@ -43,24 +43,26 @@ function packSurface(ctx,type,bytes){
    ctx.fill()
   }
  }
- const data=ctx.getImageData(0,0,n,n),pixels=data.data
- const heights=new Uint8Array(n*n)
- for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]
- // Retain the distinctive oak grain, soften the mottling of painted plaster.
+ // Read the red channel in place. Keeping the row offsets in bytes
+ // avoids making a separate 256 KiB height field for every surface.
+ const pixels=ctx.getImageData(0,0,n,n).data,stride=n*4,wrap=stride-1
  const contrast=[1.53,.55,1.03][type]
  const seal=[119,206,103][type],absorb=[.48,.18,.35][type]
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const pos=512*y+x,i=4*(512*(511-y)+x)
-  const dx=heights[512*y+((x-1)&511)]-heights[512*y+((x+1)&511)]
-  const dy=heights[512*((y+1)&511)+x]-heights[512*((y-1)&511)+x]
-  const grain=heights[pos]-128
-  // Scratches scatter the highlight while the light, sealed grain stays
-  // smoother. Slightly broader gradients survive mip filtering at a distance.
-  const coarse=heights[512*y+((x-4)&511)]-heights[512*y+((x+4)&511)]
-  bytes[i]=128+grain*contrast
-  bytes[i+1]=seal-grain*absorb+Math.min(27,(Math.abs(dx)+Math.abs(dy))*.24)
-  bytes[i+2]=128+.89*dx+.21*coarse
-  bytes[i+3]=128+dy
+ for(let y=0;y<n;y++){
+  const row=y*stride,out=(n-y-1)*stride
+  const below=((y+1)&(n-1))*stride,above=((y-1)&(n-1))*stride
+  for(let x=0;x<stride;x+=4){
+   const i=out+x
+   const dx=pixels[row+((x-4)&wrap)]-pixels[row+((x+4)&wrap)]
+   const dy=pixels[below+x]-pixels[above+x]
+   const grain=pixels[row+x]-128
+   // Broader gradients preserve the grain under mip filtering.
+   const coarse=pixels[row+((x-16)&wrap)]-pixels[row+((x+16)&wrap)]
+   bytes[i]=128+grain*contrast
+   bytes[i+1]=seal-grain*absorb+Math.min(27,(Math.abs(dx)+Math.abs(dy))*.24)
+   bytes[i+2]=128+.89*dx+.21*coarse
+   bytes[i+3]=128+dy
+  }
  }
 }
 const tiles=photos.map((src,type)=>{
@@ -396,11 +398,16 @@ export function brushedMetal(tint=0xced0c9){
 }
 
 // A shared mask for contact shadows, pooled light, and the underside of casework.
-export function softPatch(color,opacity,add=false){
+let contactMask
+function contactTexture(){
  const cv=document.createElement('canvas')
  cv.width=cv.height=128
  const g=cv.getContext('2d'),gr=g.createRadialGradient(64,64,0,64,64,64)
  gr.addColorStop(0,'#fff');gr.addColorStop(.45,'#ffffff83');gr.addColorStop(1,'#ffffff00')
  g.fillStyle=gr;g.fillRect(0,0,128,128)
- return new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),color,transparent:true,opacity,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending})
+ return new T.CanvasTexture(cv)
+}
+export function softPatch(color,opacity,add=false){
+ contactMask??=contactTexture()
+ return new T.MeshBasicMaterial({map:contactMask,color,transparent:true,opacity,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending})
 }

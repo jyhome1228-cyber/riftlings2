@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {stampGrain} from './surface-relief.js'
 import {plate,keyCenter} from './lift-view.js'
 
 // Local coordinates of the two thresholds. Floor 1 opens towards the
@@ -115,7 +116,7 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
  function rand(){seed=Math.imul(seed,1664525)+1013904223|0;return (seed>>>0)/4294967296}
  function image(w,h,draw,lit=false){
    const cv=document.createElement('canvas');cv.width=w;cv.height=h
-   draw(cv.getContext('2d'),w,h)
+   draw(cv.getContext('2d',{willReadFrequently:true}),w,h)
    const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
    return lit?new T.MeshBasicMaterial({map}):new T.MeshLambertMaterial({map})
  }
@@ -136,9 +137,13 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
  }
  function grain(g,w,h,amt){
    const d=g.getImageData(0,0,w,h),p=d.data
+   // Keep the LCG in a local register across the whole surface.
+   let state=seed
    for(let i=0;i<p.length;i+=4){
-     const v=(rand()-.5)*amt;p[i]+=v;p[i+1]+=v;p[i+2]+=v
+     state=Math.imul(state,1664525)+1013904223|0
+     const v=((state>>>0)/4294967296-.5)*amt;p[i]+=v;p[i+1]+=v;p[i+2]+=v
    }
+   seed=state
    g.putImageData(d,0,0)
  }
  // Stainless steel brushed along the direction of travel. The soft dark band
@@ -182,10 +187,17 @@ export function dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments
  floor.userData.planar='lobby'
  const stone=image(512,512,(g,w,h)=>{
    gradient(g,0,0,w,h,['#908777','#cfc2ae','#cabda9','#b8ae9e','#5c584f'],true)
-   for(let i=0;i<15000;i++){
-     const x=rand()*w,y=rand()*h
-     g.fillStyle=i%2?'#faf0cb13':'#352d221a';g.fillRect(x,y,rand()**6*87+2,rand()*1.1)
-   }
+   // Wrap long mineral veins at the sample's seam. Keep the lighting
+   // and panel joints unique across the full width of the stone.
+   stampGrain(g,w,256,(tile,n)=>{
+     for(let i=0;i<3750;i++){
+       const x=rand()*n,y=rand()*n,r=rand(),cube=r*r*r
+       const width=cube*cube*87+2,height=rand()*1.1
+       tile.fillStyle=i%2?'#faf0cb13':'#352d221a'
+       tile.fillRect(x,y,width,height)
+       if(x+width>n)tile.fillRect(x-n,y,width,height)
+     }
+   })
    for(let k=0;k<3;k++){
      const x=(k+.5)*w/3
      pool(g,x,40,101,299,'#fff0c8b3')

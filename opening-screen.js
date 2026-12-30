@@ -4,7 +4,7 @@ export function titles(root,unlock,go){
  const button=root.querySelector('button'),copy=root.querySelector('p')
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
  const lines=['나, 박 대리.','오늘도 시안을 고치다 보니\n하루가 다 갔다.','퇴근까지 딱 1분.\n제발 아무도 날 부르지 마라.']
- let step=-1,timer
+ let step=-1,timer,skipped=false
  function advance(){
   clearTimeout(timer)
   if(step===lines.length)return
@@ -21,6 +21,8 @@ export function titles(root,unlock,go){
     root.remove()
     document.body.classList.remove('prologue')
     window.removeEventListener('keydown',key,true)
+    // Skip also bypasses the non-interactive location title.
+    if(skipped){go();return}
     const place=document.getElementById('officeArrival')
     place.hidden=false
     setTimeout(()=>{place.hidden=true;go()},2240)
@@ -33,7 +35,7 @@ export function titles(root,unlock,go){
  }
  function press(){
   if(button.disabled)return
-  if(step>=0)step=lines.length-1
+  if(step>=0){skipped=true;step=lines.length-1}
   advance()
  }
  function key(e){

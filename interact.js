@@ -24,12 +24,12 @@ export function chairInTrack(door,chairs){
 
 // Aim bias favours the item in front but keeps a nearby book reachable
 // without precision aiming. R or the touch cycle key chooses stacked items.
-export function candidates(items,who,yaw,clear){
+export function candidates(items,who,yaw,clear,available){
  const list=[],fx=sin(yaw),fz=-cos(yaw)
  for(const it of items){
   if(!selectable(it))continue
   const pos=it.node.position,x=pos.x-who.x,z=pos.z-who.z
-  if(abs(x)>1.88||abs(z)>1.88)continue
+  if(abs(x)>1.88||abs(z)>1.88||available&&!available(it))continue
   const d=hypot(x,z),along=(x*fx+z*fz)/max(.02,d)
   if(d>(it.bulky?1.84:1.57)||along<-.53&&d>.92||!clear(who,pos))continue
   const score=d+.67*(1-along)-(it.bulky?.31:0)+.1*abs(pos.y-.92)

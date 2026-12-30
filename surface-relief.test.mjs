@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {ShaderLib,NoColorSpace,RepeatWrapping,LinearMipmapLinearFilter} from 'three'
-import {microfacet,texturedFinish} from './surface-relief.js'
+import {microfacet,texturedFinish,stampGrain} from './surface-relief.js'
 
 function gradient(w,h,sample){
  const data=new Uint8Array(w*h*4)
@@ -40,4 +40,33 @@ test('The two maps share a single texture sample in the standard lighting pass',
  assert.ok(shader.fragmentShader.includes('reliefSample.rba'))
  assert.equal(shader.fragmentShader.match(/texture2D\(roughnessMap/g).length,1)
  assert.ok(!shader.fragmentShader.includes('#include <normal_fragment_maps>'))
+})
+
+test('Paper, ceiling and lift grain each need one small paint and tile their full atlas at native scale',()=>{
+ const old=globalThis.document
+ const context={}
+ globalThis.document={createElement:()=>({getContext:()=>context})}
+ try{
+  for(const [extent,size] of [[1536,256],[512,128],[512,256]]){
+   let paints=0
+   const tiles=new Set(),locations=new Set()
+   const target={drawImage(tile,x,y,...scaling){
+    assert.deepEqual(scaling,[])
+    assert.equal(tile.width,size)
+    assert.equal(tile.height,size)
+    tiles.add(tile);locations.add(x+','+y)
+   }}
+   stampGrain(target,extent,size,(ctx,n)=>{
+    assert.equal(ctx,context)
+    assert.equal(n,size);paints++
+   })
+   assert.equal(paints,1)
+   assert.equal(tiles.size,1)
+   assert.equal(locations.size,(extent/size)**2)
+   for(let x=0;x<extent;x+=size)for(let y=0;y<extent;y+=size)assert.ok(locations.has(x+','+y))
+  }
+ }finally{
+  if(old===undefined)delete globalThis.document
+  else globalThis.document=old
+ }
 })

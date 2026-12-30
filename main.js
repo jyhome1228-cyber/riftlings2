@@ -1,3 +1,4 @@
+import {skipHiddenBranch,jointShadows} from './actor-render.js'
 import {bulletEffects} from './bullet-fx.js'
 import {dressBoss,duel,casePose,caseGap} from './bosses.js'
 import {pauseMenu} from './pause.js'
@@ -302,6 +303,7 @@ uploads.prepare(parked)
 const showDrop=dropView(room,mesh,batch,group)
 yield [42,'복도와 엘리베이터 구성 중']
 const floors=buildFloors(scene,mesh,batch,city,steel,white,oak,oval,group,texture)
+yield [45,'복도 비품 준비 중']
 const vanities=[]
 for(const [cosmetic,x,label,color] of [['powder',3.68,'쿠션 팩트',0xeab7ab],['lip',4.67,'립스틱',0xad234b]]){
  const node=group(scene,x+.422,.955,-18.575)
@@ -328,6 +330,7 @@ prepare(blocks,floors.stationary,floors.moving,items,windows)
 const pursue=routing(blocks,floors),flanks=approachPlan(),tactics=officeTactics()
 const flankFree=(x,z)=>floors.valid(x,z)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.24&&abs(z-b)<h+.23)
 const tables=workstations({stations,fixtures:floors.stationary,scene,items,blocks,oak,hideSlot,invalidate:()=>pursue.invalidate()})
+yield [48,'회의실 구성 중']
 const board=executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel,white,windows,onDesk:tables.register})
 const propFX=createPropFX(scene,hideSlot,tables.desks)
 renderer.shadowMap.enabled=true
@@ -360,12 +363,15 @@ for(const rect of blocks){
 }
 batch(patches)
 let lightRig
+const simplePlayerShadow=compact||touchGPU
 function actor(i,name,x,z,maxHP,coat,line,role){
  const root=group(scene,x,0,z),body=group(root,0,.91),torso=group(body),head=group(torso,0,.58)
  const {limbs,expression,suit}=dressActor({body,torso,head,mesh,oval,group,coat,i,role})
  root.traverse(n=>{if(n.isGroup)batch(n)})
  lightRig?.(root)
- root.traverse(n=>{if(n.isMesh){n.receiveShadow=true;n.castShadow=n.geometry.attributes.position.count>60}});const tag=document.createElement('div');tag.className='tag';document.body.append(tag)
+ skipHiddenBranch(root)
+ root.traverse(n=>{if(n.isMesh){n.receiveShadow=true;n.castShadow=!i&&!simplePlayerShadow&&n.geometry.attributes.position.count>60}})
+ const tag=document.createElement('div');tag.className='tag';document.body.append(tag)
  tag.innerHTML='<span></span>'+name+'<i><em></em></i><small></small>'
  if(!i)tag.hidden=true;const floor=mesh(scene,shadow,x,.009,z,1.13,.75,1,new T.PlaneGeometry());floor.rotation.x=-PI/2
  return {suit,expression,root,body,torso,head,limbs,tag,floor,pos:root.position,name,i,hp:maxHP,maxHP,line,home:z,homePos:root.position.clone(),phase:0,hit:0,cd:0,count:0,fall:0,time:0}
@@ -373,6 +379,10 @@ function actor(i,name,x,z,maxHP,coat,line,role){
 yield [50,'박 대리 준비 중']
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
 uploads.prepare(p.root)
+lightRig=windowLight(scene)
+const compiling=draw.warm?.(scene,[room,parked,p.root])
+let linked=!compiling
+compiling?.then(()=>{linked=true},()=>{linked=true})
 p.nickname=myNote
 const outfit=washroomProps(batch)
 const occupants=crowd(actor,p,uniform,(base,o)=>{
@@ -425,16 +435,9 @@ function syncVanities(){
 }
 syncVanities()
 instanceAccessories(scene,all)
-// Hidden groups keep simulating. Rebuild the entire transform chain on reveal.
-for(const group of [room,parked,patches,...all.map(o=>o.root)]){
- const update=group.updateMatrixWorld
- let dirty=true
- group.updateMatrixWorld=function(force){
-  if(!this.visible){dirty=true;return}
-  update.call(this,force||dirty)
-  dirty=false
- }
-}
+jointShadows(scene,sun,all,simplePlayerShadow)
+for(const node of [room,parked,patches,board.root,lockers.root,floors.interiors])skipHiddenBranch(node)
+for(const item of items)if(item.slot)skipHiddenBranch(item.node)
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
 const lobby=lobbyEncounter(),supply=equipment(scene,group,mesh,batch)
@@ -605,7 +608,7 @@ function notifyStory(touch){
   }
  }
 }
-lightRig=windowLight(scene)
+lightRig(scene)
 let automatic=false,trigger=null,fireDrag=null,slung=null
 const refillSeconds=3
 // Keep the same receiver, barrel state, ammunition and running refill when
@@ -709,13 +712,20 @@ function clearControls(keepMovement=false){
  stickControl=null
 }
 let pendingLanding=0,landingArt=null
-// Start with the adjacent floors while the initial GPU work is in flight.
-// Only build missing slots. A player selection takes priority over guesses.
+// Speculative rigs can take more than an entire frame on a phone. Only
+// prebuild before play or while the floor selector has stopped the scene.
 const nearbyLandings=[2,4]
+let warming=false
 function warmAdjacent(deadline){
- if(pendingLanding||current!==3||ended)return
+ warming=false
+ if(pendingLanding||current!==3||ended||!nearbyLandings.length||(!openingScreen&&!floors.choosing))return
  if(deadline.timeRemaining()>6&&!occupants.prepareOne(nearbyLandings.at(-1)))nearbyLandings.pop()
- if(nearbyLandings.length)requestIdleCallback(warmAdjacent)
+ queueWarmup()
+}
+function queueWarmup(){
+ if(warming||!nearbyLandings.length||typeof requestIdleCallback!=='function')return
+ warming=true
+ requestIdleCallback(warmAdjacent)
 }
 function prepareLanding(deadline){
  if(!pendingLanding)return
@@ -1498,7 +1508,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
 let selected=null,choices=[],selectionOrigin=null
 function nearbyItems(){
  if(seated||rise||gunMode&&!automatic||p.club||ended||holding||lockers.active||floors.riding||story.locked)return []
- return candidates(items.filter(unoccupied),p.pos,yaw,canSee)
+ return candidates(items,p.pos,yaw,canSee,unoccupied)
 }
 function nearestItem(){
  if(selected&&selectionOrigin&&selectionOrigin.distanceTo(p.pos)>.72)selected=null
@@ -1719,7 +1729,7 @@ function release(o,drop=false){
  it.velocity=impulse;it.b=toss(it.node,impulse,it);it.impactPlayed=false
  if(!drop){
   if(o!==p&&it.kind==='coffee'){
-   $('cupWarning').hidden=false
+   hide($('cupWarning'),false)
    coffeeAlertUntil=elapsed+1.1
   }
   thud(audio,'swish',it.bulky?.95:.58)
@@ -1740,7 +1750,7 @@ function attach(o,it){
  it.node.position.copy(frame.position)
  it.node.quaternion.copy(frame.quaternion)
 }
-function updateItems(dt){
+function updateItems(dt,moreSteps){
  tables.update(dt,audio)
  propFX.update(dt)
  if(holding){
@@ -1816,9 +1826,10 @@ function updateItems(dt){
    it.shadow.position.set(pos.x,.009,pos.z)
   }
  }
+ if(moreSteps)return
  choices=nearbyItems()
  nearestItem()
- $('next').hidden=choices.length<(alternateHere()?1:2)
+ hide($('next'),choices.length<(alternateHere()?1:2))
 }
 
 // Count confirmed contacts, never button presses. The camera is not involved.
@@ -2733,7 +2744,7 @@ function update(dt,moreSteps=false){
  if(throwElapsed<.4)shovePose(p,throwElapsed+=dt)
  motionCue.sample(p,dt,elapsed,audio,reduceMotion.matches,!collar.target&&!air&&!seated&&!rise&&!lockers.active&&!crouch&&!gunMode&&!floors.riding)
  chat.update(elapsed,story,p,kim,npcs,dist,canSee,floors.riding||floors.choosing||lockers.active,current)
- simulate(dt);updateItems(dt)
+ simulate(dt);updateItems(dt,moreSteps)
  for(const o of all)if(!o.hp&&!o.flight&&!o.restShadow){
   o.body.getWorldPosition(o.floor.position);o.floor.position.y=.009
   if(o.settled||o.rest)o.restShadow=true
@@ -2750,10 +2761,11 @@ function vitals(){
  hudText($('hp'),p.hp+' HP');$('bar').style.width=p.hp+'%'
  const small=innerWidth<530
  const label=pursuit?'특공대':response?'경찰':walkHome.active?'행인':lobby.active?'보안팀':current===7?'임원':small?'인원':'층 인원'
- const people=pursuit?[detail.remaining,detail.total]:[count.length-down,count.length]
+ const people=pursuit?detail.remaining:count.length-down
+ const total=pursuit?detail.total:count.length
  const ammo=reload?reloadTime()+'초':rounds+'발'+(automatic&&!small?' / ∞':'')
  const item=gunMode?ammo:automatic?(small?'미니건':touchControls.matches?'미니건 소지':'미니건  G'):lobby.found?(small?'권총':'권총 소지'):''
- hudText($('score'),label+' '+people.join(small?'/':' / ')+(item?' · '+item:''))
+ hudText($('score'),label+' '+people+(small?'/':' / ')+total+(item?' · '+item:''))
 }
 function actionHints(touch,action,attacking){
  const quick=$('quickItem'),extra=$('extraLabel'),primary=$('primary'),focus=$('primaryLabel')
@@ -2762,19 +2774,19 @@ function actionHints(touch,action,attacking){
  const altWeapon=!item&&!holding&&action!=='club'&&clubNear()
  const canGrab=altWeapon||action!=='pick'&&item&&!holding&&!p.club
  const canDrop=(p.club||holding)&&!['putClub','drop','sip'].includes(action)
- quick.hidden=hidden||!(canGrab||canDrop)
+ hide(quick,hidden||!(canGrab||canDrop))
  const spare=(!p.club&&!holding&&action!=='club'&&clubNear())
- $('weaponAction').hidden=hidden||!spare||altWeapon
- if(!$('weaponAction').hidden)$('weaponLabel').textContent=weaponName()+' 집기'
- if(!quick.hidden)extra.textContent=canDrop?(p.club?p.club.name:holding.label)+' 놓기':(altWeapon?weaponName():item.label)+' 집기'
- $('switchLoot').hidden=touch||hidden||$('next').hidden
- primary.hidden=touch||hidden||!['club','putClub','pick','drop','door','lift','kit','sip','hide','home','street','talk','frontDoor','grab','letGo','escapeGrip'].includes(action)
+ hide($('weaponAction'),hidden||!spare||altWeapon)
+ if(!$('weaponAction').hidden)hudText($('weaponLabel'),weaponName()+' 집기')
+ if(!quick.hidden)hudText(extra,canDrop?(p.club?p.club.name:holding.label)+' 놓기':(altWeapon?weaponName():item.label)+' 집기')
+ hide($('switchLoot'),touch||hidden||$('next').hidden)
+ hide(primary,touch||hidden||!['club','putClub','pick','drop','door','lift','kit','sip','hide','home','street','talk','frontDoor','grab','letGo','escapeGrip'].includes(action))
  if(!primary.hidden){
   const label=action==='grab'?(grabCandidate()?.name||'직원')+' 멱살 잡기':action==='pick'&&item?itemName(item,staff)+' 집기':action==='drop'?holding.label+' 놓기':
     action==='putClub'?weaponName()+' 놓기':action==='club'?weaponName()+' 집기':action==='door'?floors.near(p.pos).label:$('sit').textContent
   if(focus.textContent!==label)focus.textContent=label
  }
- $('turn').hidden=!touch||!canManeuver()||!!(p.club||gunMode||air&&p.swing)
+ hide($('turn'),!touch||!canManeuver()||!!(p.club||gunMode||air&&p.swing))
  hudText($('turn'),air?'점프 회전킥':'뒤돌려차기')
  if(touch){
   const pad=$('actionRow').dataset
@@ -2790,17 +2802,18 @@ function actionHints(touch,action,attacking){
   if(touch)$('jab').textContent='후려치기'
   else $('tip').textContent='좌클릭  뒤통수 후려치기'
  }
- $('tip').dataset.rear=back&&!touch?'yes':''
- $('tip').hidden=(!touch&&$('tip').textContent==='좌클릭  훅    우클릭  발차기')||!primary.hidden&&!back&&!$('tip').textContent.includes('한 걸음')&&$('tip').textContent!==blockedLabel
+ const rear=back&&!touch?'yes':''
+ if($('tip').dataset.rear!==rear)$('tip').dataset.rear=rear
+ hide($('tip'),(!touch&&$('tip').textContent==='좌클릭  훅    우클릭  발차기')||!primary.hidden&&!back&&!$('tip').textContent.includes('한 걸음')&&$('tip').textContent!==blockedLabel)
  const phase=$('actionProgress'),actionMove=p.swing
  const showPhase=!!(actionMove&&!attackBusy())
- phase.hidden=!showPhase
+ hide(phase,!showPhase)
  if(showPhase){
   const hit=actionMove.contact||.43
   const stage=actionMove.t<hit?'준비':actionMove.t<hit+.13?'타격':'회수'
-  $('actionPhase').textContent=stage
+  hudText($('actionPhase'),stage)
   $('actionFill').style.width=Math.round(actionMove.t*100)+'%'
-  phase.dataset.phase=stage
+  if(phase.dataset.phase!==stage)phase.dataset.phase=stage
  }
  const mode=dispute.actor?'escape':collar.target?'grip':drinking?'coffee':holding?'carry':air?'air':gunMode?'gun':p.club?'club':p.sprinting?'run':p.swing?'fight':seated?'seat':'walk'
  const bar=$('shortcuts')
@@ -2828,17 +2841,17 @@ function controls(touch,area,glazing){
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
  hudText($('sit'),touch&&action==='pick'&&item?item.label+' 집기':touch&&action==='kit'&&current===7?'미니건 집기':label||'사용')
  $('sit').classList.toggle('interact',!!action)
- $('crouch').hidden=!!(seated||rise||floors.riding)
+ hide($('crouch'),!!(seated||rise||floors.riding))
  const chair=nearbyChair()
  hudText($('crouch'),chair?'의자 앉기':crouch?'일어서기':'웅크리기')
  $('crouch').classList.toggle('available',!!chair)
- $('seatAction').hidden=touch||(!seated&&!chair)||rise||!!seating
+ hide($('seatAction'),touch||(!seated&&!chair)||rise||!!seating)
  hudText($('seatLabel'),seated?'일어나기':'의자 앉기')
  const airKick=p.club||gunMode?'날아차기':'드롭킥'
  hudText($('jab'),holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):gunMode?'사격':p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):combo?'왼훅':'훅')
  hudText($('special'),holding?'던지기':air?airKick:p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':p.swing?.dive||!gunMode&&p.sprinting?'드롭킥':kneeAvailable(target)?'니킥':'발차기')
  hudText($('jump'),p.swing?.dive&&p.swing.airborne&&p.swing.done&&p.swing.t<.81?'구르기 ×2':air&&advancing()&&elapsed>=nextEvade?'구르기':'점프')
- $('aim').hidden=!gunMode||ended||floors.riding||floors.choosing||!!floors.focus||!p.hp
+ hide($('aim'),!gunMode||ended||floors.riding||floors.choosing||!!floors.focus||!p.hp)
  const prefix=touch?'':'E  '
  function prompt(){
   if(ended)return won?'':playerFell()?'추락 · 다시 출근하기':'체력 소진 · 다시 출근하기'
@@ -2986,6 +2999,9 @@ const planar=planarReflections({scene,camera,renderer,glass,windows,compact,mobi
 const visibleOrder=[],markerPoint=new V()
 const fieldGuide=$('fieldGuide')
 const showPlayTip=tipRotation($('playTip'))
+function hide(element,value){
+ if(element.hidden!==!!value)element.hidden=!!value
+}
 function hudText(element,value){
  if(element.textContent!==value)element.textContent=value
 }
@@ -3034,7 +3050,7 @@ function view(){
  if(!sight.hidden){
   sight.classList.toggle('firing',trigger!==null&&!reload&&fireWait>0)
   sight.classList.toggle('reloading',reload>0)
-  meter.hidden=!reload
+  hide(meter,!reload)
   if(reload){
    hudText($('refillText'),'재충전 '+reloadTime()+'초')
    $('refillBar').style.width=100*(1-reload/refillSeconds)+'%'
@@ -3100,7 +3116,7 @@ function view(){
  const brawling=o.count>0||o.police||o.security&&lobby.active
  const caption=!currentSpeaker&&!speaking&&o.nickname&&labels<(innerWidth<670?2:3)
  const show=!(touch&&dangerAtEdge&&!collar.target)&&!(touch&&chat.current&&!brawling)&&(o===currentSpeaker||speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.police||o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
- o.tag.hidden=close||lockers.active||!!o.down||!show
+ hide(o.tag,close||lockers.active||!!o.down||!show)
  if(o.tag.hidden)continue
  const margin=speaking?min(124,innerWidth*.31):caption?min(89,innerWidth*.245):o.age?86:52
  x=max(margin,min(innerWidth-margin,x))
@@ -3128,7 +3144,7 @@ function view(){
  const focus=o===currentSpeaker?'yes':'no'
  if(o.tag.dataset.focus!==focus)o.tag.dataset.focus=focus
  const meter=o.tag.childNodes[2]
- meter.hidden=!brawling
+ hide(meter,!brawling)
  if(meter.firstChild)meter.firstChild.style.width=o.hp/o.maxHP*100+'%'
  const opening=o.hp&&!o.swing&&o.openUntil>elapsed
  const label=(opening?'빈틈!  ':o.displayName||o.name)+(brawling?' · '+o.hp+' HP':'')
@@ -3437,7 +3453,7 @@ function frame(t){
  if(ended&&endPainted&&!redrawing&&!screenLoop.repaint){requestAnimationFrame(frame);return}
  if(redrawing||resuming){last=t;resuming=false}
  let rest=min(.19,max(0,(t-last)/1000))*(crashTime>.16?.61:1);last=t
- if(floors.choosing)rest=0
+ if(floors.choosing){rest=0;if(current===3&&!pendingLanding)queueWarmup()}
  else if(!automatic&&lobby.offer(elapsed))rest*=.46
  if(floors.choosing&&!$('liftPanel').hidden&&!redrawing&&!screenLoop.repaint&&!panelLens.dirty(floors.side)){requestAnimationFrame(frame);return}
  // Keep only the portion of this frame spent inside the contact pause.
@@ -3459,7 +3475,8 @@ function frame(t){
 }
 initialized=true
 if(cover){
- const deadline=performance.now()+4500
+ const deadline=performance.now()+1800
+ while(!linked&&performance.now()<deadline)yield [84,'조명 준비 중',true]
  while(!cityReady&&performance.now()<deadline)yield [86,'창밖 풍경 불러오는 중',true]
  yield [88,'조명과 인물 동작 준비 중',true]
 }
@@ -3479,7 +3496,7 @@ if(cover){
  }
  yield [100,'게임 준비 완료',true]
 }
-if(typeof requestIdleCallback==='function')requestIdleCallback(warmAdjacent)
+queueWarmup()
 if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
  openingScreen=false
  resetInput()

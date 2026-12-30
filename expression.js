@@ -70,17 +70,32 @@ function plane(c,y){
  const flat=.31*bell(y-.134,.046)+.145*bell(y-.07,.026)
  return c*(1+flat*(1-c*c))
 }
-function section(y,c){
- const n=max(1,skull.findIndex(row=>row[0]>=y-1e-7))
- const a=skull[n-1],b=skull[n],p=skull[max(0,n-2)],q=skull[min(skull.length-1,n+1)]
- const d=b[0]-a[0],u=saturate((y-a[0])/d)
- const left=d*(b[c]-p[c])/(b[0]-p[0]),right=d*(q[c]-a[c])/(q[0]-a[0])
- return lerp(a[c],b[c],u*u*(3-2*u))+u*(1-u)*(left*(1-u)-right*u)
+// Width, front and back of a given skull section use the same span.
+// Compute the Hermite tangents once per span rather than per vertex.
+const spans=skull.slice(1).map((b,k)=>{
+ const a=skull[k],p=skull[max(0,k-1)],q=skull[min(skull.length-1,k+2)]
+ const d=b[0]-a[0]
+ const left=b.map((v,c)=>d*(v-p[c])/(b[0]-p[0]))
+ const right=a.map((v,c)=>d*(q[c]-v)/(q[0]-a[0]))
+ return {a,b,d,left,right}
+})
+function spanAt(y){
+ let lo=0,hi=spans.length-1
+ while(lo<hi){
+  const mid=(lo+hi)>>1
+  if(spans[mid].b[0]>=y-1e-7)hi=mid
+  else lo=mid+1
+ }
+ return spans[lo]
+}
+function section(y,c,{a,b,d,left,right}){
+ const u=saturate((y-a[0])/d)
+ return lerp(a[c],b[c],u*u*(3-2*u))+u*(1-u)*(left[c]*(1-u)-right[c]*u)
 }
 
 export function contours(i,w,elder){
  const jaw=i===0?-.051:.074*cos(4.2*i),nose=elder?.83:.94+.14*sin(i*4),mass=.87+.19*cos(.9*i)
- const width=y=>w*section(y,1)*(1+(elder?-.113*bell(y-.053,.025)+.046*bell(y-.112,.027):(.012+jaw)*bell(y-.062,.027)-.019*bell(y-.091,.021)+.046*bell(y-.128,.020)))
+ const width=(y,span=spanAt(y))=>w*section(y,1,span)*(1+(elder?-.113*bell(y-.053,.025)+.046*bell(y-.112,.027):(.012+jaw)*bell(y-.062,.027)-.019*bell(y-.091,.021)+.046*bell(y-.128,.020)))
  function relief(x,y){
   const d=abs(x)
   const cheek=elder?.009*soft(d-.046,y-.107,.034,.029)+.004*soft(d-.038,y-.065,.015,.021):.0055*soft(d-.047,y-.122,.027,.024)+.0038*soft(d-.039,y-.081,.026,.028)
@@ -107,11 +122,11 @@ export function contours(i,w,elder){
   return muzzle+fold+cheek*(elder?1:mass)+orbit+nose*(bridge+tip+wing)+lip+chin
  }
  function at(x,y){
-  const f=section(y,2),b=section(y,3),r=x/width(y)
+  const span=spanAt(y),f=section(y,2,span),b=section(y,3,span),r=x/width(y,span)
   return (f+b)*.5+(f-b)*.5*plane(sqrt(max(0,1-r*r)),y)+relief(x,y)
  }
  function scalp(y,a){
-  const x=width(y)*sin(a),c=cos(a),f=section(y,2),b=section(y,3)
+  const span=spanAt(y),x=width(y,span)*sin(a),c=cos(a),f=section(y,2,span),b=section(y,3,span)
   return [x,y,(f+b)*.5+(f-b)*.5*plane(c,y)+(c>=0?relief(x,y):0)]
  }
  return {width,at,elder,relief,scalp}
@@ -187,14 +202,20 @@ function base(head,i,skin,contour,jaw,action){
  }
  const {width,at,elder}=contour
  const stubble=elder?0:i===0?.082:i===1||i===4||i===7?.154:.068
- const hairstyle=hairStyle(i,elder)
+ const hairstyle=hairStyle(i,elder),columns=[]
  let radius,front,back
  patch(head,mat,elder?116:i===0?120:96,elder?106:i===0?108:80,(u,v,k)=>{
   const y=.016+.259*v,q=2*u-1
   // More samples around the nose and eyes than under the hair.
-  const a=PI*(.415*q+.585*q*q*q)
-  if(!k){radius=width(y);front=section(y,2);back=section(y,3)}
-  const x=radius*sin(a),d=abs(x),c=cos(a)
+  if(!columns[k]){
+   const a=PI*(.415*q+.585*q*q*q)
+   columns[k]={s:sin(a),c:cos(a),scalp:hairHeight(a,i,elder,hairstyle),shade:.085+.046*sin(65*a+i)**2}
+  }
+  if(!k){
+   const span=spanAt(y)
+   radius=width(y,span);front=section(y,2,span);back=section(y,3,span)
+  }
+  const col=columns[k],x=radius*col.s,d=abs(x),c=col.c
   const z=(front+back)*.5+(front-back)*.5*plane(c,y)+(c>=0?contour.relief(x,y):0)
   const lid=soft(d-.033,y-.148,.024,.012)
   const under=soft(d-.034,y-.136,.022,.006)
@@ -215,8 +236,7 @@ function base(head,i,skin,contour,jaw,action){
   // and an occluded upper forehead just under the hairline.
   const temple=soft(d-.064,y-.148,.016,.04)*max(0,c)
   const jawShade=max(0,c)*stubble*beard
-  const scalp=hairHeight(a,i,elder,hairstyle)
-  const hairShadow=bell(y-scalp,.0075)*(.085+.046*sin(65*a+i)**2)
+  const hairShadow=bell(y-col.scalp,.0075)*col.shade
   const grain=(.5+.5*sin(847*x+91*y)*cos(631*y-32*x))
   const freckle=soft(d-.042,y-.128,.027,.022)*Math.max(0,sin(1861*x+611*y)*cos(1713*y-112*x))**5
   const beardRoots=jawShade*(.075+.14*grain)
@@ -225,6 +245,7 @@ function base(head,i,skin,contour,jaw,action){
   const complexion=.014*sin(83*x+18*y+i)*cos(39*y-14*x)
   return [x,y,z,ao*(1.015+complexion)+.077*hue-.055*jawShade+flush,ao*(1.005+complexion)-.036*hue,ao*(.992+complexion)-.055*hue+.034*jawShade+.018*temple]
  },true)
+ const earRoot=width(.13)
  for(const sign of [-1,1]){
   // Helix, antihelix and concha share one continuous surface.
   patch(head,mat,32,13,(u,v)=>{
@@ -233,7 +254,7 @@ function base(head,i,skin,contour,jaw,action){
    const y=.13+.027*up*v
    const rim=bell(v-.83,.124),ridge=bell(v-.49,.141)*(.51-.47*fore)
    const bowl=bell(v,.4),edge=bell(v-1,.08)
-   const x=width(.13)-.001+.0054+.0068*rim+.0085*ridge-.0029*bowl-.021*edge-.27*z-.0046*up*up*v*v
+   const x=earRoot-.001+.0054+.0068*rim+.0085*ridge-.0029*bowl-.021*edge-.27*z-.0046*up*up*v*v
    const shade=.91-.43*bowl-.08*bell(v-.66,.095)
    return [sign*x,y,z,shade+.055,shade*.76,shade*.72]
   })

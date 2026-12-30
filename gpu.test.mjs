@@ -189,3 +189,35 @@ test('The same geometry only instances together when PBR data, shader variant an
  }
  for(const actor of actors.slice(4))assert.ok(actor.parts.every(p=>p.visible))
 })
+
+test('A second view reuses identical joint buffers and only moved slots dirty the upload',()=>{
+ const scene=new T.Scene(),batch=createBatcher(new T.MeshLambertMaterial())
+ const shape=new T.BoxGeometry(.12,.21,.13),coat=new T.MeshStandardMaterial()
+ const rigs=Array.from({length:5},(_,i)=>coatRig(scene,batch,shape,coat,i))
+ const sync=instanceAccessories(scene,rigs)
+ const draw=()=>{scene.updateMatrixWorld();sync()}
+ draw()
+ const pool=scene.children.find(m=>m.isInstancedMesh&&m.geometry===rigs[0].parts[0].geometry)
+ const attr=pool.instanceMatrix,version=attr.version
+ attr.clearUpdateRanges()
+ draw()
+ assert.equal(attr.version,version)
+ rigs[3].root.position.x+=1
+ draw()
+ assert.deepEqual(attr.updateRanges,[{start:48,count:32}])
+ assert.equal(attr.version,version+1)
+ rigs[4].root.visible=false
+ rigs[1].root.position.x+=1
+ draw()
+ assert.deepEqual(attr.updateRanges,[{start:16,count:64}])
+ attr.clearUpdateRanges()
+ rigs[4].root.visible=true
+ draw()
+ assert.equal(pool.count,5)
+ assert.equal(attr.updateRanges.length,0)
+ coat.color.setHex(0x123456)
+ const colors=pool.instanceColor.version
+ draw()
+ assert.equal(pool.instanceColor.version,colors+1)
+ assert.equal(attr.updateRanges.length,0)
+})

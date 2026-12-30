@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {microfacet,texturedFinish} from './surface-relief.js'
+import {microfacet,texturedFinish,stampGrain} from './surface-relief.js'
 import {brushedMetal} from './surfaces.js'
 import {deskShadows} from './daylight.js'
 
@@ -14,15 +14,25 @@ function clothTile(){
  // Coarse yarn bundles interrupt the finer tuft lines. A low frequency
  // layer keeps some relief visible after mip sampling at shoulder height.
  const yarn=Array.from({length:64*32},()=>noise()-.5)
+ // sin(a+b) is separable. Compute yarn orientation and warp once per
+ // strand rather than invoking two sine functions for every texel.
+ const su=new Float64Array(n),cu=new Float64Array(n)
+ const sv=new Float64Array(n),cv=new Float64Array(n)
+ for(let i=0;i<n;i++){
+  const phase=.67*Math.sin(i*.15)
+  su[i]=Math.sin(i*1.57);cu[i]=Math.cos(i*1.57)
+  sv[i]=Math.sin(phase);cv[i]=Math.cos(phase)
+ }
+ let state=seed
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const flip=(x>>8)^(y>>8),i=(y*n+x)*4,u=flip?y:x,v=flip?x:y
   const a=(u&255),b=(v&255)
   const seam=Math.min(a,b,255-a,255-b)
   const trim=seam===0?-20:seam<3?-6:seam<5?3:0
   const tuft=yarn[(u>>3)+(v>>4)*64]
-  const fleck=noise()
+  const fleck=(state=Math.imul(1664525,state)+1013904223>>>0)/4294967296
   const tint=trim+flip*5+17*runs[u]+14*runs[u>>2]+12*tuft+
-     20*(fleck-.5)+(fleck>.985?22:0)+5*Math.sin(u*1.57+.67*Math.sin(v*.15))+
+     20*(fleck-.5)+(fleck>.985?22:0)+5*(su[u]*cv[v]+cu[u]*sv[v])+
      6*runs[(u>>4)*2+(v>>4)]
   rgba[i]=79+tint;rgba[i+1]=90+tint;rgba[i+2]=99+tint;rgba[i+3]=255
  }
@@ -133,14 +143,16 @@ export function carpetFloor(stations=[]){
 function ceilingMaterial(){
  const cv=document.createElement('canvas')
  cv.width=cv.height=512
- const ctx=cv.getContext('2d')
+ const ctx=cv.getContext('2d',{willReadFrequently:true})
  ctx.fillStyle='#dfdddd';ctx.fillRect(0,0,512,512)
  let seed=7
  const random=()=>(seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296
- for(let i=0;i<18500;i++){
-  ctx.fillStyle=i&1?'#45484e45':'#ffffff72'
-  ctx.fillRect(512*random(),512*random(),1.1+random()*1.5,1.5)
- }
+ stampGrain(ctx,512,128,(g,n)=>{
+  for(let i=0;i<1156;i++){
+   g.fillStyle=i&1?'#45484e45':'#ffffff72'
+   g.fillRect(n*random(),n*random(),1.1+random()*1.5,1.5)
+  }
+ })
  for(let x=6;x<510;x+=8)for(let y=6;y<510;y+=8){
   ctx.fillStyle='#fff9';ctx.fillRect(x+.6,y+.8,2.9,2.9)
   ctx.fillStyle='#363b4063';ctx.fillRect(x,y,2.8,2.8)

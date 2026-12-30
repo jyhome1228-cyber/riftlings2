@@ -27,6 +27,7 @@ const occlusion=common+`
  uniform float hdr;
  // Gather bright emitters at the same resolution as contact shadows. Use a
  // soft knee above white so faces, paper and metal do not acquire a halo.
+ #ifdef HAS_BLOOM
  vec3 bright(vec2 uv){
   vec3 c=texture2D(image,uv).rgb;
   float y=dot(c,vec3(.2126,.7152,.0722));
@@ -34,6 +35,7 @@ const occlusion=common+`
   // HDR paper, sign lettering and monitor labels stay at or below 1.0.
   return c*hdr*smoothstep(1.04,1.60,y)/max(y,1.);
  }
+ #endif
  void main(){
   vec2 uv=(floor(vUv*size)+.5)/size;
   vec3 p=point(uv);
@@ -62,22 +64,30 @@ const occlusion=common+`
   float a=clamp(1.-sum*(3.12/float(count)),.35,1.);
   // Include the centre and adjacent pixels rather than four displaced
   // copies of the original shape.
+  #ifdef HAS_BLOOM
   vec2 tap=px*.85;
   vec3 bloom=.40*bright(uv)+.15*(bright(uv+vec2(tap.x,0.))+bright(uv-vec2(tap.x,0.))
     +bright(uv+vec2(0.,tap.y))+bright(uv-vec2(0.,tap.y)));
   gl_FragColor=vec4(a,bloom);
+  #else
+  gl_FragColor=vec4(a,0.,0.,0.);
+  #endif
  }
 `
 const finish=common+`
  uniform sampler2D image;
  uniform sampler2D mask;
+ uniform float edgeFilter;
  uniform float economy;
  uniform float hdr;
  void main(){
   vec2 px=1./size;
   float z=distanceAt(vUv);
   vec3 col=texture2D(image,vUv).rgb;
-  #ifdef EDGE_FILTER
+  #ifndef EDGE_FILTER
+   if(edgeFilter>.5)
+  #endif
+  {
    // Four axial taps on single-sampled targets. Preserve low-contrast
    // cloth/skin detail and bound highlights next to fine silhouettes.
    vec2 dx=vec2(px.x,0.),dy=vec2(0.,px.y);
@@ -92,11 +102,14 @@ const finish=common+`
    // high-contrast silhouettes rather than softening all four taps.
    float amount=.32*smoothstep(.13,.48,edge/(center+.19));
    col=mix(col,min(mean,1.4*col+.32),amount);
-  #endif
-  float sum=0.,weight=0.,glowWeight=0.;
+  }
+  float sum=0.,weight=0.;
   // Reuse the bright pass in the depth-aware upsample. Do not
   // propagate darkening across objects at different depths.
+  #ifdef HAS_BLOOM
+  float glowWeight=0.;
   vec3 glow=vec3(0.);
+  #endif
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
    if(economy>1.5&&(x!=0||y!=0))continue;
    if(economy>.5&&abs(x)+abs(y)>1)continue;
@@ -106,14 +119,18 @@ const finish=common+`
    float w=1./(1.+dot(offset,offset)+diff*diff*36000./max(1.,z*z));
    vec4 sampleLight=texture2D(mask,uv);
    sum+=sampleLight.r*w;
+   #ifdef HAS_BLOOM
    float soft=1./(1.+dot(offset,offset));
    glow+=sampleLight.gba*soft;
    glowWeight+=soft;
+   #endif
    weight+=w;
   }
   // The connected local kernel gives a soft lamp halo without a
   // second set of glyphs offset by the old wide diagonal taps.
+  #ifdef HAS_BLOOM
   glow/=glowWeight;
+  #endif
   float peak=max(col.x,max(col.y,col.z));
   col*=mix(sum/weight,1.,.68*smoothstep(.62,1.4,peak));
   // Roll off shadow compression on nearby surfaces only. The depth
@@ -121,7 +138,9 @@ const finish=common+`
   // Scale in linear space so true black stays black and hue is preserved.
   float nearFill=(1.-smoothstep(2.6,8.,z))*(1.-smoothstep(.018,.24,peak));
   col*=1.+.29*nearFill;
+  #ifdef HAS_BLOOM
   col+=glow*mix(.070,.111,hdr);
+  #endif
   vec2 v=(vUv-.5)*1.56;
   col*=1.-.122*dot(v,v);
   gl_FragColor=vec4(max(col,vec3(0.)),1.);
@@ -144,10 +163,13 @@ export function makeLens(renderer,camera,compact=false){
  const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,depthBuffer:true,colorSpace:hdr?T.LinearSRGBColorSpace:T.SRGBColorSpace,type:hdr?T.HalfFloatType:T.UnsignedByteType,samples:compact||mobile?0:2})
  const mask=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
  const plane=new T.PlaneGeometry(2,2),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
- const uniforms={hdr:{value:hdr?1:0},economy:{value:compact||mobile?1:0},size:{value:size},tanHalf:{value:tanHalf},planes:{value:planes},
+ const uniforms={edgeFilter:{value:target.samples?0:1},hdr:{value:hdr?1:0},economy:{value:compact||mobile?1:0},size:{value:size},tanHalf:{value:tanHalf},planes:{value:planes},
   depthImage:{value:depth},image:{value:target.texture},mask:{value:mask.texture}}
  function quad(fragmentShader){
   const m=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false})
+  // Clamped LDR images cannot produce bloom. Exclude the five bright-pass
+  // reads and the full-screen glow accumulation on that path entirely.
+  if(hdr)m.defines.HAS_BLOOM=1
   const mesh=new T.Mesh(plane,m)
   mesh.frustumCulled=false
   return mesh
@@ -164,9 +186,9 @@ export function makeLens(renderer,camera,compact=false){
   if(next!==target.samples){
    target.dispose()
    target.samples=next
-   if(limited)resolve.material.defines.EDGE_FILTER=1
-   else delete resolve.material.defines.EDGE_FILTER
-   resolve.material.needsUpdate=true
+   // Under pressure the resolve must already be compiled. Only change a
+   // uniform, never relink a program in the middle of a camera turn.
+   uniforms.edgeFilter.value=next?0:1
   }
  }
  function draw(scene,camera){
@@ -178,12 +200,36 @@ export function makeLens(renderer,camera,compact=false){
    mask.setSize(Math.ceil(size.x/divisor),Math.ceil(size.y/divisor))
   }
   tanHalf.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
+  // Three r188 renders the depth pass before collecting light counts.
+  // Prime only the scene's light layout on a cold context. The empty
+  // group has no materials, so this neither submits draws nor waits for
+  // shaders. It prevents a second set of depth variants on first movement.
+  if(scene.isScene&&renderer.shadowMap?.enabled&&renderer.info?.programs?.length===0){
+   renderer.compile(new T.Group(),camera,scene)
+  }
   renderer.setRenderTarget(target)
   renderer.render(scene,camera)
   renderer.setRenderTarget(mask)
   renderer.render(occlude,ortho)
   renderer.setRenderTarget(null)
   renderer.render(resolve,ortho)
+ }
+ // Queue the first office programs on the graphics thread while the CPU
+ // builds the roster. A separate group references renderable leaves only;
+ // it must never reparent game objects or count scene lights twice.
+ draw.warm=(scene,roots)=>{
+  if(!renderer.compileAsync||!renderer.extensions?.has('KHR_parallel_shader_compile'))return
+  const set=new T.Group()
+  for(const root of roots)root.traverseVisible(node=>{
+   if(node.isMesh&&node.material.visible&&!node.children.length)set.children.push(node)
+  })
+  const prior=renderer.getRenderTarget()
+  try{
+   renderer.setRenderTarget(target)
+   return renderer.compileAsync(set,camera,scene)
+  }finally{
+   renderer.setRenderTarget(prior)
+  }
  }
  draw.prepare=prepare
  return draw

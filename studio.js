@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {microfacet,texturedFinish} from './surface-relief.js'
+import {microfacet,texturedFinish,stampGrain} from './surface-relief.js'
 import {upholsteredFoam} from './studio-seat.js'
 import {offices} from './directory.js'
 import {screenGlass} from './props.js'
@@ -186,9 +186,14 @@ function graphics(){
  // A faint paper grain is generated once and shared by all the printed matter.
  let seed=3856
  const next=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
- for(let i=0;i<63000;i++){
-  rect(i%2?'#f6e7ce13':'#080d1a0c',next()*1536,next()*1536,1+next(),1)
- }
+ // 36 impressions at 1:1 preserve the 63,000 flecks without issuing
+ // 63,000 separate fills against the atlas.
+ stampGrain(paper,1536,256,(g,n)=>{
+  for(let i=0;i<1750;i++){
+   g.fillStyle=i%2?'#f6e7ce13':'#080d1a0c'
+   g.fillRect(next()*n,next()*n,1+next(),1)
+  }
+ })
  // Four different workstations with editable spreads, layers, palettes and a typesetting grid.
  const monitors=[]
  // Use the same four screen regions for a department's working documents.

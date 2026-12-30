@@ -92,7 +92,7 @@ export function planarReflections({scene,camera,renderer,glass,windows=[],compac
   if(kind==='lobby')add(mat,kind,new Plane(new Vector3(0,1,0),0),[-7.5,0,-41.6],[7.5,0,-26.4],.105)
   if(kind==='vanity')add(mat,kind,new Plane(new Vector3(0,0,-1),-18.17),[-5.12,1.19,-18.17],[5.12,2.26,-18.17],.066)
  })
- let buffer,active=null,last=-1,lastFrame=0,slow=0,pausedUntil=0,storey
+ let buffer,active=null,last=-1,lastFrame=0,slow=0,pausedUntil=0,storey,deferred=false
  function update(now,floor,enabled=true){
   if(active)active.weight.value=0
   const dt=now-lastFrame;lastFrame=now
@@ -114,7 +114,17 @@ export function planarReflections({scene,camera,renderer,glass,windows=[],compac
    for(const pane of windows)if(!pane.broken){intact=true;break}
    if(!intact){active=null;return}
   }
-  if(active===next&&floor===storey&&now-last<next.refresh){active.weight.value=1;return}
+  if(active===next&&floor===storey&&now>=last){
+   if(now-last<next.refresh){active.weight.value=1;return}
+   // The depth map and reflected scene are the two extra geometry passes.
+   // Reproject the last good capture for one frame to stagger their cost.
+   // Never delay a newly visible surface, floor change or overdue refresh.
+   if(!deferred&&renderer.shadowMap.needsUpdate&&!renderer.shadowMap.autoUpdate&&
+      dt>0&&dt<.034&&now-last<next.refresh+.034){
+    deferred=true;active.weight.value=1;return
+   }
+  }
+  deferred=false
   const view=capture(camera,next.plane)
   if(!view){active=null;return}
   if(!buffer){

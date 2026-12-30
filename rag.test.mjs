@@ -84,3 +84,13 @@ test('Changing floors mid-impact detaches every old limb before reusing a rig',(
  advance(80)
  assert.deepEqual(pose(a),fresh)
 })
+
+test('Idle fixtures do not advance Cannon, but the first toss immediately does',()=>{
+ const before=world.stepnumber
+ advance(60)
+ assert.equal(world.stepnumber,before)
+ const b=toss(node(null,0,1.8,0),new Vector3(0,-1,0),{kind:'coffee'})
+ simulate(1/30)
+ assert.ok(world.stepnumber>before)
+ retrieve(b)
+})

@@ -35,22 +35,54 @@ export function skinMat(color){
  return skins.get(color)
 }
 
+// The three haircuts have different strand counts but a common cap
+// grid. Cache the connectivity and sampled guide angles, not the heads.
+const n=100,m=22,hairGrids=new Map()
+function hairGrid(lockCount){
+ if(hairGrids.has(lockCount))return hairGrids.get(lockCount)
+ const indices=[],locks=[]
+ let count=(n+1)*(m+1)
+ for(let j=1;j<=n;j++)for(let k=1;k<=m;k++){
+  const l=j*(m+1)+k
+  indices.push(l-m-2,l-1,l,l-m-2,l,l-m-1)
+ }
+ for(let j=0;j<lockCount;j++){
+  const theta=j*2*PI/lockCount-PI,start=1+Math.round(j*(n-2)/lockCount)
+  const front=bell(theta,.93),span=front>.2?11:8
+  locks.push({theta,start,front,span})
+  for(let k=1;k<=span;k++)for(let c=1;c<=2;c++){
+   const l=count+3*k+c
+   indices.push(l-4,l-3,l,l-4,l,l-1)
+  }
+  count+=3*(span+1)
+ }
+ const grid={count,locks,index:new T.Uint16BufferAttribute(indices,1)}
+ hairGrids.set(lockCount,grid)
+ return grid
+}
+
 // One swept surface from the nape to the crown, with a separate temple
 // cut for each actor. The strand texture travels with the parting.
 function hairstyle(head,i,w,shade,elder){
  const bob=!elder&&(i%8===3||i%8===6),style=hairStyle(i,elder),part=style.part
  const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.52),...strands,normalScale:new T.Vector2(.72,.54),roughness:.81,envMapIntensity:.57,side:T.DoubleSide,vertexColors:true})
- const p=[],uv=[],idx=[],tints=[],n=100,m=22
  const scalp=contours(i,w,elder)
  // The cap is generated from the actual face/skull surface. All strands
  // follow the true skull normals instead of intersecting a second ellipse.
  const crown=.275,player=i===0&&!elder
+ const {count,locks,index}=hairGrid(player?116:bob?76:94)
+ // Keep the cap in double precision until the tapered locks have sampled
+ // its vertices. Fill colours and UVs in the final GPU arrays directly.
+ const p=new Float64Array(3*count),uv=new Float32Array(2*count),tints=new Float32Array(3*count)
+ let cursor=0,texel=0
+ function vertex(x,y,z,u,v,shade,green,blue){
+  p[cursor]=x;p[cursor+1]=y;p[cursor+2]=z
+  tints[cursor]=shade;tints[cursor+1]=green;tints[cursor+2]=blue
+  uv[texel++]=u;uv[texel++]=v;cursor+=3
+ }
  for(let j=0;j<=n;j++){
   const angle=PI*(2*j/n-1),a=abs(angle)
   const front=bell(a,.95)
-  const back=bell(PI-a,1.055)
-  const temple=bell(a-1.47,.215)
-  const sideburn=bell(a-1.235,.102)
   const rim=hairHeight(angle,i,elder,style)
   const edge=bob?rim-.103/(1+exp(-14*(a-1.14))):rim
   for(let k=0;k<=m;k++){
@@ -69,33 +101,27 @@ function hairstyle(head,i,w,shade,elder){
    const crownLift=Math.max(.010,style.height-crown)
    const offset=clearance*h
    const top=crownLift*v*v
-   if(k===m)p.push(0,crown+crownLift,-.012)
-   else p.push(point[0]+sin(angle)*offset,point[1]+top,point[2]+cos(angle)*offset)
    // Track swept hair in UV space without dragging the edge across temples.
-   uv.push(j/n+part*((player?.057:.026)*front+.017)*sin(PI*t),t)
+   const u=j/n+part*((player?.057:.026)*front+.017)*sin(PI*t)
    const fade=(1-front)*Math.exp(-Math.pow(t/.28,2))*style.fade*7.3
    const root=.66+.33*Math.min(1,t*6)+fade
    const shade=root*(.93+.087*sin(17*angle+2*t)+.056*sin(47*angle+5*t)+.028*cos(73*angle-7*t))
-   tints.push(shade,shade*.975,shade*.953)
-   const l=j*(m+1)+k
-   if(j&&k)idx.push(l-m-2,l-1,l,l-m-2,l,l-m-1)
+   vertex(k===m?0:point[0]+sin(angle)*offset,k===m?crown+crownLift:point[1]+top,
+    k===m?-.012:point[2]+cos(angle)*offset,u,t,shade,shade*.975,shade*.953)
   }
  }
  // Small tapered locks lie along the same curved guide as the main
  // hair surface, with their tips lifted clear of the hairline.
- const lockCount=player?116:bob?76:94
- for(let j=0;j<lockCount;j++){
-  const theta=j*2*PI/lockCount-PI,start=1+Math.round(j*(n-2)/lockCount)
-  const front=bell(theta,.93)
-  const origin=p.length/3
+ for(let j=0;j<locks.length;j++){
+  const {theta,start,front,span}=locks[j]
   const fringe=(.0012+.0028*(.5+.5*cos(15.21*j))+(player?.004+.009*bell(theta-.34,.41):style.level<.21?.012:.007)*front)*(.25+.75*front)
-  const span=front>.2?11:8
   for(let k=0;k<=span;k++){
    const t=k/span
    const h=k+1,column=Math.min(n-1,Math.max(1,Math.round(start+part*(player?10:3)*front*sin(PI*.5*t))))
    const i3=3*(column*(m+1)+h)
    const fullness=.086+.93*sin(PI*t)**.45
    const loft=(.0021+.0017*sin(51.82*j)+.0034*front)*sin(PI*(.29+.71*t))
+   const tint=.76+.19*Math.sin(j*12.79)**2+.13*Math.sin(PI*t)+.032*cos(j*33.71+6*t)
    for(let c=-1;c<=1;c++){
     const w=.45*c*fullness,point=i3+Math.sign(c)*3*(m+1)
     const surface=d=>p[i3+d]*(1-abs(w))+p[point+d]*abs(w)
@@ -103,21 +129,16 @@ function hairstyle(head,i,w,shade,elder){
     const x=surface(0)+bump*sin(theta)+part*.007*front*(t-1)
     const y=surface(1)-fringe*(1-t)**3
     const z=surface(2)+bump*cos(theta)+.004*front*(1-t)**2
-    p.push(x,y,z)
-    uv.push((column+c*.4)/n,t*.64)
-    const tint=.76+.19*Math.sin(j*12.79)**2+.13*Math.sin(PI*t)+.032*cos(j*33.71+6*t)
-    tints.push(tint,tint*.98,tint*.94)
-    const l=origin+3*k+c+1
-    if(k&&c>-1)idx.push(l-4,l-3,l,l-4,l,l-1)
+    vertex(x,y,z,(column+c*.4)/n,t*.64,tint,tint*.98,tint*.94)
    }
   }
  }
  const geo=new T.BufferGeometry()
  geo.userData.grid=[m,n]
  geo.userData.scalpCap=true
- geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- geo.setAttribute('color',new T.Float32BufferAttribute(tints,3))
- geo.setIndex(idx);geo.computeVertexNormals()
+ geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.BufferAttribute(uv,2))
+ geo.setAttribute('color',new T.BufferAttribute(tints,3))
+ geo.setIndex(index);geo.computeVertexNormals()
  const norm=geo.attributes.normal,a=new T.Vector3(),b=new T.Vector3()
  for(let k=0;k<=m;k++){
   const r=n*(m+1)+k

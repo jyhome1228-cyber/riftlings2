@@ -92,6 +92,9 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  const leaves=new Set([...cabinDoors,...portals.flatMap(d=>[...d.rectangles,...d.stiles])])
  const planned=blockers.filter(b=>!leaves.has(b))
  const inside=(r,x,z,pad)=>!r.pane?.broken&&!r.station?.collapsed&&Math.abs(x-r[0])<r[2]+pad&&Math.abs(z-r[1])<r[3]+pad
+ // Keep exactly the same sample points for thin doors and camera stops.
+ // Reject distant walls once per segment, rather than at every 7–8 cm step.
+ const inPath=[],tall=[],pillars=[],rayEnd={x:0,z:0}
  const car=elevator()
  function animate(dt,p,sound,crowd=[],grounded=true,blocked){
   for(const door of portals){
@@ -124,7 +127,8 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(a.z<entrance||b.z<entrance)return false
   const lobbyShot=car.arrived&&a.z<liftZ-12&&b.z<liftZ-12
   if(!lobbyShot&&a.z> -7.7&&b.z> -7.7)return true
-  const tests=lobbyShot?lobbyBarriers:barriers
+  const tests=nearSegment(lobbyShot?lobbyBarriers:barriers,inPath,a,b,.015)
+  if(!tests.length)return true
   const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.082)
   for(let i=1;i<n;i++){
    const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n
@@ -135,6 +139,11 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  // Cast a short swept camera ray against the architecture, not the loose
  // furniture. Sampling along the ray avoids skipping the narrow glass leaves.
  function clip(from,to){
+  const low=Math.min(from.z,to.z)
+  if(low>=-7.65&&Math.max(from.z,to.z)<=7.78&&Math.max(Math.abs(from.x),Math.abs(to.x))<=6.78)return 1
+  if(low< -7.65)nearSegment(barriers,inPath,from,to,.117)
+  if(low< -8)nearSegment(fixtures,tall,from,to,.16)
+  if(low<liftZ-16.6)nearSegment(solids,pillars,from,to,.16)
   const n=Math.ceil(Math.hypot(from.x-to.x,from.z-to.z)/.074)
   for(let i=1;i<=n;i++){
    const u=i/n,x=from.x+(to.x-from.x)*u,z=from.z+(to.z-from.z)*u
@@ -143,9 +152,9 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
     continue
    }
    if(z>7.78||z<liftZ-31.29||Math.abs(x)>(z<liftZ-16.6?7.21:6.78)||
-     z< -7.65&&barriers.some(r=>inside(r,x,z,.117))||
-     z< -8&&fixtures.some(r=>r[4]>1.3&&inside(r,x,z,.16))||
-     z<liftZ-16.6&&solids.some(r=>r[2]===.5&&inside(r,x,z,.16))){
+     z< -7.65&&inPath.some(r=>inside(r,x,z,.117))||
+     z< -8&&tall.some(r=>r[4]>1.3&&inside(r,x,z,.16))||
+     z<liftZ-16.6&&pillars.some(r=>r[2]===.5&&inside(r,x,z,.16))){
     return Math.max(0,(i-1)/n)
    }
   }
@@ -156,7 +165,9 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  function glassAt(start,dx,dz,reach,y,margin=.07,vertical=0){
   const hit=castGlass(panes,start,dx,dz,reach,y,margin,vertical)
   if(!hit||hit.pane.door&&hit.pane.axis==='x'&&Math.abs(hit.point.x)>1.22)return null
-  const checks=car.arrived?lobbyBarriers:stationary
+  rayEnd.x=start.x+hit.dx*hit.distance;rayEnd.z=start.z+hit.dz*hit.distance
+  const checks=nearSegment(car.arrived?lobbyBarriers:stationary,inPath,start,rayEnd,.005)
+  if(!checks.length)return hit
   for(let t=.04;t<hit.distance-.165;t+=.065){
    const x=start.x+t*hit.dx,z=start.z+t*hit.dz
    if(checks.some(r=>inside(r,x,z,.005)&&y+vertical*t<(r[4]??(r[2]===.5?3.7:1.08))))return null
@@ -174,4 +185,18 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   return '복도'
  }
  return Object.assign(car,{interiors,route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
+}
+
+// Read the current bounds on every query. Sliding panels and displaced
+// desks can change without a floor change or a new spatial index.
+export function nearSegment(rects,out,a,b,pad){
+ const x0=Math.min(a.x,b.x)-pad,x1=Math.max(a.x,b.x)+pad
+ const z0=Math.min(a.z,b.z)-pad,z1=Math.max(a.z,b.z)+pad
+ let k=0
+ for(const r of rects){
+  if(r[0]+r[2]<x0||r[0]-r[2]>x1||r[1]+r[3]<z0||r[1]-r[3]>z1)continue
+  out[k++]=r
+ }
+ out.length=k
+ return out
 }

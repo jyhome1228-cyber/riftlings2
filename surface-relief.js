@@ -1,5 +1,15 @@
 import {DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial} from 'three'
 
+// Stamp the same low-contrast grain over a larger atlas. Keep lettering,
+// posters and architectural edges at their original full resolution.
+// This never produces a GPU texture or reads the destination back.
+export function stampGrain(target,extent,size,draw){
+ const tile=document.createElement('canvas')
+ tile.width=tile.height=size
+ draw(tile.getContext('2d'),size)
+ for(let y=0;y<extent;y+=size)for(let x=0;x<extent;x+=size)target.drawImage(tile,x,y)
+}
+
 // One linear mip chain stores the rolled normal (RBA) and microsurface
 // roughness (G). The colour photograph, when present, keeps its own sRGB
 // transfer function. DataTexture rows run up from the bottom of the tile.
