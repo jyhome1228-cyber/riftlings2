@@ -160,22 +160,39 @@ export function instanceAccessories(scene,actors){
   }
  }
  for(const o of actors)register(o)
+ const seen=new WeakMap()
+ let frame=0
+ function shown(node){
+  if(node===scene)return true
+  if(!node||!node.visible)return false
+  const stamp=seen.get(node)
+  if(Math.abs(stamp)===frame)return stamp>0
+  const visible=shown(node.parent)
+  seen.set(node,visible?frame:-frame)
+  return visible
+ }
  function sync(){
+  frame++
   for(const o of actors)register(o)
   for(const {parts,pool} of buckets.values()){
    if(!pool)continue
-   let count=0
+   let count=0,colors=false
    for(const part of parts){
-    let parent=part.parent
-    while(parent&&parent.visible&&parent!==scene)parent=parent.parent
-    if(parent!==scene)continue
+    if(!shown(part.parent))continue
     pool.setMatrixAt(count,part.matrixWorld)
-    pool.setColorAt(count++,part.material.color)
+    const c=part.material.color,a=pool.instanceColor?.array,i=count*3
+    if(!a||a[i]!==Math.fround(c.r)||a[i+1]!==Math.fround(c.g)||a[i+2]!==Math.fround(c.b)){
+     pool.setColorAt(count,c)
+     colors=true
+    }
+    count++
    }
    pool.visible=count>0;pool.count=count
    if(count){
+    pool.instanceMatrix.clearUpdateRanges()
+    pool.instanceMatrix.addUpdateRange(0,count*16)
     pool.instanceMatrix.needsUpdate=true
-    pool.instanceColor.needsUpdate=true
+    if(colors)pool.instanceColor.needsUpdate=true
    }
   }
  }

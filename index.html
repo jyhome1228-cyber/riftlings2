@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=26.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=26.1.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -882,6 +882,18 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=26.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=26.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<style>
+.notices:has(#notification:not([data-remote=yes]):not([hidden])){
+ top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
+#notification:not([data-remote=yes])::before{inset:-7vh auto -32vh 50%;width:100vw;transform:translateX(-50%);background:linear-gradient(transparent,#030508ad 7vh,#030508dc 21vh);mask:none;pointer-events:none}
+#notification:not([data-remote=yes]) #words{font-size:clamp(21px,2.55vw,36px);text-wrap:balance;word-break:keep-all}
+#notification:not([data-remote=yes]) #speaker{font-size:clamp(16px,1.7vw,23px)}
+@media(max-height:560px) and (orientation:landscape){
+ .notices:has(#notification:not([data-remote=yes]):not([hidden])){width:47vw;bottom:12vh}
+ #notification:not([data-remote=yes]) #words{font-size:clamp(17px,2.4vw,23px)}
+}
+@media(orientation:portrait){.notices:has(#notification:not([data-remote=yes]):not([hidden])){width:91vw;bottom:29vh}}
+</style>
 </body>
 </html>

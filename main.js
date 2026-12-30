@@ -391,6 +391,16 @@ function syncVanities(){
 }
 syncVanities()
 instanceAccessories(scene,all)
+// Hidden groups keep simulating. Rebuild the entire transform chain on reveal.
+for(const group of [room,parked,patches,...all.map(o=>o.root)]){
+ const update=group.updateMatrixWorld
+ let dirty=true
+ group.updateMatrixWorld=function(force){
+  if(!this.visible){dirty=true;return}
+  update.call(this,force||dirty)
+  dirty=false
+ }
+}
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
 const lobby=lobbyEncounter(),supply=equipment(scene,group,mesh,batch)
@@ -1141,7 +1151,11 @@ function clubStyle(right){
  return nextSwing(right,guarded,p.swing?.style||(elapsed<overheadUntil?'sweep':null))
 }
 function swingClub(style,follow=null){
- if(p.swing){clubQueued=style;return}
+ if(p.swing){
+  if(p.swing.club&&p.club.userData.kind==='bat'&&!guarded&&style!=='outward')
+   style=['outward','sweep','overhead','sweep'][p.swing.beat||0]
+  clubQueued=style;return
+ }
  const fx=S(yaw),fz=-C(yaw)
  const offset=weaponOffset(p.club)
  const pane=floors.glassAt(p.pos,fx,fz,1.88+offset,1.31,.085)
@@ -1170,7 +1184,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  if(holding)return throwItem()
  if(p.club&&!air)return swingClub(queuedStyle||clubStyle(kick),follow)
  if(p.swing&&air&&!p.swing.airborne){p.swing=null;cancelCombo()}
- if(p.swing){if(kick&&!p.swing.leg)chainKick=true;else if(!kick&&p.swing.type==='오른훅')queueHook=true;return}
+ if(p.swing){if(kick&&!p.swing.leg){chainKick=true;queueHook=false}else if(!kick&&p.swing.type?.endsWith('훅')){chainKick=false;queueHook=true};return}
  crouch=false
  const input=intent(),running=!air&&!turnKick&&input.moving&&sprintKey(),spin=!!air&&!kick&&(p.stationaryJump||turnKick)
  const flying=!!air&&!spin
@@ -1698,6 +1712,12 @@ function damage(o,k,type,prop=null){
 const basePose=createPose({p,dist,state:()=>({seated,seating,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime})})
 function pose(o,dt){
  basePose(o,dt)
+ if(o===p&&o.swing?.link&&o.swing.t<.22){
+  const w=1-T.MathUtils.smoothstep(o.swing.t,0,.22),link=o.swing.link
+  for(const [joint,q] of link.rotations)joint.quaternion.slerp(q,w)
+  for(const [pos,from] of link.shoulders)pos.lerp(from,w)
+  o.body.position.lerp(link.hip,w)
+ }
  if(o.role==='clean')cleanerPose(o,elapsed,dt)
  if(o.routine){
   if(o===collar.target)o.routine.root.visible=false
@@ -2261,15 +2281,25 @@ function update(dt,moreSteps=false){
   if(s.club&&s.style==='sweep')overheadUntil=elapsed+.49
   if(spinQueued){spinQueued=chainKick=clubQueued=queueHook=false;attack(true,true)}
   else if(clubQueued){const style=clubQueued;clubQueued=false;attack(false,false,style,s.target)}
-  else if(queueHook&&s.type==='오른훅'){queueHook=false;combo=.5;attack(false)}
+  else if(queueHook&&s.type?.endsWith('훅')){queueHook=false;combo=s.type==='오른훅'?.5:0;attack(false)}
   else if(chainKick){chainKick=false;attack(true)}
   else if(s.type==='오른훅')combo=.5
+  if(p.swing&&p.swing!==s&&!p.swing.dive&&(p.swing.club||p.swing.type?.endsWith('훅'))){
+   const beat=p.swing.beat=((s.beat||0)+1)%4
+   p.swing.duration*=[1,.84,.94,1.12][beat]
+   p.swing.link=windup(p)
+  }
  }
  }
  }
  // Accumulate time only for distant idle rigs. Simulation, hits and throws
  // continue at full rate. Refresh immediately when the camera sees them.
  if(!posed){
+  if(o!==p&&!o.root.visible&&!o.count&&!o.down&&!o.flight&&!o.holding&&!o.riseAt&&!o.swing&&!o.hit&&!o.time&&!o.golf&&!o.moving){
+   o.poseLag=Math.min(.15,(o.poseLag||0)+dt)
+   o.refreshRig=true
+   continue
+  }
   // During catch-up, animate undisturbed seated staff once per display
   // frame. Preserve elapsed pose time and every combat/physics substep.
   if(o!==p&&o.seatBlend===1&&!o.riseAt&&!o.count&&!o.hit&&!o.swing&&!o.holding&&moreSteps){
@@ -2291,7 +2321,7 @@ function update(dt,moreSteps=false){
    o.poseLag=(o.poseLag||0)+dt
    if(o.poseLag<(o.root.visible?(screenLoop.limited?.09:.06):.15))continue
   }
-  pose(o,poseTime);o.poseLag=0
+  pose(o,poseTime);o.refreshRig=false;o.poseLag=0
  }
  }
  collar.pose(elapsed)
@@ -2594,7 +2624,7 @@ function view(){
  if(!officeInView&&o.pos.z> -7.1||floors.riding||o.reinforcement&&floors.ascending&&floors.level!=='3F'){o.tag.hidden=true;o.root.visible=o.floor.visible=false;continue}
  o.floor.visible=true
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
- o.root.visible=(close&&p.swing?.target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));if(o.root.visible&&o.poseLag&&o.hp&&(dist(o)<=5||o.count||o.swing)){pose(o,o.poseLag);o.poseLag=0}
+ o.root.visible=(close&&p.swing?.target===o)||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56));if(o.root.visible&&o.poseLag&&o.hp&&(o.refreshRig||dist(o)<=5||o.count||o.swing)){pose(o,o.poseLag);o.refreshRig=false;o.poseLag=0}
  if(!o.root.visible||close||lockers.active||o.down||!o.hp){if(!o.tag.hidden)o.tag.hidden=true;continue}
  let v=tagPosition.copy(o.pos);v.y=(o===collar.target?2.21:o.role==='clean'?1.86:2.02)-.43*(o.seatBlend||0);v.project(camera)
 
