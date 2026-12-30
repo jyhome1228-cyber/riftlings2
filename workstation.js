@@ -130,7 +130,7 @@ export function workstations({stations,scene,items,blocks,oak,hideSlot,invalidat
  function spill(d,dx,dz){
   for(const it of items){
    const v=it.node.position
-   if(it.kind==='chair'||it.owner||it.b||it.broken&&it.kind==='pot'||v.y<.755||
+   if(it.absent||it.kind==='chair'||it.owner||it.b||it.broken&&it.kind==='pot'||v.y<.755||
       abs(v.x-d.x)>1.04||abs(v.z-d.z)>.515)continue
    hideSlot(it)
    retrieve(it.mount);it.mount=null

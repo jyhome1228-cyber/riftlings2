@@ -75,3 +75,17 @@ test('Office props, pane colliders and doors are independent after return trips'
   assert.ok(!world.bodies.some(b=>b.pane===pane))
  }
 })
+
+test('A consumed cup stays gone on its own floor only',()=>{
+ const cup={coffee:true,kind:'coffee',full:true,node:new T.Group(),shadow:new T.Group()}
+ const clear=()=>{}
+ const change=storeys({items:[cup],blocks:[],floors:{panes:[],portals:[]},hideSlot:clear,shards:{clear},propFX:{clear}})
+ cup.absent=cup.empty=true
+ cup.full=cup.node.visible=false
+ change(3,2)
+ assert.ok(cup.full&&cup.node.visible&&!cup.absent)
+ change(2,3)
+ assert.ok(!cup.full&&!cup.node.visible&&cup.absent&&!cup.shadow.visible)
+ change(3,2)
+ assert.ok(cup.full&&cup.node.visible&&!cup.absent)
+})

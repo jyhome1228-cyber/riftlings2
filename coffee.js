@@ -1,5 +1,4 @@
-// The surface and its foam are separate from the glazed cup, so the same
-// mug can still be picked up and thrown after it is empty.
+// Drinking consumes the cup. Thrown cups can still spill without being consumed.
 export const serving=25
 export function setFull(cup,filled){
  cup.full=!!filled;cup.empty=!cup.full

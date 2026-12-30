@@ -873,7 +873,6 @@ function interact(){
  if(windowFallActive())return
  if(floors.choosing||floors.riding)return
  if(ended||seated)return stand()
- if(drinking&&!drinking.fromDesk&&drinking.used)finishDrink(true)
  if(drinking||p.roll||p.dodge||air||rise||p.swing||throwTime||!p.hp||p.drawTime||p.pocket)return
  choices=nearbyItems()
  const action=interaction()
@@ -1385,37 +1384,37 @@ function advanceDrink(dt){
  if(d.t<d.settle)return
  const progress=(d.t-d.settle)/(d.fromDesk?1.29:.94)
  p.drinkPhase=min(1,progress)
- if(!d.used&&progress>=.59){
-  d.used=true
-  const amount=sip(d.cup,p)
-  if(amount){
-   swallow(audio)
-   refreshUntil=elapsed+1.52
-   $('healed').textContent='커피  +'+amount+' HP'
-  }
+ if(progress<.59)return
+ const amount=sip(d.cup,p)
+ if(amount){
+  const cup=d.cup
+  cup.owner=holding=null
+  cup.absent=true
+  cup.node.visible=false
+  if(cup.shadow)cup.shadow.visible=false
+  reachTime=0;pendingThrow=false
+  swallow(audio)
+  refreshUntil=elapsed+1.52
+  $('healed').textContent='커피  +'+amount+' HP'
  }
- if(progress<=1)return
- if(!d.fromDesk){finishDrink(true);return}
- // Reverse the reach pose for the return, without a second pick action.
- reachTime=min(.78,(progress-1)*1.86)
- if(reachTime>=.78)finishDrink(true)
+ finishDrink(true)
 }
 function coffeeUI(touch){
  if(drinking){
-  $('sipValue').textContent=drinking.used?'회복 완료':'마시는 중'
+  $('sipValue').textContent='마시는 중'
   $('sipHint').textContent='커피'
   $('drink').disabled=true
  }else $('drink').disabled=false
  const cup=drinking?null:coffeeNear()
  const button=$('drink')
- button.hidden=drinking?!!drinking.used:!cup||p.hp>=p.maxHP
+ button.hidden=drinking?false:!cup||p.hp>=p.maxHP
  if(cup&&!button.hidden){
   const gain=min(serving,p.maxHP-p.hp)
   $('sipHint').textContent=touch?'커피':'커피 마시기'
   $('sipValue').textContent='+'+gain+' HP'
  }
  $('healed').hidden=elapsed>=refreshUntil||!p.hp||floors.choosing
- if(drinking)$('tip').textContent=drinking.used?'커피를 내려놓는 중':'커피 마시는 중'
+ if(drinking)$('tip').textContent='커피 마시는 중'
 }
 function throwItem(){
  if(reachTime>0){pendingThrow=true;return}

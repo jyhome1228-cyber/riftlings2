@@ -431,7 +431,7 @@ test('Touch actions: club drop and pickup, grounded spin, airborne kick, dodge a
 
 
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through Kim’s hit and two hooks, drink and restore a single cup',()=>{
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through Kim’s hit and two hooks, drink and consume a single cup',()=>{
  const {byId,state,step,until,walk,stop,use,hit,tap,key,up}=session(mobile)
  const drink=()=>mobile?byId('drink').onpointerdown({preventDefault(){}}):tap('KeyH')
  assert.equal(state().chat.current,null)
@@ -456,7 +456,6 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  drink()
  const cup=state().holding
  assert.equal(cup.kind,'coffee')
- const seat=cup.start.clone()
  step(25)
  assert.equal(state().p.hp,94)
  assert.ok(cup.full)
@@ -465,7 +464,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  assert.ok(cup.surface.length>=2&&cup.surface.every(part=>!part.visible))
  until(s=>!s.holding)
  assert.equal(cup.owner,null)
- assert.ok(cup.node.position.distanceTo(seat)<1e-6)
+ assert.ok(cup.absent&&!cup.node.visible&&!state().drinking)
  drink()
  assert.equal(state().items.filter(it=>it.full).length,15)
  assert.ok(!state().holding)
@@ -552,7 +551,7 @@ test('Full touch sprint still drops to the floor on a miss, recovers without tur
  assert.ok(camera.quaternion.angleTo(heading)<1e-6)
 })
 
-test('E selects named coffee, drinks once and drops the empty cup',()=>{
+test('E selects named coffee, drinks once and removes the cup',()=>{
  const {counter,state,walk,stop,use,step,until,tap,byId}=session(false)
  counter();state().lookDownAisle()
  walk(true)
@@ -569,9 +568,7 @@ test('E selects named coffee, drinks once and drops the empty cup',()=>{
  use();step(31)
  assert.equal(state().p.hp,100)
  assert.ok(cup.empty)
- assert.equal(state().action,'drop')
- use();step()
- assert.ok(!state().holding&&cup.dropped)
+ assert.ok(!state().holding&&!cup.owner&&cup.absent&&!cup.node.visible)
 })
 
 test('A late second kick follows contact, and a single airborne right click never starts the ground spin',()=>{

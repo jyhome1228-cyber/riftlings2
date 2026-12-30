@@ -25,7 +25,7 @@ export function storeys({items,blocks,floors,hideSlot,shards,propFX}){
   it.node.visible=!slot
   it.mount=s.mount;it.block=s.block
   it.b=null;it.broken=false
-  if(it.coffee)setFull(it,true)
+  if(it.coffee){it.absent=false;setFull(it,true)}
  }
  function unload(){
   const altered=new Map()
@@ -34,7 +34,7 @@ export function storeys({items,blocks,floors,hideSlot,shards,propFX}){
    if(!it.slot){
     altered.set(it,{
      position:it.node.position.clone(),rotation:it.node.quaternion.clone(),
-     broken:it.broken,empty:it.empty,hit:it.screenHit,b:it.b,mount:it.mount,block:it.block
+     absent:it.absent,broken:it.broken,empty:it.empty,hit:it.screenHit,b:it.b,mount:it.mount,block:it.block
     })
     if(it.screenHit)restoreScreen(it)
     // An already thrown object can settle on return, but cannot land a
@@ -63,13 +63,17 @@ export function storeys({items,blocks,floors,hideSlot,shards,propFX}){
     it.node.position.copy(change.position);it.node.quaternion.copy(change.rotation)
     it.node.visible=!(change.broken&&it.kind==='pot')
     it.mount=change.mount;it.b=change.b;it.block=change.block;it.broken=change.broken
-    if(it.coffee)setFull(it,!change.empty)
+    if(it.coffee){
+     setFull(it,!change.empty)
+     it.absent=!!change.absent
+     if(it.absent)it.node.visible=false
+    }
     if(change.hit)restoreScreen(it,change.hit)
     restoreBody(it.b)
    }else if(!it.slot)it.node.visible=true
    if(it.shadow){
     const {x,y,z}=it.node.position
-    it.shadow.position.set(x,change?.009:.004,z);it.shadow.visible=y<1.45
+    it.shadow.position.set(x,change?.009:.004,z);it.shadow.visible=!it.absent&&y<1.45
    }
    if(it.block)blocks.push(it.block)
    restoreBody(it.mount)

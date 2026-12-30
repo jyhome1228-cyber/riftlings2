@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=27.3.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=27.4.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -545,6 +545,11 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 <div id="boot">
  <div class="cover"><b class="brand">RIFTLINGS</b><small>퇴근 1분 전</small></div>
  <div class="script"><time datetime="17:59">PM 05:59</time><p aria-live="polite"></p></div>
+ <div class="firstTips" aria-label="게임 팁">
+  <div><b>체력 회복</b><span>커피 한 잔으로 최대 25 HP</span><em>H</em><i>커피</i></div>
+  <div><b>물건 던지기</b><span>책 · 화분 · 의자를 집어서 던지기</span><em>F → 좌클릭</em><i>집기 → 던지기</i></div>
+  <div><b>앞구르기</b><span>전진 중 빠르게 두 번 누르기</span><em>W + Space 두 번</em><i>스틱 앞으로 + 점프 두 번</i></div>
+ </div>
  <button type="button" disabled>사무실 준비 중…</button>
 </div>
 <style>
@@ -887,7 +892,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=27.3.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=27.4.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -982,6 +987,19 @@ body #fieldGuide #playTip{position:static;max-width:100%;margin:7px 0 0 auto;fon
 #secondWind[data-stage=safe] b{display:block;color:#adffde;background:#071723de;padding:4px 12px;font-size:14px}
 @media(prefers-reduced-motion:no-preference){#secondWind[data-stage=rise] strong{animation:workerRise .32s ease-out both}}
 @keyframes workerRise{from{opacity:0;transform:scale(1.35) rotate(-4deg)}}
+</style>
+<style>
+#boot:not(.reading) .cover{transform:translateY(-18vh)}
+#boot:not(.reading) button{bottom:max(5vh,var(--bottom))}
+#boot .firstTips{position:absolute;top:49%;width:min(92vw,560px);font-size:clamp(13px,1.9vh,16px);text-align:left;color:#d4dfec;border-top:1px solid #ffffff40}
+.firstTips div{display:grid;grid-template-columns:7em 1fr auto;align-items:center;border-bottom:1px solid #ffffff21;padding:clamp(6px,1.35vh,15px) 4px}
+.firstTips b{color:white}
+.firstTips em,.firstTips i{height:auto;background:none;position:static;color:#ffda85;font-weight:800;font-style:normal;text-align:right}
+#boot.reading .firstTips,.firstTips i{display:none}
+@media(pointer:coarse),(max-width:720px){.firstTips em{display:none}.firstTips i{display:block}}
+@media(max-width:560px){.firstTips div{grid-template-columns:auto 1fr;gap:4px}.firstTips span{grid-row:2;grid-column:1/-1}#boot .firstTips{top:44%}}
+@media(max-height:480px){#boot .firstTips{top:42%}#boot:not(.reading) .cover{transform:translateY(-28vh)}#boot:not(.reading) button{bottom:3vh;min-height:38px;padding:6px 16px}}
+@media(max-height:480px) and (max-width:560px){.firstTips span{display:none}}
 </style>
 </body>
 </html>

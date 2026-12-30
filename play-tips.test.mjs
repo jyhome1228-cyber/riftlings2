@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {tips,tipRotation} from './play-tips.js'
 test('Six tips cycle only while readable',()=>{
  assert.equal(new Set(tips).size,6)
- assert.match(tips[0],/빈 컵/)
+ assert.match(tips[0],/화분/)
  const node={hidden:true},tick=tipRotation(node)
  for(let i=0;i<80;i++)tick(i/10,false)
  assert.equal(node.textContent,tips[0])
