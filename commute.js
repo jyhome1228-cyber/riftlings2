@@ -21,13 +21,13 @@ export function commute(createStreet){
   if(part.done){view=part.value;construction=null}
   return part.done
  }
- function animate(visible,dt,p,sound){
+ function animate(visible,dt,p,sound,responding=false){
   if(!visible){
    if(view)view.root.visible=false
    front=0;frontGoal=false;return
   }
   while(!prepare()){ /* finish remaining work on arrival */ }
-  const near=abs(p.x-4)<1.85&&abs(p.z-entrance)<(frontGoal?3.25:2.78)
+  const near=responding||abs(p.x-4)<1.85&&abs(p.z-entrance)<(frontGoal?3.25:2.78)
   if(near!==frontGoal){frontGoal=near;sound?.(near?'open':'close')}
   front=MathUtils.clamp(front+(near?1:-1)*dt*2.35,0,1)
   if(unlocked){

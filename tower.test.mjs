@@ -42,7 +42,7 @@ function session(mobile,fullFourth=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({automatic,patrol,reload,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
@@ -1095,7 +1095,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit,
  assert.equal(p.hp,hp)
 })
 
-for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge and pocket pistol',()=>{
+for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge and collect automatic',()=>{
  const {byId,state,step,until,walk,stop,use,ride,headForLift,key,jump}=session(mobile)
  headForLift()
  const panel=n=>byId('landings').children.find(b=>b.dataset.level===n).lastChild.textContent
@@ -1120,6 +1120,8 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge an
  until(s=>!s.p.roll);assert.equal(state().action,'kit')
  use();step(26)
  assert.ok(state().lobby.found&&!state().gunMode&&!state().board.weapon.visible)
+ assert.ok(state().automatic&&state().rounds===80)
+ assert.ok(state().board.weapon.position.y<.7)
  const canvas=state().canvas,e={pointerId:3,pointerType:mobile?'touch':'mouse',clientX:90,clientY:212}
  canvas.onpointerdown(e)
  canvas.onpointermove({...e,clientX:90+Math.PI/.007})
@@ -1559,4 +1561,46 @@ test('Reception recovery, pedestrian hit and courier bag throw',()=>{
  damage(p,rider,'오른훅')
  until(()=>rider.holding?.kind==='meal',150)
  until(()=>items.some(o=>o.kind==='meal'&&o.thrower===rider&&o.b&&!o.dropped),120)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | automatic hold, reload, stop after refill',()=>{
+ const {state,step,headForLift,ride,use,until,tap,byId}=session(mobile)
+ headForLift();ride(7)
+ const {p,board}=state()
+ state().lobby.find()
+ p.pos.set(0,0,board.weapon.position.z-.94)
+ step(2);use();step(25)
+ assert.ok(state().automatic)
+ const draw=()=>mobile?byId('sidearm').onclick():tap('KeyG')
+ draw();step(20)
+ const button=mobile?byId('jab'):state().canvas
+ const e={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button}
+ button.onpointerdown(e)
+ until(s=>s.reload>0,550)
+ assert.equal(state().rounds,0)
+ until(s=>s.rounds>0,120)
+ button.onpointerup(e)
+ const r=state().rounds
+ assert.ok(r>=78&&r<=80)
+ step(12);assert.equal(state().rounds,r)
+})
+
+test('Police enter through the front and replace fallen officers without adding more rigs',()=>{
+ const {state,step,until,headForLift,ride}=session(false)
+ headForLift();ride(1)
+ const {guards,patrol,p,damage,npcs}=state()
+ const n=npcs.length
+ for(const g of guards){g.hp=1;damage(p,g,'사격')}
+ until(()=>patrol.length===1)
+ assert.ok(patrol[0].pos.z< -41.5)
+ until(()=>patrol.length===3&&patrol.every(o=>!o.entering),300)
+ assert.ok(patrol.every(o=>o.pos.z> -41.5))
+ for(let i=0;i<3;i++){
+  const first=patrol[i]
+  first.hp=1;damage(p,first,'사격')
+  until(()=>patrol[i]!==first,180)
+  assert.equal(npcs.length,n+3)
+  assert.equal(patrol[i].root,first.root)
+ }
+ assert.equal(guards.length,3)
 })

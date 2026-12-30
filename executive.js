@@ -5,7 +5,7 @@ import {restoreBody,retrieve} from './rag.js'
 // The upper floors share their elevator, corridor and glazing. Only 7F
 // trades the open studio (including its physics bodies) for this suite.
 export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel,white,windows=[]}){
- const root=group(scene),weapon=group(root,0,.866,4.5)
+ const root=group(scene),weapon=group(root,0,.453,4.38)
  const anchors=windows.map(({anchor})=>[anchor,anchor.parent])
  const fixtures=[]
  let active=false,built=false,challenged=false
@@ -84,8 +84,8 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
   f(brass,0,2.56,7.746,3.85,1.35,.023)
   plaque('대표이사실','N I N E    /    E X E C U T I V E    O F F I C E',0,2.56,7.73,3.81,1.3)
   // Executive desk, leather writing pad, name plate and chair.
-  f(walnut,0,.382,4.76,3.63,.734,.78)
-  for(let i=-24;i<=24;i++)f(wood,i*.073,.395,4.358,.055,.68,.038)
+  f(walnut,0,.382,4.94,3.63,.734,.42)
+  for(let i=-24;i<=24;i++)if(Math.abs(i)>10)f(wood,i*.073,.395,4.358,.055,.68,.038)
   f(brass,0,.08,4.35,3.61,.032,.075)
   f(wood,0,.774,4.91,3.85,.11,1.29)
   f(brass,0,.769,4.262,3.83,.015,.01)
@@ -105,17 +105,20 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
    f(leather,s*.384,.82,6.26,.095,.066,.5)
   }
   solid(0,4.91,3.85,1.29,.833);solid(0,6.28,.84,.75,1.49)
-  // A single, removable sidearm on a lit tray at the near edge.
+  // Recessed equipment shelf between the desk pedestals.
+  f(ink,0,.45,4.697,1.51,.54,.043)
+  f(wood,0,.19,4.5,1.54,.058,.47)
+  f(glow,0,.691,4.48,1.39,.017,.09)
+  for(const j of [-1,1])f(brass,j*.733,.45,4.46,.026,.481,.31)
   const part=(...args)=>mesh(weapon,...args)
-  f(glow,0,.845,4.5,.47,.014,.321)
-  f(brass,0,.855,4.5,.437,.013,.295)
-  part(0x161c22,0,.018,.038,.286,.051,.053)
-  part(steel,0,.045,.047,.269,.01,.032)
-  part(0x171a1f,.091,.021,-.038,.065,.049,.121).rotation.y=-.29
-  part(leather,.089,.047,-.045,.05,.008,.097).rotation.y=-.29
-  part(0x161c22,-.012,.02,-.018,.013,.025,.073)
-  part(0x161c22,.031,.02,-.047,.09,.025,.012)
-  part(0x161c22,.035,.02,-.004,.012,.017,.036).rotation.y=.38
+  part(ink,0,0,0,.61,.154,.123)
+  part(leather,.399,-.031,0,.26,.139,.092)
+  part(steel,-.431,.016,0,.322,.061,.061)
+  part(ink,-.602,.016,0,.076,.082,.084)
+  part(steel,-.061,-.144,0,.188,.163,.151)
+  part(ink,.17,-.115,0,.074,.126,.079).rotation.z=.22
+  for(let i=0;i<7;i++)part(brass,-.208+.032*i,.015,-.064,.013,.07,.012)
+  part(ink,.01,.103,0,.15,.056,.051)
   for(const g of [shell,furniture,weapon]){
    batch(g)
    g.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=g!==shell}})
@@ -174,10 +177,10 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
  function mission(staff,p,found){
   if(!active||!p.hp)return ''
   const alive=staff.filter(o=>o.hp).length
-  if(!alive)return found?'승강기로 돌아가 1층 로비로 이동하세요':'대표이사 책상 앞에서 권총을 챙기세요'
+  if(!alive)return found?'승강기로 돌아가 1층 로비로 이동하세요':'대표이사 책상 앞에서 기관총을 챙기세요'
   if(!challenged)return '복도 끝 대표이사실로 들어가세요'
-  if(!found&&near(p.pos))return '대표이사 책상 · 권총 챙기기'
-  return '이사회  '+alive+'명 남음'+(found?'':'   ·   창가 책상에 권총')
+  if(!found&&near(p.pos))return '대표이사 책상 아래 · 기관총 챙기기'
+  return '이사회  '+alive+'명 남음'+(found?'':'   ·   창가 책상 아래 기관총')
  }
  return {root,weapon,enter,update,near,mission}
 }

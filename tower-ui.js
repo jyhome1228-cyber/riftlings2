@@ -29,7 +29,7 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,po
    const count=population(n),kit=!hasKit()
    const detail=b.disabled?'현재 층':!count?'완료':n===1?'출구':n===2&&kit?'장비함':''
    b.lastChild.textContent=count+'명'+(detail?' · '+detail:'')
-   if(n===7)b.dataset.equipment=kit?'대표이사 책상 · 권총':''
+   if(n===7)b.dataset.equipment=!hasKit(7)?'책상 아래 · 기관총':''
    b.title=b.dataset.equipment||(n===2&&kit?'보안 장비함':departments[n])
   }
   $('levelReadout').textContent=floors.level

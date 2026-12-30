@@ -97,7 +97,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
    cabinDoors[idx][0]=door.position.x
   }
   updateLift(car.level,car.direction,car.waiting?1:car.destination,car.choosing||car.boarding)
-  route.animate(car.arrived,dt,p,sound)
+  route.animate(car.arrived,dt,p,sound,crowd.some(o=>o.police&&o.hp&&o.entering))
   const sealed=car.riding&&car.gap(true)===0&&car.gap(false)===0
   lobby.visible=!sealed&&car.arrived
   hall.visible=!sealed&&!car.arrived

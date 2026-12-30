@@ -371,7 +371,7 @@ function uniform(role){
   g.fillStyle='#102436';g.fillRect(0,0,512,512)
   g.strokeStyle='#d2b379';g.lineWidth=21;g.strokeRect(13,13,486,486)
   g.fillStyle='#ffe6ac';g.font='bold 140px Arial';g.textAlign='center'
-  g.fillText('보안',256,240);g.font='bold 80px Arial';g.fillText('SECURITY',256,371,445)
+  g.fillText(role.police?'경찰':'보안',256,240);g.font='bold 80px Arial';g.fillText(role.police?'POLICE':'SECURITY',256,371,445)
  })})
  mesh(patch,symbol,0,.393,-.151,.246,.121,.014)
  for(const j of [-1,1]){
@@ -530,7 +530,7 @@ function notifyStory(touch){
   else if(floors.waiting&&elapsed-fightTime>3&&p.pos.z< -7.65)title='아래층에서 지원 인력이 올라옵니다'
  }
  if(current===7&&!floors.riding&&!ended){
-  title=board.mission(staff,p,lobby.found)
+  title=board.mission(staff,p,automatic)
   if(lobby.found&&p.pos.z>1.9&&staff.some(o=>o.hp))
    title=touch?'뒤돌아 전진하며 점프 두 번  ·  구르기':'뒤돌아 W + 스페이스 두 번  ·  구르기'
  }
@@ -563,15 +563,27 @@ function notifyStory(touch){
  }
 }
 lightRig=windowLight(scene)
+let automatic=false,trigger=null
+const magazine=()=>automatic?80:12
 function pistol(o){
  const hand=o.limbs[0].hand
  o.gun=group(hand,0,-.083,0)
+ if(o===p&&automatic){
+  const model=board.weapon.clone()
+  model.visible=true;model.position.set(.01,-.12,.105)
+  model.rotation.z=Math.PI/2
+  model.scale.setScalar(.83)
+  o.gun.add(model)
+  o.muzzle=group(o.gun,0,-.66,.105)
+  return
+ }
  mesh(o.gun,0x232b36,0,-.079,0,.047,.222,.062)
  mesh(o.gun,0x141c24,0,-.018,.053,.04,.062,.134).rotation.x=-.18
  mesh(o.gun,0xc3ced6,0,-.175,-.03,.015,.03,.007)
  o.muzzle=group(o.gun,0,-.206,0)
 }
 function stow(o){
+ if(o===p)trigger=null
  o.gun?.removeFromParent();o.gun=o.muzzle=null;o.drawTime=0
 }
 function orient(floor=current){
@@ -585,6 +597,7 @@ function resetInput(keepLine=false){
  clearControls()
 }
 function clearControls(){
+ trigger=null
  if(drag&&canvas.hasPointerCapture?.(drag.id))canvas.releasePointerCapture(drag.id)
  if(guardPointer!=null&&$('guard').hasPointerCapture?.(guardPointer))$('guard').releasePointerCapture(guardPointer)
  guardPointer=null;cameraPress=undefined
@@ -640,6 +653,7 @@ function travel(n){
  $('hit').textContent=''
 }
 function arrive(floor){
+ patrol.length=0;dispatchAt=dispatchCount=0
  pendingLanding=0
  landingArt=null
  clearRagdolls()
@@ -663,10 +677,13 @@ function arrive(floor){
  selected=selectionOrigin=aimTarget=null;choices=[]
  p.pos.set(0,0,liftZ-14.7);orient()
 }
-const nearKit=()=>!lobby.found&&!floors.riding&&(current===2&&supply.near(p.pos)||current===7&&board.near(p.pos))
+const nearKit=()=>!floors.riding&&(current===2&&!lobby.found&&supply.near(p.pos)||current===7&&!automatic&&board.near(p.pos))
 function holster(){
  if(!nearKit()||holding||p.swing||air||!p.hp)return
  if(p.club)takeOffClub()
+ if(current===7){
+  automatic=true;rounds=magazine();reload=fireWait=0
+ }
  lobby.find()
  face(p,{pos:current===7?board.weapon.position:supply.cart.position})
  p.pocket=.68
@@ -680,7 +697,7 @@ function holster(){
   p.pickupProp=socket;socket.visible=false
  }
  thud(audio,'metal',.35)
- $('hit').textContent='권총을 품에 넣었습니다';notice=1.65
+ $('hit').textContent=automatic?'기관총 획득 · 80발  /  ∞':'권총을 품에 넣었습니다';notice=1.65
 }
 function chooseFists(){
  if(!lobby.offer(elapsed))return
@@ -690,8 +707,8 @@ function chooseFists(){
 function toggleGun(){
  if(collar.target)return
  if(p.roll||p.dodge||p.swing?.dive)return
- if(current!==1||floors.riding||floors.choosing||!p.hp||ended||!lobby.found||holding||drinking)return
- if(walkHome.active)gunMode=!gunMode
+ if((current!==1&&!automatic)||floors.riding||floors.choosing||!p.hp||ended||!lobby.found||holding||drinking||p.pocket||seated||lockers.active)return
+ if(walkHome.active||automatic){gunMode=!gunMode;lobby.decline()}
  else{
   if(!lobby.toggle(elapsed))return
   gunMode=lobby.drawn
@@ -725,7 +742,7 @@ function hitPane(hit,power){
  }
  return true
 }
-const traces=[]
+const traces=[],tracerPool=[]
 function fire(from,to){
  const start=from.muzzle.getWorldPosition(new V()),end=to?to.pos.clone().setY(1.35):start.clone().addScaledVector(new V(S(yaw),.14-pitch,-C(yaw)),15)
  if(from===p&&!to){
@@ -733,8 +750,11 @@ function fire(from,to){
   const hit=floors.glassAt(start,d.x,d.z,span,start.y,.012,d.y/span)
   if(hit&&hitPane(hit,1.64))end.copy(hit.point)
  }
- const line=new T.Line(new T.BufferGeometry().setFromPoints([start,end]),new T.LineBasicMaterial({color:0xffcf73}))
- scene.add(line);traces.push({line,time:.088});from.kickback=.14;impact(true)
+ const line=tracerPool.pop()||new T.Line(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(6),3)),new T.LineBasicMaterial({color:0xffcf73}))
+ const points=line.geometry.attributes.position
+ points.setXYZ(0,start.x,start.y,start.z);points.setXYZ(1,end.x,end.y,end.z)
+ points.needsUpdate=true;line.frustumCulled=false
+ scene.add(line);traces.push({line,time:.088,tracer:true});from.kickback=.14;impact(true)
  if(to&&to.hp&&canSee(from.pos,to.pos))damage(from,to,'사격')
 }
 let aimTarget=null
@@ -759,24 +779,63 @@ function acquire(){
  mark.style.color=pick?'#ffaf54':'#fff'
 }
 function shoot(){
- if(fireWait>0||reload>0||!p.hp||p.swing||floors.riding)return
+ if(!gunMode||fireWait>0||reload>0||!rounds||!p.hp||p.swing||p.roll||p.dodge||air||floors.riding||floors.choosing||lockers.active||ended)return
  acquire()
  const o=aimTarget
- fireWait=.21;rounds--;if(!rounds)reload=1.18
+ fireWait=automatic?.105:.21;rounds--;if(!rounds)reload=automatic?2.1:1.18
  if(o)face(p,o)
  fire(p,o)
+}
+// Reinforcements reuse three rigs. The initial security roster alone
+// controls the street exit, so another patrol cannot lock it again.
+const patrol=[]
+let dispatchAt=0,dispatchCount=0
+function dispatch(){
+ if(!exitClear()||walkHome.active||crossed||!p.hp||floors.riding||floors.choosing)return
+ if(!dispatchAt){
+  dispatchAt=elapsed+3
+  $('hit').textContent='경찰 출동  ·  정문으로 이동하세요';notice=2.7
+  return
+ }
+ if(elapsed<dispatchAt)return
+ let slot=patrol.findIndex(o=>!o.hp&&elapsed>=o.replaceAt)
+ if(slot<0){
+  if(patrol.length>=3)return
+  slot=patrol.length
+ }
+ const old=patrol[slot]
+ if(old)stow(old)
+ const record={police:true,security:true,entering:true,name:'경찰 '+(++dispatchCount),
+  nickname:'112 신고 출동',line:'경찰입니다! 멈추세요!',x:3.48+.52*slot,z:entrance-3.7,
+  hp:78,maxHP:78,coat:0x163659,client:false}
+ const officer=old?occupants.replaceOfficer(record,old):occupants.add(record)
+ patrol[slot]=officer
+ officer.cd=.85
+ dispatchAt=elapsed+2.6
 }
 function security(o,dt){
  o.moving=false
  if(floors.riding||!p.hp||o.swing||o.hit>.12||o.flight||o.down)return
+ if(o.police){
+  if(crossed)return
+  if(o.entering){
+   const z=o.pos.z+dt*3.5
+   if(!route.valid(o.pos.x,z))return
+   o.pos.z=z;o.moving=true;o.root.rotation.y=0
+   if(z>entrance+.84){
+    o.entering=false;o.time=1.7;o.msg=o.line
+   }
+   return
+  }
+ }
  const d=dist(o),sight=canSee(o.pos,p.pos)
- if(!lobby.active){
+ if(!o.police&&!lobby.active){
   if(d<3&&sight){face(o,p);speak(o)}
   return
  }
  o.delay=max(0,(o.delay||0)-dt)
  if(o.delay)return
- if(lobby.armed(elapsed)&&!o.gun){
+ if((o.police||automatic&&gunMode||lobby.armed(elapsed))&&!o.gun){
   pistol(o);o.drawTime=.5;o.cd=.78+.23*(o.i%3);o.msg='무기 내려놔!';o.time=1
  }
  if(o.gun){
@@ -1771,7 +1830,7 @@ function damage(o,k,type,prop=null){
  k.pushAngle=a;k.lost=false;k.search=null
  const fall=o===p&&!blocked&&(type==='내동댕이'?'hook':dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
  if(o===p)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
- const kinetic=k!==p&&(!k.security||fall)&&!k.seatBlend&&type!=='사격'&&!blocked
+ const kinetic=k!==p&&!k.police&&(!k.security||fall)&&!k.seatBlend&&type!=='사격'&&!blocked
  if(kinetic){
   if(k.holding)release(k,true)
   if(o===p&&!prop&&type!=='사격')catchImpact(k,a,type,o.swing?.style,elapsed)
@@ -1826,7 +1885,11 @@ function damage(o,k,type,prop=null){
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
  if(!k.hp){
   k.swing=null
-  if(k===p&&!comebackUsed)faint()
+  if(k.police){
+   k.replaceAt=elapsed+4;k.down=1.65;k.tumble='hook';k.hit=0
+   stow(k)
+  }
+  else if(k===p&&!comebackUsed)faint()
   else if(!kinetic)collapse(k,a)
  }
 }
@@ -2143,7 +2206,7 @@ function crossExit(){
  if(!outside)return
  if(!roadShown){roadShown=true;loadingRoad(null)}
  if(gunMode)stow(p)
- gunMode=false;securityNotice=reload=0;lobby.leave();resetChain()
+ gunMode=false;securityNotice=0;lobby.leave();resetChain()
  for(const o of npcs){
   if(o.gun)stow(o)
   if(o.swing?.target===p)o.swing=null
@@ -2232,13 +2295,19 @@ function update(dt,moreSteps=false){
  }
 
  }
- if(current===1)walkHome.update(dt,elapsed)
- if(current===7&&!floors.riding)board.update(staff,p,elapsed,canSee,lobby.found&&!(p.collectFromDesk&&p.pocket>.413+dt))
+ if(current===1){dispatch();walkHome.update(dt,elapsed)}
+ if(current===7&&!floors.riding)board.update(staff,p,elapsed,canSee,automatic&&!(p.collectFromDesk&&p.pocket>.413+dt))
  securityNotice=max(0,securityNotice-dt);fireWait-=dt
- if(reload>0){reload=max(0,reload-dt);if(!reload)rounds=12}
+ if(reload>0){reload=max(0,reload-dt);if(!reload)rounds=magazine()}
+ if(automatic&&trigger!==null&&gunMode)shoot()
  for(let i=traces.length-1;i>=0;i--){
  const t=traces[i];t.time-=dt
- if(t.time<=0){scene.remove(t.line);t.line.geometry.dispose();t.line.material.dispose();traces.splice(i,1)}
+ if(t.time<=0){
+  scene.remove(t.line)
+  if(t.tracer&&tracerPool.length<8)tracerPool.push(t.line)
+  else{t.line.geometry.dispose();t.line.material.dispose()}
+  traces.splice(i,1)
+ }
  else t.update?.(t.time)
  }
  elapsed+=dt;recovery();air=max(0,air-dt);combo=max(0,combo-dt);notice-=dt;if(notice<=0)hudText($('hit'),'')
@@ -2310,6 +2379,9 @@ function update(dt,moreSteps=false){
 
   if(o===p&&knockedAt!==null){pose(p,dt);continue}
   if(o.street&&!o.count&&o.hp&&Math.abs(o.pos.z-p.pos.z)>21){o.moving=false;continue}
+  if(o.police&&!o.hp){
+   o.down=max(.95,o.down);pose(o,dt);continue
+  }
   if(!o.hp){if(o.flight)pose(o,dt);else o.fall=min(1,o.fall+dt*.38);continue}
   if(o===collar.target||o===dispute.actor)o.moving=false
   else if(o.security)security(o,dt)
@@ -2470,12 +2542,13 @@ function update(dt,moreSteps=false){
  if(ended&&document.pointerLockElement)document.exitPointerLock()
 }
 function vitals(){
- const count=lobby.active?guards:npcs
+ const response=current===1&&!walkHome.active&&patrol.length&&!crossed
+ const count=response?patrol:lobby.active?guards:npcs
  let down=0
  for(const o of count)if(!o.hp)down++
  hudText($('hp'),p.hp+' HP');$('bar').style.width=p.hp+'%'
- hudText($('score'),(walkHome.active?'행인':lobby.active?'보안팀':current===7?'임원':'층 인원')+' '+(count.length-down)+' / '+count.length+
-   (gunMode?'  ·  '+(reload?'재장전':rounds+'발'):lobby.found?'  ·  권총 소지':''))
+ hudText($('score'),(response?'경찰':walkHome.active?'행인':lobby.active?'보안팀':current===7?'임원':'층 인원')+' '+(count.length-down)+' / '+count.length+
+   (gunMode?'  ·  '+(reload?'재장전':rounds+'발'+(automatic?' / ∞':'')):automatic?(touchControls.matches?'  ·  기관총':'  ·  기관총  G'):lobby.found?'  ·  권총 소지':''))
 }
 function actionHints(touch,action,attacking){
  const quick=$('quickItem'),extra=$('extraLabel'),primary=$('primary'),focus=$('primaryLabel')
@@ -2520,7 +2593,7 @@ function actionHints(touch,action,attacking){
  const airKick=p.club||gunMode?'날아차기':'드롭킥'
  if(mode!==bar.dataset.mode){
   bar.dataset.mode=mode
-  const moves=mode==='escape'?['E','뿌리치기']:mode==='gun'?['좌클릭','사격','G','총 넣기']:mode==='grip'?['좌클릭','내동댕이','Shift','빠르게 이동','E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
+  const moves=mode==='escape'?['E','뿌리치기']:mode==='gun'?['좌클릭',automatic?'꾹 눌러 연사':'사격','G','총 넣기']:mode==='grip'?['좌클릭','내동댕이','Shift','빠르게 이동','E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
     mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?['우클릭',airKick,'좌클릭',p.stationaryJump?'되돌려차기':airKick,'T','점프 회전킥']:
     mode==='run'?['좌클릭','러닝 훅','우클릭','드롭킥','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
     mode==='coffee'?['좌클릭','마시기 취소']:['Shift','달리기','Space','점프','좌클릭','훅','우클릭','발차기','C / Z','앉기 / 웅크리기']
@@ -2536,7 +2609,7 @@ function attackBusy(){
 }
 function controls(touch,area,glazing){
  const action=interaction(),target=closest(),item=nearestItem(),door=floors.near(p.pos)
- const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'대표이사 책상 · 권총 집기':'권총 집기',
+ const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',kit:current===7?'책상 아래 · 기관총 집기':'권총 집기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
   lift:'층 선택',sip:'마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
  hudText($('sit'),label||'사용')
@@ -2581,7 +2654,9 @@ function controls(touch,area,glazing){
   if(action==='club')return prefix+weaponName()+' 집기'
   if(action==='putClub')return touch?'스윙 두 번 · 내려찍기':'E '+weaponName()+' 놓기　좌클릭 연타 내려찍기　우클릭 바깥 스윙'
   if(action==='pick')return itemName(item,staff)+' · '+prefix+'집기'+(!touch&&!$('next').hidden?'　R 바꾸기':'')
+  if(automatic&&gunMode)return reload?'기관총 재장전 중':touch?'사격을 길게 눌러 연사':'좌클릭을 길게 눌러 연사  ·  G 총 넣기'
   if(current===1){
+   if(patrol.length&&!crossed)return '경찰 증원 중  ·  오른쪽 정문으로 탈출'
    if(!lobby.active)return target?target.name+'  ·  훅':route.prompt(p.pos,touch)
    if(securityNotice)return '보안팀 접근 중  ·  맨손 격투'
    if(!guards.some(g=>g.hp))return '보안팀 제압  ·  오른쪽 정문으로 나가세요'
@@ -2589,8 +2664,8 @@ function controls(touch,area,glazing){
    return lobby.found?(touch?'맨손 격투  ·  총 꺼내기':'맨손 격투  ·  G 총 꺼내기'):(touch?'맨손 격투  ·  가드':'맨손 격투  ·  Q 가드')
   }
   if(current===7&&p.pos.z> -7.6){
-   if(p.pocket)return '권총을 품에 넣는 중'
-   if(!lobby.found&&!target)return '창가의 대표이사 책상으로 이동'
+   if(p.pocket)return '기관총 챙기는 중'
+   if(!automatic&&!target)return '창가의 대표이사 책상으로 이동'
    if(!target)return '복도 너머 엘리베이터로 돌아가세요'
   }
   if(glazing?.pane.damage>0)return '한 번 더 쳐서 유리 깨기'
@@ -2726,8 +2801,8 @@ function view(){
  }
  coffeeUI(touch)
  actionHints(touch,action,attacking)
- const active=(walkHome.active||lobby.active)&&p.hp&&!ended
- ui.update(active&&lobby.offer(elapsed),(active||gunMode)&&lobby.found&&!!p.hp,gunMode)
+ const active=(automatic||walkHome.active||lobby.active)&&p.hp&&!ended&&!p.pocket
+ ui.update(active&&!automatic&&lobby.offer(elapsed),(active||gunMode)&&lobby.found&&!!p.hp,gunMode)
 
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
  const turning=rise&&riseTurn&&!reduceMotion.matches?S(PI*rise)**2:0
@@ -2853,7 +2928,7 @@ function releaseGuard(e){
 }
 $('guard').onpointerup=$('guard').onpointercancel=$('guard').onlostpointercapture=releaseGuard
 const panelLens=liftLens(camera,liftZ)
-const ui=towerUI(floors,{travel,reset:resetInput,orient,draw:toggleGun,decline:chooseFists,hasKit:()=>lobby.found,chime:mechanism,population:occupants.population})
+const ui=towerUI(floors,{travel,reset:resetInput,orient,draw:toggleGun,decline:chooseFists,hasKit:n=>n===7?automatic:lobby.found,chime:mechanism,population:occupants.population})
 let contactBook
 const directory=$('directory'),guide=$('guide')
 function help(){
@@ -2940,12 +3015,17 @@ let drag,lockAt=-Infinity
 document.addEventListener('pointerlockchange',()=>{
  lockAt=performance.now()
  if(pause.active&&document.pointerLockElement===canvas)document.exitPointerLock()
+ if(!document.pointerLockElement)trigger=null
  if(!pause.active&&document.pointerLockElement===canvas&&drag?.mouse&&drag.m<7)strike(drag.b===2)
  drag=null
 })
 canvas.onpointerdown=e=>{
  if(pause.active||ended||windowFallActive())return
  const mouse=e.pointerType==='mouse'
+ if(mouse&&e.button===0&&automatic&&gunMode){
+  if(document.pointerLockElement!==canvas)canvas.setPointerCapture(e.pointerId)
+  beginBurst(e);return
+ }
  if(mouse&&document.pointerLockElement===canvas){strike(e.button===2);return}
  // If the host disallows pointer lock, leave the same drag/tap controls
  // available as on touch. A granted lock consumes a pending tap only once.
@@ -2963,8 +3043,8 @@ canvas.onpointermove=e=>{
  if(drag.m<7)return
  yaw+=x*.007;pitch=max(-.57,min(.6,pitch+y*.004))
 }
-canvas.onpointerup=e=>{if(drag?.id!==e.pointerId)return;if(drag.m<7)strike(drag.b===2);drag=null}
-canvas.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null}
+canvas.onpointerup=e=>{endBurst(e);if(drag?.id!==e.pointerId)return;if(drag.m<7)strike(drag.b===2);drag=null}
+canvas.onpointercancel=e=>{endBurst(e);if(drag?.id===e.pointerId)drag=null}
 // Act on contact so holding the movement stick cannot suppress a synthetic tap.
 $('sit').onpointerdown=e=>{e.preventDefault();interact()}
 $('sit').onclick=e=>{if(e.detail===0)interact()}
@@ -3016,7 +3096,21 @@ for(const id of ['drink','quickItem','primary','switchLoot','turn']){
 }
 $('evade').onpointerdown=()=>evade(joyX<-.18?-1:1)
 $('jump').onpointerdown=jump
-$('jab').onpointerdown=()=>strike(false)
+function beginBurst(e){
+ if(trigger!==null||pause.active||roadLoad)return
+ trigger=e.pointerId
+ shoot()
+}
+function endBurst(e){if(e.pointerId===trigger)trigger=null}
+canvas.onlostpointercapture=endBurst
+$('jab').onpointerdown=e=>{
+ if(!automatic||!gunMode||!e)return strike(false)
+ e.currentTarget?.setPointerCapture(e.pointerId)
+ beginBurst(e)
+}
+$('jab').onpointerup=$('jab').onpointercancel=$('jab').onlostpointercapture=endBurst
+document.addEventListener('pointerup',endBurst)
+document.addEventListener('pointercancel',endBurst)
 $('special').onpointerdown=()=>strike(true)
 const phone=document.querySelector?.('#phoneScene')?phoneScene({
  reset:resetInput,stand,ring:()=>{if(chat.enabled)chatPing(audio)},resume:()=>{last=performance.now()}
@@ -3056,7 +3150,7 @@ function frame(t){
  if(redrawing||resuming){last=t;resuming=false}
  let rest=min(.19,max(0,(t-last)/1000))*(crashTime>.16?.61:1);last=t
  if(floors.choosing)rest=0
- else if(lobby.offer(elapsed))rest*=.46
+ else if(!automatic&&lobby.offer(elapsed))rest*=.46
  if(floors.choosing&&!$('liftPanel').hidden&&!redrawing&&!screenLoop.repaint&&!panelLens.dirty(floors.side)){requestAnimationFrame(frame);return}
  // Keep only the portion of this frame spent inside the contact pause.
  const held=min(freeze,rest);freeze-=held;rest-=held
