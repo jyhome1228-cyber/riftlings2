@@ -4,9 +4,10 @@ import {glazing,brushedMetal} from './surfaces.js'
 
 // Generated once on first arrival in the lobby. Each static zone is batched
 // separately. Only the sliding leaves and interior lighting change in play.
-export function buildStreet({scene,mesh,batch,city,oak,oval,group}){
+export function* buildStreet({scene,mesh,batch,city,oak,oval,group}){
  const root=group(scene),paving=group(root),row=group(root),house=group(root)
  const b=(...a)=>mesh(paving,...a),f=(...a)=>mesh(row,...a),h=(...a)=>mesh(house,...a)
+ root.visible=false
  const steel=brushedMetal(0x727e85),coal=0x233039,cream=0xf0e5d6,stain=0x614738
  const warm=new T.MeshBasicMaterial({color:0xffe2ae}),day=new T.MeshBasicMaterial({color:0xe4f6fb})
  const tube=new T.CylinderGeometry(.5,.5,1,12),rounded=new RoundedBoxGeometry(1,1,1,2,.13)
@@ -128,6 +129,7 @@ export function buildStreet({scene,mesh,batch,city,oak,oval,group}){
   b(coal,x,2.93,z,.51,1.09,.24,rounded)
   for(const mark of [0,1])b(mark?new T.MeshBasicMaterial({color:0x74f7be}):0x472826,x,3.15-.46*mark,z,.304,.304,.271,bulb)
  }
+ yield
  function parkedCar(x,z,color,dir){
   const car=group(root,x,0,z),q=(...a)=>mesh(car,...a)
   car.rotation.y=dir
@@ -136,6 +138,15 @@ export function buildStreet({scene,mesh,batch,city,oak,oval,group}){
   q(0x253748,-.24,1.067,0,2.536,.81,1.707,rounded)
   q(body,-.295,1.488,0,2.219,.078,1.634,rounded)
   for(const j of [-1,1]){
+   q(body,.85,1.076,1.017*j,.228,.133,.255)
+   q(coal,0,.421,.936*j,3.56,.067,.022)
+   q(coal,-.19,.68,.94*j,.015,.57,.02)
+   q(coal,j*2.164,.55,0,.018,.267,1.19)
+   q(cream,j*2.182,.54,0,.019,.136,.484)
+   for(const k of [-1,1]){
+    q(steel,k*.692,.844,.944*j,.225,.044,.028)
+    q(coal,k*1.36,.326,1.002*j,.146,.025,.146,tube).rotation.x=Math.PI/2
+   }
    q(coal,-.19,1.205,.846*j,.085,.575,.067)
    q(day,2.148,.717,.611*j,.07,.136,.51,rounded)
    q(new T.MeshBasicMaterial({color:0xdb513e}),-2.144,.71,.602*j,.056,.167,.52)
@@ -150,6 +161,7 @@ export function buildStreet({scene,mesh,batch,city,oak,oval,group}){
  parkedCar(18,-55.4,0x5b6f92,Math.PI);parkedCar(-10,-50.5,0x405064,0)
  // Brick and pale stone shopfronts, apartment above, repeated window bays.
  for(const [x,w,clad] of [[-5,11,0x7e6258],[4,7,0xb69879],[11,7,0x938275],[20,11,0xb3a998],[30,9,0x876154]]){
+  yield
   const levels=3+Math.floor(random()*3)
   f(clad,x,3.42+levels*1.38,-68.41,w-.07,2.76*levels,6.82)
   for(let j=0;j<levels;j++){
@@ -167,6 +179,9 @@ export function buildStreet({scene,mesh,batch,city,oak,oval,group}){
     }
    }
   }
+  f(steel,x+w/2-.22,5,-64.63,.116,9.96,.116,tube)
+  f(cream,x+1,3.62,-64.55,1.22,.61,.444)
+  for(let n=0;n<5;n++)f(coal,x+1,3.42+n*.092,-64.319,1.05,.035,.023)
   if(x===20)continue
   f(clad,x,1.53,-66,w-.03,3.7,1.87)
   f(0x304354,x,1.34,-65.01,w-.27,2.45,.111)
@@ -246,6 +261,7 @@ export function buildStreet({scene,mesh,batch,city,oak,oval,group}){
   h(i%2?0x4a7149:0x506340,17.54+Math.sin(a)*.262,.95+random()*.531,-70.6+Math.cos(a)*.24,.31,.83,.194,leaf).rotation.z=Math.sin(a)
  }
  for(const g of [row,paving,house]){
+  yield
   batch(g)
   g.traverse(m=>{if(m.isMesh)m.receiveShadow=!m.material.transparent})
  }

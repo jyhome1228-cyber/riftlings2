@@ -66,10 +66,10 @@ for(const talk of [true,false])test('Walking home '+(talk?'with':'without')+' op
  assert.equal(walk.byExit(),false)
  assert.equal(p.hp,69)
  assert.equal(guards.length,0)
- assert.equal(all.length,7)
- assert.equal(npcs.length,6)
+ assert.equal(all.length,12)
+ assert.equal(npcs.length,11)
  assert.equal(walk.finish(),false)
- assert.equal(new Set(staff.map(o=>o.street)).size,6)
+ assert.equal(new Set(staff.map(o=>o.street)).size,7)
  assert.ok(staff.every(o=>o.hp&&o.root.visible&&!o.security))
  const labels=new Set(),areas=new Set()
  function move(o,x,z){
@@ -97,7 +97,7 @@ for(const talk of [true,false])test('Walking home '+(talk?'with':'without')+' op
   areas.add(walk.area)
  }
  assert.equal(areas.size,4)
- assert.equal(labels.size,talk?6:0)
+ assert.equal(labels.size,talk?8:0)
  assert.equal(walk.met,walk.total)
  assert.ok(walk.nearDoor())
  p.hp=0

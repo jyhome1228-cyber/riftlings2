@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const {abs,sin,cos,PI}=Math
 export const arrival=-142
@@ -86,6 +87,13 @@ export function streetCostume({group,mesh,batch,oval},o){
    mesh(bag,0xe2fdcd,0,.022,-.172,.498,.049,.008)
    batch(bag)
   }
+ }else if(kind==='student'){
+  const pack=group(o.torso)
+  mesh(pack,dark,0,.31,-.225,.38,.467,.19)
+  mesh(pack,0x687587,0,.23,-.325,.31,.145,.055)
+  for(const s of [-1,1])mesh(pack,dark,s*.153,.35,.14,.046,.395,.04)
+  mesh(pack,0xededde,.1,.41,.17,.105,.043,.012)
+  batch(pack)
  }else if(kind==='paper'){
   const sash=group(o.torso)
   mesh(sash,0xedd9a1,0,.311,.152,.088,.55,.014).rotation.z=-.58
@@ -128,7 +136,7 @@ const shops=[
  ['바른치과','#eff4f9','#183559','DENTAL CLINIC']
 ]
 
-export function buildStreet({scene,mesh,group,oval,batch}){
+export function* buildStreet({scene,mesh,group,oval,batch}){
  const district=group(scene)
  district.name='가온로에서 솔빛아파트까지'
  const traffic=[],regions=[]
@@ -200,6 +208,7 @@ export function buildStreet({scene,mesh,group,oval,batch}){
  }
  for(let sign of [-1,1])b(cream,0,.005,-97.75+4.75*sign,4.92,.012,.23)
  finish(ground,false)
+ yield '횡단보도'
  function sign(g,material,x,y,z,w,h,yaw=0){
   return plaque(mesh,g,material,x,y,z,w,h,yaw)
  }
@@ -244,11 +253,21 @@ export function buildStreet({scene,mesh,group,oval,batch}){
     box(0xd8d0c3,j*2.54,3.1*i+1.77,.107,.05,1.76,.062)
    }
   }
+  // Air conditioner, vent slats, drain and the shop's retractable awning.
+  box(iron,-3.71,4,.261,.09,7.84,.09)
+  box(cream,2.76,4.04,.37,1.16,.66,.56)
+  for(let n=0;n<5;n++)box(iron,2.76,3.84+n*.095,.657,1.01,.034,.022)
+  if(index%2){
+   for(let n=0;n<10;n++)box(n%2?cream:c,-3.15+.7*n,2.8,.56,.7,.075,1.12).rotation.x=.24
+  }
   finish(g)
   regions.push([g,z])
  }
  const rows=[-64.52,-72.79,-81.06,-89.33,-106.18,-114.45,-122.72,-130.99,-139.26]
- rows.forEach((z,i)=>{building(-1,z,[0,2,3,4,5,6,8,7,1][i]);building(1,z,i+3)})
+ for(const [i,z] of rows.entries()){
+  building(-1,z,[0,2,3,4,5,6,8,7,1][i]);building(1,z,i+3)
+  yield '상점가'
+ }
  const street=group(district)
  const post=(...a)=>mesh(street,...a)
  for(const [i,z] of pots.entries()){
@@ -313,38 +332,88 @@ export function buildStreet({scene,mesh,group,oval,batch}){
   for(let j=1;j<h/3;j++)mesh(distant,0x424f61,x-5.01,j*3,z,.13,.961,10)
  }
  finish(distant,false)
+ yield '차량'
+ const panel=new RoundedBoxGeometry(1,1,1,1,.13)
+ const cabin=new T.BoxGeometry()
+ const points=cabin.attributes.position
+ for(let j=0;j<points.count;j++)if(points.getY(j)>0){
+  points.setZ(j,points.getZ(j)*.69-.032)
+  points.setX(j,points.getX(j)*.9)
+ }
+ cabin.computeVertexNormals()
  function car(i){
   const vehicle=group(district)
   const item=(...args)=>mesh(vehicle,...args)
   const body=[0xbcbab4,0xaf5844,0x354252,0xe89d35][i%4]
-  item(body,0,.586,0,1.75,.677,4.28)
-  item(0x263441,0,1.12,.02,1.58,.581,2.39)
-  item(body,0,1.46,.019,1.58,.115,2.28)
+  item(body,0,.586,0,1.75,.677,4.28,panel)
+  item(0x304453,0,1.166,-.076,1.637,.55,2.74,cabin)
+  item(body,0,1.443,-.16,1.5,.097,1.96,panel)
+  item(iron,0,.314,2.053,1.58,.095,.225,panel)
+  for(let k=-1;k<=1;k++)item(0x84929b,0,.71+k*.048,2.169,.654,.012,.015)
+  item(cream,0,.718,2.178,.097,.082,.025,cyl).rotation.x=PI/2
   for(const s of [-1,1]){
+   item(body,s*.945,1.034,.87,.274,.135,.208)
+   item(iron,s*.88,.57,0,.028,.04,3.38)
+   item(iron,s*.88,.72,0,.022,.4,.019)
+   for(const k of [-1,1])item(cream,s*.89,.818,k*.63,.026,.042,.21)
+   item(iron,0,.442,s*2.146,1.51,.22,.04)
+   item(cream,0,.437,s*2.177,.46,.124,.024)
    item(body,s*.785,1.15,0,.046,.575,.12)
-   item(iron,s*.69,1.06,.969,.58,.52,.08)
-   item(s===1?lamp:red,0,.681,s*2.149,1.581,.13,.03)
+   item(body,s*.76,1.17,-1.28,.079,.65,.084).rotation.x=.56
+   for(const k of [-1,1])item(s===1?lamp:red,k*.595,.715,s*2.149,.421,.124,.032)
+   item(coal,0,.71,s*2.149,.697,.171,.03)
    for(const j of [-1,1]){
     item(0x21282f,.812*s,.27,1.32*j,.59,.25,.59,cyl).rotation.z=PI/2
     item(0x90949b,.822*s,.27,1.32*j,.366,.258,.366,cyl).rotation.z=PI/2
    }
   }
+  for(const s of [-1,1]){
+   item(body,s*.766,1.162,1.054,.075,.75,.067).rotation.x=-.75
+   item(iron,s*.24,.963,1.257,.57,.022,.03).rotation.z=s*.11
+   for(const z of [-1.32,1.32]){
+    item(coal,s*.956,.27,z,.153,.026,.153,cyl).rotation.z=PI/2
+    for(let j=0;j<3;j++)item(cream,s*.954,.27,z,.017,.31,.025).rotation.x=j*PI/3
+   }
+  }
   if(i%4===3)item(lamp,0,1.61,.021,.36,.151,.29)
   vehicle.rotation.y=i%2?PI:0
   finish(vehicle)
-  traffic.push(vehicle)
+  return vehicle
  }
- for(let i=0;i<6;i++)car(i)
+ for(let i=0;i<6;i++)traffic.push(i<4?car(i):traffic[i-4].clone())
+ const rogue=group(district)
+ rogue.add(traffic[0].clone())
+ plaque(mesh,rogue,lettering('28가 1759','#f7f7ef','#102334'),0,.438,2.192,.468,.12)
+ rogue.visible=false
+ const hazards=group(rogue)
+ for(const s of [-1,1])mesh(hazards,lit,s*.766,.807,2.169,.14,.073,.024)
+ const door=group(rogue,-.88,.84,.96)
+ mesh(door,0xbcbab4,0,-.15,-.55,.09,.51,1.13)
+ mesh(door,glass,0,.32,-.55,.06,.43,1.13)
+ let started=null
+ function blocked(x,z,pad=0){
+  if(!rogue.visible)return false
+  const dx=x-rogue.position.x,dz=z-rogue.position.z,a=rogue.rotation.y
+  return abs(dx*cos(a)-dz*sin(a))<.9+pad&&abs(dz*cos(a)+dx*sin(a))<2.14+pad
+ }
  const porch=new T.PointLight(0xffca8c,12,6,1.8)
  porch.position.set(0,2.61,-140.85)
  district.add(porch)
  function update(t,at){
-  for(const [g,z] of regions)g.visible=abs(at.z-z)<47
+  if(started===null&&at.z< -97)started=t
+  if(started!==null){
+   const age=t-started,k=T.MathUtils.smootherstep(age,0,2.35)
+   rogue.visible=age>0;hazards.visible=age%1<.48
+   rogue.position.set(5.8-3.43*k,0,-120+5.45*k)
+   rogue.rotation.y=-.72*sin(PI*k)
+   door.rotation.y=1.12*(T.MathUtils.smoothstep(age,2.35,2.82)-T.MathUtils.smoothstep(age,3.64,4.1))
+  }
+  for(const [g,z] of regions)g.visible=abs(at.z-z)<39
   for(const [i,v] of traffic.entries()){
    const u=(i*17+t*(i%2?8.57:7.85))%102
    v.position.set(i%2?9.32:5.55,0,i%2?-49-u:-151+u)
    v.visible=abs(at.z-v.position.z)<45&&v.position.z> -140&&v.position.z< -62
   }
  }
- return {district,update,arrive(){porch.intensity=21}}
+ return {district,update,blocked,exited:t=>started!==null&&t-started>2.84,arrive(){porch.intensity=21}}
 }

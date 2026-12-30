@@ -1055,10 +1055,10 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit,
  assert.equal(state().action,'street')
  const prompt=()=>byId(mobile?'sit':'primaryLabel').textContent
  assert.equal(prompt(),'건물 밖으로')
- use();step(3)
+ use();assert.equal(byId('roadLoad').hidden,false);until(()=>byId('roadLoad').hidden)
  assert.equal(p.pos.z,-64)
  assert.equal(state().guards.length,0)
- assert.equal(state().staff.length,6)
+ assert.equal(state().staff.length,11)
  assert.equal(state().lobby.active,false)
  assert.equal(p.hp,hp)
  assert.match(byId('where').textContent,/가온로/)
@@ -1069,9 +1069,13 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit,
  }
  function pause(){stop();if(!mobile)up('ShiftLeft');step(2)}
  run()
- for(const person of state().staff){
+ const visited=new Set()
+ for(let n=0;n<8;n++){
   until(s=>s.action==='talk',150)
   pause()
+  const person=state().staff.find(o=>o.label===prompt()&&!visited.has(o))
+  assert.ok(person,prompt())
+  visited.add(person)
   assert.equal(person.msg,person.line)
   assert.equal(prompt(),person.label)
   use();step(3)
@@ -1087,7 +1091,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit,
  use();step(3)
  assert.equal(state().ended,true)
  assert.equal(byId('homecoming').hidden,false)
- assert.match(byId('journey').textContent,/6명/)
+ assert.match(byId('journey').textContent,/12명/)
  assert.equal(p.hp,hp)
 })
 
@@ -1526,4 +1530,33 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | worker comeback 
  until(s=>s.ended)
  assert.equal(p.hp,0)
  assert.ok(card.hidden)
+})
+
+test('Reception recovery, pedestrian hit and courier bag throw',()=>{
+ const {headForLift,ride,state,tap,use,hit,step,until,byId}=session(false)
+ headForLift();ride(1)
+ const {p,guards,damage,lobby,items}=state()
+ const cups=items.filter(o=>o.coffee)
+ assert.equal(cups.length,2)
+ p.pos.set(3.48,0,-30.81);p.hp=42
+ step(3);tap('KeyH');until(()=>p.hp===67,90)
+ assert.ok(cups[1].absent)
+ for(const g of guards){g.hp=1;damage(p,g,'사격')}
+ p.pos.set(4,0,-40);step(8)
+ use();until(()=>byId('roadLoad').hidden)
+ lobby.find()
+ const crowd=state().staff
+ assert.equal(crowd.filter(o=>o.street==='student').length,5)
+ const first=crowd[0]
+ p.pos.set(first.pos.x,0,first.pos.z+4)
+ tap('KeyG');step(28)
+ assert.ok(state().gunMode)
+ const hp=first.hp
+ hit();step(2)
+ assert.equal(first.hp,hp-26)
+ const rider=crowd.find(o=>o.street==='courier')
+ p.pos.set(-1,0,-88)
+ damage(p,rider,'오른훅')
+ until(()=>rider.holding?.kind==='meal',150)
+ until(()=>items.some(o=>o.kind==='meal'&&o.thrower===rider&&o.b&&!o.dropped),120)
 })

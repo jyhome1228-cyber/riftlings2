@@ -12,12 +12,21 @@ export function commute(createStreet){
  let view=null,front=0,home=0,frontGoal=false,unlocked=false,inside=false,complete=false
  let welcome=0
  const {abs}=Math
+ let construction
+ function prepare(){
+  if(view||!createStreet)return true
+  construction??=createStreet()
+  if(!construction?.next){view=construction;return true}
+  const part=construction.next()
+  if(part.done){view=part.value;construction=null}
+  return part.done
+ }
  function animate(visible,dt,p,sound){
   if(!visible){
    if(view)view.root.visible=false
    front=0;frontGoal=false;return
   }
-  view??=createStreet?.()
+  while(!prepare()){ /* finish remaining work on arrival */ }
   const near=abs(p.x-4)<1.85&&abs(p.z-entrance)<(frontGoal?3.25:2.78)
   if(near!==frontGoal){frontGoal=near;sound?.(near?'open':'close')}
   front=MathUtils.clamp(front+(near?1:-1)*dt*2.35,0,1)
@@ -86,6 +95,6 @@ export function commute(createStreet){
   }
   return '오늘도 무사히 퇴근했다.'
  }
- return {animate,atDoor,unlock,valid,aim,region,prompt,get inside(){return inside},
+ return {prepare,animate,atDoor,unlock,valid,aim,region,prompt,get inside(){return inside},
   get complete(){return complete},get welcome(){return welcome},get unlocked(){return unlocked}}
 }

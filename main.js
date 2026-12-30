@@ -404,6 +404,26 @@ for(const group of [room,parked,patches,...all.map(o=>o.root)]){
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
 const lobby=lobbyEncounter(),supply=equipment(scene,group,mesh,batch)
+// Reception has its own stock. The office mesh pool is recycled by storeys.
+const reception=[]
+for(const x of [-3.48,3.48]){
+ placeCoffee(x,-31.57)
+ const cup=items.pop()
+ cup.node.position.y=1.19
+ cup.node.visible=false
+ cup.surface=cup.node.children.slice(1,-1)
+ reception.push(cup)
+}
+function clearReception(){
+ for(const cup of reception){
+  const i=items.indexOf(cup)
+  if(i>=0)items.splice(i,1)
+  if(cup.b){retrieve(cup.b);cup.b=null}
+  cup.node.visible=false
+  if(!cup.full||cup.owner)cup.absent=true
+  cup.owner=null
+ }
+}
 const switchFixtures=storeys({items,blocks,floors,hideSlot,shards,propFX})
 let current=3,securityNotice=0,guarded=false,gunMode=false,fireWait=0,chainKick=false,rounds=12,reload=0
 setDepartment(current)
@@ -584,6 +604,10 @@ function warmAdjacent(deadline){
 }
 function prepareLanding(deadline){
  if(!pendingLanding)return
+ if(pendingLanding===1&&deadline.timeRemaining()>5&&!route.prepare()){
+  requestIdleCallback(prepareLanding)
+  return
+ }
  if(deadline.timeRemaining()>5&&!occupants.prepareOne(pendingLanding)){
   pendingLanding=0
   return
@@ -620,7 +644,11 @@ function arrive(floor){
  landingArt=null
  clearRagdolls()
  setDepartment(floor)
+ if(current===1)clearReception()
  switchFixtures(current,floor)
+ if(floor===1)for(const cup of reception)if(!cup.absent){
+  items.push(cup);cup.node.visible=true
+ }
  tables.arrive(current,floor)
  const index=blocks.indexOf(supply.block)
  if(index!==-1)blocks.splice(index,1)
@@ -662,8 +690,13 @@ function chooseFists(){
 function toggleGun(){
  if(collar.target)return
  if(p.roll||p.dodge||p.swing?.dive)return
- if(current!==1||floors.riding||floors.choosing||!p.hp||ended||!gunMode&&!guards.some(g=>g.hp)||!lobby.toggle(elapsed))return
- gunMode=lobby.drawn;guarded=false
+ if(current!==1||floors.riding||floors.choosing||!p.hp||ended||!lobby.found||holding||drinking)return
+ if(walkHome.active)gunMode=!gunMode
+ else{
+  if(!lobby.toggle(elapsed))return
+  gunMode=lobby.drawn
+ }
+ guarded=false
  if(gunMode){
   if(p.club)takeOffClub()
   pistol(p);p.drawTime=.48;fireWait=.48
@@ -702,15 +735,23 @@ function fire(from,to){
  }
  const line=new T.Line(new T.BufferGeometry().setFromPoints([start,end]),new T.LineBasicMaterial({color:0xffcf73}))
  scene.add(line);traces.push({line,time:.088});from.kickback=.14;impact(true)
- if(to&&to.hp&&floors.clear(from.pos,to.pos))damage(from,to,'사격')
+ if(to&&to.hp&&canSee(from.pos,to.pos))damage(from,to,'사격')
 }
 let aimTarget=null
+const shotPoint=new V(),bestPoint=new V()
 function acquire(){
- const valid=guards.filter(o=>o.hp&&!o.down&&floors.clear(p.pos,o.pos)).map(o=>{
- const projected=o.pos.clone().setY(1.33).project(camera)
- return {o,projected,d:hypot(projected.x*camera.aspect,projected.y)}
- }).filter(a=>a.projected.z>0&&a.projected.z<1&&a.d<.65)
- const pick=valid.sort((a,b)=>a.d-b.d)[0]
+ let best=null,score=Infinity
+ for(const o of npcs){
+  const range=dist(o)
+  if(!o.hp||o.down||range>24)continue
+  const q=shotPoint.copy(o.pos).setY(1.33).project(camera)
+  if(q.z<=0||q.z>=1)continue
+  const offset=hypot(q.x*camera.aspect,q.y)
+  const cost=offset+.032*range
+  if(offset>(o.security?.65:.36)||cost>=score||!canSee(p.pos,o.pos))continue
+  best=o;bestPoint.copy(q);score=cost
+ }
+ const pick=best&&{o:best,projected:bestPoint}
  aimTarget=pick?.o
  const mark=$('aim')
  mark.style.left=(50+(pick?.projected.x||0)*50)+'%'
@@ -822,8 +863,14 @@ function confront(k){
  thud(audio,'swish',.42)
 }
 const exitClear=()=>current===1&&guards.length>0&&!guards.some(g=>g.hp)
+let roadLoad=null,roadShown=false
+function loadingRoad(steps){
+ roadLoad={steps,painted:false}
+ $('roadLoad').hidden=false
+ $('roadArea').textContent=steps?'가온로 상점가':'새봄길'
+}
 function leaveTower(){
- if(!exitClear()||!walkHome.byExit())return
+ if(roadLoad||!exitClear()||!walkHome.byExit())return
  resetInput();clearRagdolls();resetChain()
  if(holding)release(p,true)
  if(p.club)takeOffClub()
@@ -832,7 +879,8 @@ function leaveTower(){
  crouch=false;combo=0;notice=0;cancelCombo()
  yaw=0;pitch=.14
  route.animate(false,0,p.pos)
- walkHome.start()
+ clearReception()
+ loadingRoad(walkHome.prepare())
 }
 function comeHome(){
  if(!walkHome.finish())return
@@ -1307,7 +1355,7 @@ function cycleItem(){
  selectionOrigin=p.pos.clone()
 }
 function canSee(a,b){
- if(walkHome.active)return true
+ if(walkHome.active)return walkHome.clear(a,b)
  if((a.z>=7.97)!==(b.z>=7.97)){
   const x=a.x+(b.x-a.x)*(7.97-a.z)/(b.z-a.z)
   if(!openingAt(windows,x,current))return false
@@ -1342,6 +1390,8 @@ function coffeeNear(){
  if(p.roll||p.dodge||ended||!p.hp||story.locked||seated||rise||gunMode||lockers.active||air||floors.inCab||
     floors.riding||floors.choosing||p.swing||throwTime||p.pocket||pendingThrow)return null
  if(holding)return holding.kind==='coffee'&&holding.full?holding:null
+ // Lobby cups are above the counter surface, inside its walking footprint.
+ if(current===1&&!walkHome.active&&!crossed)return reachableCup(reception,p,selectable,()=>true)
  return reachableCup(items,p,selectable,canSee)
 }
 function drinkCoffee(){
@@ -1482,7 +1532,7 @@ function release(o,drop=false){
  }
 }
 function approachItem(o,it,t,dt){
- if(!it||t<=.56)return
+ if(!it||it.kind==='meal'||t<=.56)return
  const {x,z}=o.pos,dx=it.start.x-x,dz=it.start.z-z
  const d=hypot(dx,dz),reach=it.kind==='monitor'?.91:.77
  if(d<=reach)return
@@ -1838,7 +1888,10 @@ function chase(o,dt){
  }
  o.moving=false
  if(o.director&&!o.count)return
- if(walkHome.active&&!o.count){walkHome.idle(o,dt,move);return}
+ if(walkHome.active&&!o.count){
+  if(Math.abs(p.pos.z-o.pos.z)<15)walkHome.idle(o,dt,move)
+  return
+ }
  if(o.reinforcement&&floors.ascending)return
  if(o.role&&!o.count){
   if(o.role==='clean'){
@@ -1914,16 +1967,27 @@ function chase(o,dt){
  }
  if(o.search){o.search=null;o.cd=.76}
  const sight=canSee(o.pos,p.pos)
+ if(o.street==='courier'&&sight&&d<7&&!o.holding&&!o.throwTime&&!o.mealThrown&&elapsed>=o.nextThrow){
+  const node=group(scene)
+  o.torso.localToWorld(node.position.set(0,.55,-.31))
+  mesh(node,0xfff5da,0,0,0,.25,.104,.184)
+  mesh(node,0xc73623,0,.062,0,.26,.024,.19)
+  mesh(node,0xffb632,0,.08,0,.13,.015,.096)
+  const food={kind:'meal',label:'떡볶이 도시락',node}
+  items.push(food)
+  if(pick(o,food)){o.mealThrown=true;o.msg='아, 몰라! 떡볶이나 받아라!';o.time=2.4}
+ }
  if(o.holding||o.throwTime){
   if(!o.throwTime){
-   if(o.reachTime>.28){
+    if(o.reachTime>.28&&o.holding.kind!=='meal'){
     const a=o.holding.start.clone().sub(o.pos)
     o.root.rotation.y=Math.atan2(a.x,a.z)
    }else face(o,p)
    if(!o.reachTime){
     if(sight&&d<9.1){
      o.throwTime=.54;o.nextThrow=elapsed+5.2
-     o.msg=o.waveCoffee==='carrying'?'박 대리 미친 거 아니에요?!':staffShout(o,true);o.time=2.3
+     if(o.holding.kind!=='meal')o.msg=o.waveCoffee==='carrying'?'박 대리 미친 거 아니에요?!':staffShout(o,true)
+     o.time=2.3
      if(o.waveCoffee==='carrying'){o.waveCoffee='done';remarkFrom(o)}
     }else if(d>1.05)navigate(o,p.pos,dt,2.96)
     else release(o,true)
@@ -2077,6 +2141,7 @@ function crossExit(){
  if(crossed===outside)return
  crossed=outside
  if(!outside)return
+ if(!roadShown){roadShown=true;loadingRoad(null)}
  if(gunMode)stow(p)
  gunMode=false;securityNotice=reload=0;lobby.leave();resetChain()
  for(const o of npcs){
@@ -2244,6 +2309,7 @@ function update(dt,moreSteps=false){
  for(const o of all){
 
   if(o===p&&knockedAt!==null){pose(p,dt);continue}
+  if(o.street&&!o.count&&o.hp&&Math.abs(o.pos.z-p.pos.z)>21){o.moving=false;continue}
   if(!o.hp){if(o.flight)pose(o,dt);else o.fall=min(1,o.fall+dt*.38);continue}
   if(o===collar.target||o===dispute.actor)o.moving=false
   else if(o.security)security(o,dt)
@@ -2660,7 +2726,7 @@ function view(){
  }
  coffeeUI(touch)
  actionHints(touch,action,attacking)
- const active=lobby.active&&guards.some(g=>g.hp)&&p.hp&&!ended
+ const active=(walkHome.active||lobby.active)&&p.hp&&!ended
  ui.update(active&&lobby.offer(elapsed),(active||gunMode)&&lobby.found&&!!p.hp,gunMode)
 
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
@@ -2703,6 +2769,7 @@ function view(){
   visibleOrder.push(actor)
  }
  for(let o of visibleOrder.sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||a.hudDistanceSq-b.hudDistanceSq)){
+ if(o.street&&!o.count&&Math.abs(o.pos.z-p.pos.z)>21){o.root.visible=o.floor.visible=false;o.tag.hidden=true;continue}
  if(o.record.windowGone){
   o.floor.visible=false;o.tag.hidden=true;o.root.visible=!!o.windowFlight&&!floors.riding
   continue
@@ -2820,7 +2887,7 @@ directory.onclose=()=>{
  last=performance.now()
 }
 onkeydown=e=>{
- if(openingScreen||pause.key(e)||phone?.paused)return
+ if(roadLoad||openingScreen||pause.key(e)||phone?.paused)return
  if(windowFallActive())return
  if(ended){
   if(!e.repeat&&['KeyE','Enter','Space'].includes(e.code)){e.preventDefault();location.reload()}
@@ -2963,6 +3030,23 @@ const pause=pauseMenu({$,canvas,clearControls,guide,
  resetClock:()=>{resuming=true}
 })
 function frame(t){
+ if(roadLoad){
+  if(roadLoad.complete&&roadLoad.rendered){
+   $('roadLoad').hidden=true;roadLoad=null
+  }else{
+   last=t
+   if(!roadLoad.painted){roadLoad.painted=true;roadLoad.until=t+650;requestAnimationFrame(frame);return}
+   const stop=performance.now()+7
+   if(roadLoad.steps)do{
+    const part=roadLoad.steps.next()
+    if(part.done){roadLoad.steps=null;break}
+    $('roadArea').textContent='가온로 · '+part.value
+   }while(performance.now()<stop)
+   if(roadLoad.steps||t<roadLoad.until){requestAnimationFrame(frame);return}
+   roadLoad.complete=true
+   resuming=true
+  }
+ }
  if(pause.active||phone?.paused||directory.open||guide.open){last=t;requestAnimationFrame(frame);return}
  if(!screenLoop.begin(t)){requestAnimationFrame(frame);return}
  const redrawing=screenLoop.resetTime()
@@ -2983,12 +3067,13 @@ function frame(t){
  }
  // Repaint one atlas per closed-door frame, before the floor switches.
  // Fast travel or a suspended tab still finishes both via setDepartment.
+ if(pendingLanding===1&&floors.riding&&!floors.gap(true)&&!floors.gap(false))route.prepare()
  if(landingArt&&floors.riding&&!floors.gap(true)&&!floors.gap(false)){
   const map=landingArt()
   if(map)uploads.upload(map)
   else landingArt=null
  }
- view();screenLoop.end();endPainted=ended;if(!openingScreen)requestAnimationFrame(frame)
+ view();screenLoop.end();if(roadLoad?.complete)roadLoad.rendered=true;endPainted=ended;if(!openingScreen)requestAnimationFrame(frame)
 }
 // Render the seated player, working colleagues and golf practice on the first paint.
 chat.update(0,story,p,kim,npcs,dist,canSee,false,current)
