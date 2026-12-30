@@ -755,7 +755,7 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 #playTip{position:fixed;top:calc(var(--top) + 76px);right:var(--right);width:fit-content;max-width:min(250px,26vw);
  pointer-events:none;z-index:3;background:#09172ae8;color:white;padding:10px 13px;border-right:3px solid #ffd06d;
  font-size:14px;line-height:1.5;letter-spacing:-.025em;word-break:keep-all;text-wrap:pretty}
-@media(min-width:750px) and (max-width:1239px){
+@media(pointer:fine) and (min-width:750px) and (max-width:1239px){
  body:has(#objective[data-mode=seek]:not([hidden])) #playTip{top:calc(var(--top) + 63px);right:var(--right);max-width:21vw;padding:7px 9px;font-size:13px}
 }
 #pulseToggle{color:#ffda86;background:#13233a;border:1px solid #fff3;padding:9px}
@@ -775,7 +775,7 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
  #notification:not([data-remote=yes]) #words{font-size:18px;line-height:1.32;margin-top:3px}
 }
 @media(max-height:500px) and (min-width:530px){
- #playTip{top:calc(var(--top) + 66px);right:calc(var(--right) + 69px);max-width:230px}
+ #playTip{top:calc(var(--top) + 111px);right:var(--right);max-width:min(215px,24vw);padding:6px 9px}
  #notification:not([data-remote=yes]) .profile{display:none}
  #notification:not([data-remote=yes]) .words>div{display:inline;margin-right:8px}
  #notification:not([data-remote=yes]) #words{display:inline;font-size:17px}
