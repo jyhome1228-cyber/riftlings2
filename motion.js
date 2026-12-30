@@ -324,7 +324,7 @@ export function createPose({p,dist,state}){
  const breathe=S(1.87*elapsed+.8*o.i),beat=S(3.05*elapsed+1.3*o.i)
  const sign=o.i%2===0?1:-1
  const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!o.gun&&!loaded&&!down&&(swing||o.director||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
- const guard=!running&&(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
+ const guard=!running&&(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil||elapsed<o.openUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
  o.block=damp(o.block||0,guard?1:0,running?28:18,dt)
  o.stance=damp(o.stance||0,engaged?(lift?ss(t,.765,.975):1):0,running?28:13,dt)
  const sprint=swing?.running?bell(t,0,.43,hook?.759:.925):0

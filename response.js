@@ -8,7 +8,7 @@ const lines=['으악, 잠깐! 나 아니야!','나 여기서 빠질게!','야, �
 export function scatterWitnesses(staff,player,victim,now,clear){
  let count=0
  for(const o of staff){
-  if(o===victim||o.responder||o.golf||o.client||o.role||o.security||o.reinforcement||o.join||
+  if(o===victim||o.boss||o.responder||o.golf||o.client||o.role||o.security||o.reinforcement||o.join||
     o.count||o.holding||o.swing||o.flight||o.hit||o.down||!o.hp||o.flee||o.riseAt||now<o.safeUntil)continue
   if(!(o.mz||o.i%3===0||o.i%5===1)||o.pos.distanceTo(player.pos)>5.65||
     !clear(player.pos,o.pos)||!clear(victim.pos,o.pos))continue

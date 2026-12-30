@@ -10,6 +10,12 @@ export function confrontation(){
   actor=null;ready=now+8
  }
  return {
+  seize(o,now){
+   if(actor||now<ready)return false
+   actor=o;age=0;o.grabbing=true;o.moving=false
+   o.msg="잡았다! 지원 바란다!";o.time=1.45
+   return true
+  },
   release,get actor(){return actor},
   get age(){return age},
   update(staff,p,now,dt,available,visible,move,face){
@@ -18,7 +24,7 @@ export function confrontation(){
     const o=actor,d=o.pos.distanceTo(p.pos)
     if(!available||!staff.includes(o)||!o.hp||o.hit||o.down||o.flight||o.swing||o.holding||
        d>.93||!visible(o.pos,p.pos)||p.swing||p.roll||p.dodge||p.hit||p.down||p.block>.3||
-       (age+=dt)>=.94){release(now);return}
+       (age+=dt)>=(o.swat?1.45:.94)){release(now);return}
     face(o,p)
     return
    }
@@ -29,6 +35,13 @@ export function confrontation(){
     const d=o.pos.distanceTo(p.pos)
     if(d>2.75||!visible(o.pos,p.pos))continue
     if(!o.count&&(o.record?.incidentGroup||o.incidentGroup))continue
+    if(!o.count&&o.boss&&!o.director&&!seen.has(o)){
+     seen.add(o)
+     o.msg=o.line;o.time=2.2;o.count=1;o.quietUntil=now+1.45
+     o.nextRemark=now+5;o.gripTried=true
+     face(o,p);ready=now+3
+     return
+    }
     if(!o.count&&p.moving&&d<2.4&&!seen.has(o)){
      seen.add(o)
      const kind=(o.i+index)%3

@@ -303,3 +303,58 @@ test('a light pitch steps with the opposite leg, leads with the elbow and finish
   previous=hand
  }
 })
+
+import {dressBoss,duel,casePose,caseGap} from './bosses.js'
+import {roster} from './tenants.js'
+test('Rod case contact follows the swept bag and hides on a reassigned skeleton',()=>{
+ const {p,tick}=fixture(),base=actor(1)
+ const o={...base,boss:'angler',count:1,hp:100}
+ const part=(parent,mat,...v)=>group(parent,...v)
+ const dress=k=>dressBoss(base,k,part,group,part,()=>{})
+ dress(o)
+ p.root.rotation.y=Math.PI;p.pos.z=1.4;p.hp=100
+ tick()
+ duel(o,p,.01,1,1.4,true,[],()=>{},()=>{},()=>{})
+ const s=o.swing
+ assert.equal(s.type,'낚시가방')
+ for(let i=0;i<=30;i++){
+  s.t=i===30?s.contact:s.contact*i/30
+  tick(o);casePose(o)
+  if(i===0)assert.ok(caseGap(o,s)>.1)
+ }
+ assert.ok(contactGap(o,s)>.25)
+ assert.ok(caseGap(o,s)<=.065,'missed by '+caseGap(o,s))
+ p.pos.z=2.5
+ assert.ok(caseGap(o,s)>.6)
+ dress({});assert.equal(o.caseRig.visible,false)
+ dress(o);assert.equal(o.caseRig.visible,true)
+})
+test('One boss per floor, alternating footwork, feint, bag range, recoveries, striker jump',()=>{
+ const p={hp:100}
+ const list=[1,2,3,4,5,6,7].map(floor=>{
+  const leaders=roster(floor).filter(o=>o.boss)
+  assert.equal(leaders.length,1)
+  return {...leaders[0],root:{rotation:{y:0}},count:1,cd:0}
+ })
+ const [,gym,ridge,angler,boxer,striker,chair]=list
+ assert.equal(new Set(list.map(o=>o.boss)).size,7)
+ assert.ok(gym.hp>ridge.hp)
+ let moves=0
+ function step(o,now,d=.85){
+  o.cd=0;o.swing=null
+  duel(o,p,.03,now,d,true,[],()=>{},()=>moves++,()=>{})
+  return o.swing
+ }
+ assert.equal(step(gym,1),null)
+ assert.equal(moves,1)
+ assert.equal(step(gym,1.4).type,'오른훅')
+ assert.equal(step(gym,2).type,'왼훅')
+ assert.equal(step(gym,2.6).type,'니킥')
+ assert.ok(gym.openUntil>3.6)
+ assert.equal(step(ridge,1).type,'발차기')
+ assert.equal(step(angler,1,1.8).type,'낚시가방')
+ assert.equal(step(boxer,1).type,'왼훅')
+ assert.equal(step(striker,1,2.1).type,'날아차기')
+ assert.ok(step(striker,3).leg)
+ assert.equal(step(chair,1).type,'오른훅')
+})

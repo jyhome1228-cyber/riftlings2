@@ -19,12 +19,12 @@ const people={
   ['고객사 오 팀장',3.16,-30,90,0x776758,'견적이 왜 또 올랐어요?'],
   ['광고주 유 실장',-1.48,-34.2,85,0x466458,'담당자가 전화도 안 받으면 어떡해요?'],
   ['발주처 강 과장',1.67,-34.8,90,0x6e514e,'계약서 원본은요? 또 깜빡하셨어요?'],
-  ['보안 김 대장',0,-37.2,95,0x172c40,'방문증을 보여 주세요.','security'],
+  ['보안 김 대장',0,-37.2,130,0x172c40,'방문증을 보여 주세요.','security'],
   ['보안 이 주임',-2.88,-38.1,85,0x213750,'출입문 앞은 비워 주세요.','security'],
   ['보안 조 주임',2.93,-38.1,85,0x213750,'방문 등록은 안내 데스크에서 하시면 됩니다.','security']
  ],
  2:[
-  ['송 본부장',.12,1.63,120,0x3c424d,'이번 달 목표까지 얼마 남았지?'],
+  ['김 과장',.12,1.63,188,0x3c424d,'나 헬스 20년이야. 한 세트만 같이 하자.'],
   ['임 사원',-2.32,-20.38,70,0x7693ac,jj,'mz'],
   desk('문 부장',-2.17,-1.35,110,0x704f3e,'담당자 바뀐 거 왜 나만 몰라?'),
   ['강 주임',1.18,-16.23,75,0x819591,nope,'mz'],
@@ -55,7 +55,7 @@ const people={
   desk('김 대리',-4.25,-1.35,90,0x785d4d,'에어컨 좀 더 세게 틀죠?')
  ],
  4:[
-  ['노 팀장',-.15,-1.53,105,0x38465d,'배포한 사람 누구야?'],
+  ['이 차장',-.15,-1.53,156,0x38465d,'챔질은 타이밍이야. 잘 봐.'],
   ['남 주임',1.16,-10.2,80,0x687784,nope,'mz'],
   desk('민 과장',4.25,2.1,90,0x726363,'새로고침 해 보셨어요?'),
   desk('차 사원',-2.17,-1.35,70,0x466b67,'제 컴에선 되는데요?','mz'),
@@ -70,7 +70,7 @@ const people={
   desk('김 선임',2.17,-4.8,95,0x484661,'저녁은 회사 카드로 되죠?')
  ],
  5:[
-  ['김 실장',-.17,5.32,115,0x53425d,'댓글은 누가 보고 있어?'],
+  ['김 실장',-.17,5.32,145,0x53425d,'스파링 한 판만 뛰고 갈까?'],
   ['서 사원',-1.14,-16.67,70,0x8a776d,jj,'mz'],
   desk('송 팀장',4.25,-1.35,100,0x695147,'촬영장 예약 취소됐대.'),
   ['길 주임',-2.46,-20.14,80,0x647c83,nope,'mz'],
@@ -86,7 +86,7 @@ const people={
   desk('기 대리',2.17,-1.35,85,0x4a4e5d,'아까 올린 영상 내려야 돼요.')
  ],
  6:[
-  ['황 전무',.19,1.82,120,0x2c3b51,'박 대리, 나 좀 보고 가.'],
+  ['김 전무',.19,1.82,165,0x2c3b51,'일요일에 인원이 하나 비는데, 자네 골키퍼 어때?'],
   ['김 주임',2.62,-20.37,80,0x766050,jj,'mz'],
   desk('박 차장',-4.25,-4.8,100,0x706574,'휴가 신청은 미리미리.'),
   ['남 사원',1.18,-15.87,75,0x86949e,nope,'mz'],
@@ -113,10 +113,24 @@ const people={
  ]
 }
 
+const captains=[null,
+ ['captain','보안팀장'],
+ ['gym','헬스장 20년 차'],
+ ['ridge','산악회로 다져진'],
+ ['angler','낚시 동호회장'],
+ ['boxer','사내 복싱부 주장'],
+ ['striker','조기축구회장'],
+ ['chair','최종 결재권자']
+]
+function rank(floor,i,name){
+ if(i!==(floor===1?5:0))return
+ const [boss,nickname]=captains[floor]
+ return {boss,nickname,displayName:'◆ '+name,flying:boss==='striker'}
+}
 export function roster(floor){
  return people[floor].map(([name,x,z,hp,coat,line,role,seat,responder=false],i)=>({
-  nickname:nickname(floor,i),voiceKey:floor===7||name==='김 대리'?floor+'층 '+name:name,
-  name,x,z:floor>1&&z< -19?-19.04:z,hp,coat,line,mz:role==='mz',security:role==='security',client:floor===1&&!role,
+  nickname:nickname(floor,i),voiceKey:floor===7||name==='김 대리'||name==='김 과장'||name==='이 차장'?floor+'층 '+name:name,
+  ...rank(floor,i,name),name,x,z:floor>1&&z< -19?-19.04:z,hp,coat,line,mz:role==='mz',security:role==='security',client:floor===1&&!role,
   seat:seat?{...seat}:null,responder,golf:role==='golf',director:floor===7,ceo:floor===7&&i===0
  }))
 }
