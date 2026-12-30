@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=30.0.3" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=31.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -40,7 +40,15 @@ aside{right:var(--right);text-align:right;justify-content:center;gap:5px;min-wid
 #score{font-size:13px;color:var(--soft)}
 #damage{inset:0;box-shadow:inset 0 0 112px 12px #c2140fc9;opacity:0;transition:opacity .23s}
 #aim,#pick{left:50%;top:50%;transform:translate(-50%,-50%);text-shadow:0 1px 4px #000;z-index:1}
-#aim{font-size:19px}
+#aim{width:38px;height:38px;z-index:7;color:#fff;filter:drop-shadow(0 1px 1px #06121c) drop-shadow(0 0 1px #06121c)}
+#aim svg{overflow:visible;display:block;width:100%;height:100%}
+#aim .sight{transform-origin:center;transition:transform .09s ease-out}
+#aim.firing .sight{transform:scale(1.2)}
+#aim .brackets{opacity:0}
+#aim.locked .brackets{opacity:1}
+#aim.locked .point{fill:#ffbd4b}
+#aim.reloading .sight{opacity:.38}
+@media (pointer:coarse){#aim{width:34px;height:34px}}
 #pick{width:8px;height:8px;border:1.5px solid #152339;background:var(--gold);box-shadow:0 0 0 1px #ffffffad;transform:translate(-50%,-50%) rotate(45deg)}
 footer{left:50%;transform:translateX(-50%);width:max-content;text-align:center}
 footer{bottom:var(--bottom);display:flex;align-items:center;gap:clamp(12px,1.25vw,25px);padding:10px 15px;background:#0e1827e0;font-size:13px;color:#dbe4ef}
@@ -782,8 +790,8 @@ header{justify-content:flex-end;gap:5px}
 </div>
 <p class="pcHelp">맨손으로 가까운 사람을 보고 E로 멱살을 잡으세요. Shift로 더 빠르게 이동할 수 있습니다. 깨진 창문 앞에서 좌클릭으로 던지거나 E로 놓을 수 있습니다. 창밖으로 직접 나가면 추락합니다. 문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
 <p class="touchHelp">문과 물건이 겹치면 물건 이름이 표시된 버튼을 누르세요. 골프채를 든 상태에서도 커피 버튼으로 체력을 회복할 수 있습니다.</p>
-<p>◆ 표시가 있는 상대는 층별 보스입니다. 맞기 직전에 Q나 가드를 누르면 연속 공격이 끊깁니다. 빈틈이 보이면 훅이나 발차기로 반격하세요.</p>
-<p>7층 대표이사 책상 아래에서 기관총을 챙기세요. 획득 즉시 사격을 길게 누르면 연사합니다. 전 직원이 권총으로 경계하고, 사격하면 반격합니다. 80발마다 자동으로 재장전하며 예비 탄약은 무제한입니다. 무장한 채 밖으로 나가면 특공대가 추격합니다. 붙잡히면 E 또는 뿌리치기를 누르세요. 1층 정문에서 걸어 나가면 새봄빌라로 향합니다. 보안팀을 제압했다면 정문 앞에서 상점가를 거쳐 솔빛아파트로 가는 길도 선택할 수 있습니다.</p>
+<p>◆ 표시가 있는 상대는 층별 보스입니다. 맞기 직전에 Q나 가드를 누르면 연속 공격이 끊깁니다. 빈틈이 보이면 훅이나 발차기로 반격하세요. 3층 유 인턴은 옆으로 빠진 뒤 다시 뛰어듭니다. 직원들이 책이나 커피를 집으러 가면 옆으로 피하세요.</p>
+<p>7층 대표이사 책상 아래에 있는 미니건을 챙기세요. 좌클릭이나 사격 버튼을 길게 누르면 연사합니다. 엘리베이터를 타도 장착 상태가 유지됩니다. G나 총 넣기 버튼으로 넣었다가 다시 꺼낼 수 있습니다. 전 직원이 권총으로 경계하고, 사격하면 반격합니다. 80발마다 자동으로 재장전하며 예비 탄약은 무제한입니다. 무장한 채 밖으로 나가면 특공대가 추격합니다. 붙잡히면 E 또는 뿌리치기를 누르세요. 1층 정문에서 걸어 나가면 새봄빌라로 향합니다. 보안팀을 제압했다면 정문 앞에서 상점가를 거쳐 솔빛아파트로 가는 길도 선택할 수 있습니다.</p>
 </div></dialog>
 
 <div class="prompts">
@@ -799,7 +807,11 @@ header{justify-content:flex-end;gap:5px}
   <button id="switchLoot" hidden><kbd>R</kbd>바꾸기</button>
  </div>
 </div>
-<div id="aim" hidden>＋</div><div id="pick" hidden></div>
+<div id="aim" hidden aria-hidden="true"><svg viewBox="0 0 40 40">
+ <path class="brackets" fill="none" stroke="#ffbd4b" stroke-width="2" d="M7 14V7h7m12 0h7v7m0 12v7h-7m-12 0H7v-7"/>
+ <path class="sight" fill="none" stroke="currentColor" stroke-width="2.4" d="M20 3v10m0 14v10M3 20h10m14 0h10"/>
+ <circle class="point" cx="20" cy="20" r="2.25" fill="white"/>
+</svg></div><div id="pick" hidden></div>
 <nav aria-label="터치 조작">
  <button id="crouch">앉기</button><button hidden id="next">바꾸기</button>
  <button id="guard">가드</button><button id="evade">회피</button><button id="sit">사용</button>
@@ -922,7 +934,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=30.0.3" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=31.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}

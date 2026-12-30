@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fitDesk} from './workstation.js'
 import {softPatch} from './surfaces.js'
 
 // A shared atlas keeps the meeting deck, whiteboard, print and menus on one draw.
@@ -90,7 +91,7 @@ function graphics(){
  return new T.MeshBasicMaterial({map:t})
 }
 
-export function furnishSuites({hall,mesh,oak,solid}){
+export function furnishSuites({hall,mesh,oak,solid,batch}){
  const ink=0x20292a,metal=0x9ca6a7,pale=0xdedcd2,timber=0x896148,green=0x426250
  const matte=new T.MeshPhongMaterial({vertexColors:true,specular:0x101217,shininess:14})
  const alloy=new T.MeshPhongMaterial({vertexColors:true,specular:0x90949a,shininess:38})
@@ -186,7 +187,7 @@ export function furnishSuites({hall,mesh,oak,solid}){
  part(metal,6.827,.935,-12.78,.132,.023,3.31,cube,alloy)
  for(let j=0;j<3;j++)part([ink,0x3e648a,0xb74032][j],6.805,.96,-12.4+j*.19,.019,.019,.138)
  // One leaf, shadow reveal, four angled legs and two flush power hatches.
- solid(cx,cz,.62,2.18,.76)
+ const meeting=solid(cx,cz,.62,2.18,.76),meetingStart=hall.children.length
  wood(cx,.727,cz,1.24,.064,4.36)
  part(0x44382c,cx,.684,cz,1.19,.03,4.29)
  part(ink,cx,.608,cz,.22,.095,3.47)
@@ -200,6 +201,7 @@ export function furnishSuites({hall,mesh,oak,solid}){
   part(ink,cx,.761,cz+side*1.19,.13,.008,.47)
   part(metal,cx,.766,cz+side*1.19,.12,.004,.422,cube,alloy)
  }
+ const board=hall.children.slice(meetingStart)
  // Upholstered meeting chairs on five-star bases.
  for(const side of [-1,1])for(let i=0;i<4;i++){
   const z=cz-1.59+1.06*i,x=cx+side*(.808+.022*Math.cos(i*13+side))
@@ -228,6 +230,7 @@ export function furnishSuites({hall,mesh,oak,solid}){
  for(const j of [-1,1])rod(ink,cx,3.05,cz+j*1.21,.008,.997)
  part(ink,cx,2.545,cz,.125,.093,3.33)
  lit(0xffefc8,cx,2.491,cz,.104,.017,3.298)
+ const accessories=hall.children.length
  // Speakerphone, enamel cups, sketch pads, loose swatches and laptop.
  contact(cx,.759,cz,.407,.409)
  cyl(ink,cx,.782,cz,.238,.046)
@@ -254,6 +257,8 @@ export function furnishSuites({hall,mesh,oak,solid}){
  part(ink,lx+.126,.89,lz,.016,.223,.363).rotation.z=-.18
  const laptop=graphic(deck,lx+.112,.89,lz,.345,.194,-Math.PI/2)
  laptop.rotation.set(0,-Math.PI/2,-.18,'ZYX')
+ board.push(...hall.children.slice(accessories))
+ fitDesk(meeting,hall,board,batch,'hall')
  // LEFT · Coffee lounge
  const kx=-4.06
  solid(kx,-17.52,1.873,.36,.934)
@@ -333,7 +338,7 @@ export function furnishSuites({hall,mesh,oak,solid}){
  for(let j=0;j<36;j++)part(green,-6.699,.811,-15.38+.14*j,.088,.676,.128,cushion).rotation.z=.11
  for(let j=0;j<3;j++){
   const z=-14.689+1.76*j,x=-5.741
-  solid(x,z,.426,.426,.76)
+  const cafe=solid(x,z,.426,.426,.76),start=hall.children.length
   cyl(ink,x,.035,z,.526,.07)
   rod(ink,x,.39,z,.074,.69)
   cyl(0x815937,x,.715,z,.873,.051)
@@ -343,6 +348,7 @@ export function furnishSuites({hall,mesh,oak,solid}){
    contact(x+.102,.763,z-.081,.398,.289)
    part(0x975939,x+.102,.776,z-.081,.238,.026,.182).rotation.y=.39
   }
+  fitDesk(cafe,hall,hall.children.slice(start),batch,'hall').round=true
   rod(ink,x,3.078,z,.012,.941)
   cyl(ink,x,3.522,z,.148,.053)
   cyl(0xaa8050,x,2.615,z,.092,.141,round,alloy)

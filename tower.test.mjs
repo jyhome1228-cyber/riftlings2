@@ -1618,7 +1618,8 @@ for(const market of [false,true])test('Armed exit deploys a single pursuit team 
  p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
  ride(1)
  const {guards,damage}=state()
- tap('KeyG');step(19);hit();step(4)
+ assert.ok(state().gunMode&&p.gun,'equipped minigun stays out on arrival')
+ step(19);hit();step(4)
  assert.equal(state().rounds,79)
  for(const g of guards){g.hp=1;damage(p,g,'사격')}
  p.pos.set(4,0,-40);step(18)
@@ -1666,4 +1667,231 @@ for(const mobile of [false,true])test('Story mission gates lift, CEO club and im
  hit()
  assert.equal(state().rounds,79)
  assert.match(byId('bossProgress').textContent,/전 직원/)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | golf prompt and pickup require the visible, grounded shaft within reach',()=>{
+ const {counter,state,step,use,byId,tap}=session(mobile)
+ counter()
+ const {p,club,kim,blocks}=state()
+ const pickup=()=>mobile?byId('weaponAction').onpointerdown():tap('KeyU')
+ // Misleading old registration point after moving the real model.
+ kim.pos.set(-3.1,0,6)
+ p.pos.set(.78,0,5.5)
+ club.position.set(.84,club.position.y,6.88)
+ state().clubSpot.copy(p.pos)
+ step(2)
+ function absent(){
+  assert.notEqual(state().action,'club')
+  assert.doesNotMatch(byId('sit').textContent,/골프채 집기/)
+  assert.ok(byId('clubMarker').hidden)
+  pickup()
+  assert.ok(!p.club)
+ }
+ absent()
+ club.position.z=6.08
+ club.visible=false;step();absent()
+ club.visible=true;club.position.y+=1;step();absent()
+ club.position.y-=1
+ const chair=[.78,5.81,.3,.05]
+ blocks.push(chair);step();absent()
+ blocks.splice(blocks.indexOf(chair),1);step()
+ assert.equal(state().action,'club')
+ assert.equal(byId('sit').textContent,'골프채 집기')
+ use();step()
+ assert.equal(p.club,club)
+ assert.equal(byId('sit').textContent,'골프채 놓기')
+ assert.ok(byId('clubMarker').hidden)
+ use();step()
+ assert.equal(state().action,'club')
+ use();step()
+ assert.equal(p.club,club)
+})
+
+test('A thrown book breaks its target workstation, but the adjoining desk stays intact',()=>{
+ const {state,counter,step,tap,use,hit,until,byId}=session(false)
+ counter()
+ const {p,blocks,items}=state()
+ state().lookDownAisle()
+ p.pos.set(-1.55,0,3.48);step(4)
+ for(let i=0;i<12&&!byId('tip').textContent.includes('다이어리');i++){tap('KeyR');step()}
+ use()
+ const held=state().holding
+ assert.equal(held?.label,'다이어리')
+ const desk=blocks.find(r=>r[0]===-2.17&&r[1]===2.1).station
+ const neighbor=blocks.find(r=>r[0]===-4.25&&r[1]===2.1).station
+ p.pos.set(-2.23,0,4.66)
+ step(29);hit()
+ until(()=>!state().holding,24)
+ assert.equal(held.thrower,p)
+ until(()=>desk.collapsed,70)
+ assert.ok(!desk.collider.world&&!blocks.includes(desk.rect))
+ assert.equal(neighbor.level,0)
+ assert.ok(items.some(it=>it.coffee&&it.debris))
+})
+
+test('A body launched into a desk collapses it and opens a path',()=>{
+ const {state,counter,step}=session(false)
+ counter()
+ const {p,staff,damage,blocks}=state()
+ const d=blocks.find(r=>r.station&&r[0]===2.17&&r[1]===-1.35).station
+ const victim=staff.find(k=>!k.seatBlend&&!k.golf&&k.hp)
+ victim.pos.set(2.17,0,-2.5)
+ p.root.rotation.y=0
+ damage(p,victim,'내동댕이')
+ step(28)
+ assert.ok(d.collapsed&&!blocks.includes(d.rect))
+ assert.ok(!d.collider.world&&d.fragments.visible)
+ const side=blocks.find(r=>r[0]===-2.18&&r[1]===4.21).station
+ const second=staff.find(k=>k!==victim&&!k.seatBlend&&!k.golf&&k.hp)
+ second.pos.set(-.92,0,4.21)
+ p.root.rotation.y=-Math.PI/2
+ damage(p,second,'내동댕이')
+ step(28)
+ assert.ok(side.collapsed&&!blocks.includes(side.rect))
+})
+
+test('A collapsed executive desk drops its pickup at the front and still permits collection',()=>{
+ const {state,headForLift,ride,step,use,until}=session(true)
+ headForLift();ride(7)
+ const {p,staff,damage,blocks,board}=state()
+ const desk=blocks.find(r=>r[1]===4.91)
+ assert.ok(desk)
+ const actor=staff[0]
+ actor.pos.set(0,0,3.68)
+ p.root.rotation.y=0
+ damage(p,actor,'내동댕이')
+ step(26)
+ assert.ok(!blocks.includes(desk))
+ assert.ok(board.weapon.visible&&board.weapon.position.z<4&&board.weapon.position.y<.38)
+ p.pos.set(0,0,2.94);step(3)
+ assert.equal(state().action,'kit')
+ use()
+ until(s=>s.automatic,40)
+ assert.ok(!board.weapon.visible)
+})
+
+test('Meeting and lobby tables use their own footprints, spill drinks and reopen the walkway',()=>{
+ const {state,headForLift,ride,step,use}=session(false)
+ headForLift();ride(2)
+ const {p,staff,floors,damage}=state()
+ const fixtures=floors.stationary.filter(r=>r.station).map(r=>r.station)
+ const hall=fixtures.filter(d=>d.scope==='hall'),lobby=fixtures.filter(d=>d.scope==='lobby')
+ assert.equal(hall.length,4)
+ assert.equal(lobby.length,3)
+ assert.ok(lobby.every(d=>d.inactive&&!d.collider.world))
+ const meeting=hall.find(d=>!d.round)
+ const victim=staff.find(o=>o.hp&&!o.golf&&!o.seatBlend)
+ victim.pos.set(meeting.x,0,meeting.z+meeting.rect[3]+.65)
+ p.root.rotation.y=Math.PI
+ damage(p,victim,'내동댕이');step(28)
+ assert.ok(meeting.collapsed&&!meeting.collider.world)
+ assert.ok(floors.valid(meeting.x,meeting.z,true))
+ const cafe=hall.find(d=>d.round)
+ const second=staff.find(o=>o.hp&&o!==victim&&!o.golf&&!o.seatBlend)
+ second.pos.set(cafe.x+.96,0,cafe.z)
+ p.root.rotation.y=-Math.PI/2
+ damage(p,second,'내동댕이');step(28)
+ assert.ok(cafe.collapsed&&!cafe.collider.world&&cafe.fragments.visible)
+ use();step();ride(1)
+ const {guards,items}=state()
+ assert.ok(hall.every(d=>d.inactive&&!d.collider.world))
+ const counter=lobby.find(d=>d.x>0)
+ assert.equal(counter.top.getWorldPosition(p.pos.clone()).z,counter.z)
+ assert.ok(!floors.valid(counter.x,counter.z,true))
+ const guard=guards.find(o=>o.hp)
+ guard.pos.set(counter.x,0,counter.z+1.17)
+ p.root.rotation.y=Math.PI
+ damage(p,guard,'내동댕이');step(28)
+ assert.ok(counter.collapsed&&!counter.collider.world&&floors.valid(counter.x,counter.z,true))
+ assert.ok(items.some(it=>it.coffee&&!it.full&&it.debris&&it.b))
+ assert.ok(items.some(it=>it.coffee&&it.full&&!it.b))
+ // The same meshes serve every floor. Damage belongs to the visited floor.
+ use();step();ride(3)
+ assert.ok(!meeting.collapsed&&meeting.collider.world&&!cafe.collapsed)
+ use();step();ride(2)
+ assert.ok(meeting.collapsed&&cafe.collapsed&&!meeting.collider.world)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | responders split, fetch separate desk objects and launch in turn',()=>{
+ const {state,counter,step,hit,until}=session(mobile)
+ counter()
+ const {kim,staff,waves,items}=state()
+ hit();until(()=>waves.stage===1)
+ const first=staff.filter(o=>o!==kim&&waves.group(o)===1)
+ const trips=new Map(),throws=new Map()
+ let close=false,walked=false
+ for(let n=0;n<395;n++){
+  step()
+  for(const o of first){
+   if(o.fetchItem&&!trips.has(o))trips.set(o,o.pos.clone())
+   if(o.holding&&trips.get(o)?.distanceTo(o.pos)>.7)walked=true
+   if(o.swing&&first.some(k=>k!==o&&(k.fetchItem||k.holding||k.throwTime)))close=true
+  }
+  for(const it of items)if(first.includes(it.thrower)&&!it.dropped&&it.b&&!throws.has(it.thrower))
+   throws.set(it.thrower,{at:state().elapsed,it})
+  if(throws.size===2)break
+ }
+ assert.ok(walked&&close,'a thrower leaves melee to seek a prop')
+ assert.equal(throws.size,2)
+ const [a,b]=throws.values()
+ assert.notEqual(a.it,b.it)
+ assert.ok(b.at-a.at>.7)
+})
+
+test('A single track intern rushes in, hits, disengages and switches hands in the 3F corridor',()=>{
+ const {state,counter,step,hit,until}=session(false)
+ counter();hit();until(()=>state().story.phase==='brawl')
+ const {staff,p}=state(),runners=staff.filter(o=>o.sprinter)
+ assert.equal(runners.length,1)
+ const runner=runners[0]
+ assert.equal(runner.name,'유 인턴')
+ p.pos.set(.22,0,-13.52)
+ const before=p.hp
+ let speed=0,retreat=0
+ const hands=new Set()
+ for(let i=0;i<145;i++){
+  const start=runner.pos.clone()
+  step()
+  if(!runner.swing)speed=Math.max(speed,runner.pos.distanceTo(start)/.033)
+  if(runner.swing)hands.add(runner.swing.side)
+  if(runner.passes===1&&!runner.swing)retreat=Math.max(retreat,runner.pos.distanceTo(p.pos))
+  if(hands.size===2&&p.hp<before)break
+ }
+ assert.ok(speed>6.6,'peak speed '+speed)
+ assert.ok(p.hp<before,'the actual strike should land')
+ assert.ok(retreat>1.45,'must leave close range '+retreat)
+ assert.equal(hands.size,2)
+})
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | equipped minigun, HUD, magazine and holster survive elevator trips',()=>{
+ const {state,step,headForLift,ride,use,until,byId,tap}=session(mobile)
+ headForLift();ride(7)
+ const {p,board}=state()
+ p.pos.set(0,0,board.weapon.position.z-.94);step(2)
+ use();step(10);state().lookDownAisle();step(2)
+ const model=p.gun
+ assert.ok(model&&p.muzzle)
+ const button=mobile?byId('jab'):state().canvas
+ const e={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button}
+ button.onpointerdown(e)
+ step(20)
+ const left=state().rounds
+ assert.ok(left>=66&&left<=70,'rounds after .66s '+left)
+ button.onpointerup(e)
+ p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
+ ride(5);step(6)
+ assert.equal(state().rounds,left)
+ assert.ok(state().gunMode&&p.gun===model&&p.gun.parent)
+ assert.equal(byId('aim').hidden,false)
+ button.onpointerdown(e);button.onpointerup(e);step(5)
+ assert.equal(state().rounds,left-1)
+ const toggle=()=>mobile?byId('sidearm').click():tap('KeyG')
+ toggle();step(4)
+ assert.ok(!state().gunMode&&!p.gun)
+ p.pos.set(0,0,-21.46);step(5)
+ p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
+ ride(1);step(5)
+ assert.ok(state().automatic&&!state().gunMode&&!p.gun)
+ toggle();step(16)
+ assert.ok(state().gunMode&&p.gun&&state().rounds===left-1)
 })

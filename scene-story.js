@@ -67,13 +67,13 @@ export function officeEscalation(){
    if(o.golf)continue
    o.incidentGroup=n
    if(o.count)continue
-   const delay=(n===3?.67:.28)*i
+   const delay=(n===3?.67:.44)*i
    o.count=1;o.join=true;o.flee=null;o.witness=null;o.lost=false;o.search=null
    if(o.seatBlend)o.riseAt=1.07+delay
    o.msg=i===0?line[n]:n===4?'여기 무슨 일이에요?':n===2?'야, 박 대리! 정신 차려요!':'너 거기 안 서?'
    o.time=2.85+delay;o.waveSpeakUntil=now+2.85+delay
    o.quietUntil=now+(n===3?2.05:1.32)+delay
-   o.nextRemark=now+5;o.nextShout=now+5;o.nextThrow=now+5.8+i*.65
+   o.nextRemark=now+5;o.nextShout=now+5;o.nextThrow=o.quietUntil+(i%2===1&&n!==2?0:3.7)
    o.cd=Math.max(o.cd||0,.48)
    if(n===2&&i===0)o.waveCoffee='seek'
    i++

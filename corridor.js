@@ -62,8 +62,10 @@ export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batc
  }
  const walls=[],fixtures=[]
  function solid(x,z,w,d,h=1){
-  fixtures.push([x,z,w,d,h])
+  const rect=[x,z,w,d,h]
+  fixtures.push(rect)
   b(shade,x,.007,z,3.15*w,1,3.25*d,ground)
+  return rect
  }
  function divider(x,z,w,d){walls.push([x,z,w,d,3.58])}
  const portals=[
@@ -203,6 +205,6 @@ export function buildCorridor({hall,mesh,oval,group,texture,steel,white,oak,batc
  label('↕','',1.95,1.306,-22.826,.191,.203,0,'#192830','#ecaf50')
  for(let q=0;q<4;q++)b(metal,0,.005,-23+q*.038,2.93,.011,.013)
  const interiors=rooms({hall,b,mesh,label,divider,solid,portals,chrome,white,led,batch})
- furnishSuites({hall,mesh,oval,group,steel,white,oak,texture,solid})
+ furnishSuites({hall,mesh,oval,group,steel,white,oak,texture,solid,batch})
  return {walls,fixtures,portals,panes,interiors}
 }

@@ -4,6 +4,7 @@ import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
 import {kickHeight,compression} from './npc-kick.js'
 import {golfFrame,clubHand} from './golf.js'
+import {minigunPose} from './minigun.js'
 import {clubPhase} from './club-combat.js'
 import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength,palmPad} from './contact.js'
 const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
@@ -284,7 +285,7 @@ export function createPose({p,dist,state}){
   else o.offset=0
   o.lastLift=lift
  }
- const freeRun=me&&!loaded&&!club&&!o.gun&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge
+ const freeRun=(me||o.sprinter&&!o.onWatch)&&!loaded&&!club&&!o.gun&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge
  const w=pace(o,dt,freeRun&&!swing&&!air&&!(o.hit>0)&&!guarded)
  const coast=w.stop?w.stop.stride*(1-ss(w.stop.age,.018,.252)):0
  const gait=max(o.stride||0,coast)*(1-ss(down,0,.12))*(1-ss(lift,0,.29))
@@ -913,7 +914,7 @@ export function createPose({p,dist,state}){
    arm.rotation.z+=j*.719*stagger
    elbow.rotation.x=lerp(elbow.rotation.x,-.49,stagger)
   }
-  if(o.gun&&!swing){
+  if(o.gun&&!o.gun.userData?.rotor&&!swing){
    const reach=j<0?draw:ss(draw,.25,1)
    arm.rotation.x=lerp(-.28,-1.31-o.kickback*.84,reach);arm.rotation.z=-j*lerp(.08,.31,reach)
    arm.rotation.y=-j*.37*(1-reach)
@@ -1002,6 +1003,7 @@ export function createPose({p,dist,state}){
   }
   l.curl?.()
  }
+ if(o.gun?.userData?.rotor)minigunPose(o,elapsed,dt,draw)
  if(down&&!o.tumble)knockdown(o,1.65-down)
  o.floor.position.set(o.pos.x,.009,o.pos.z)
  }

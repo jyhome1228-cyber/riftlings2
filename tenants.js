@@ -123,6 +123,7 @@ const captains=[null,
  ['chair','최종 결재권자']
 ]
 function rank(floor,i,name){
+ if(floor===3&&name==='유 인턴')return {sprinter:true,nickname:'육상부 출신',flying:false}
  if(i!==(floor===1?5:0))return
  const [boss,nickname]=captains[floor]
  return {boss,nickname,displayName:'◆ '+name,flying:boss==='striker'}

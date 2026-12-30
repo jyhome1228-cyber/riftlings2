@@ -129,8 +129,18 @@ export function meleeRack(scene,club,clubSpot){
   let best,near=Infinity
   for(const r of nearby){
    if(r.node.parent!==scene||!r.node.visible)continue
+   if(r.node===club){
+    // The shaft runs from the grip (local origin) to the iron head.
+    // Neither a stored floor location nor detaching a moving club is
+    // sufficient to make it collectible.
+    if(!club.userData.grounded||!club.children.some(m=>m.visible))continue
+    r.spot.set(.03,-.47,0).applyQuaternion(club.quaternion).add(club.position)
+    if(r.spot.y<0||r.spot.y>.68)continue
+    r.spot.y=0
+   }
    const d=pos.distanceToSquared(r.spot)
-   if(d>=near||d>=(range||(r.node===club?2.2:1.42))**2||!clear(pos,r.spot))continue
+   const reach=r.node===club?Math.min(range||.9,.9):range||1.42
+   if(d>=near||d>=reach*reach||!clear(pos,r.spot,r.node))continue
    best=r;near=d
   }
   return best
@@ -157,6 +167,7 @@ export function meleeRack(scene,club,clubSpot){
   const slope=node===club||node.userData.kind==='bat'?0:node.userData.kind==='mop'?.086:.142
   node.rotation.set(-PI/2-slope,angle,0,'YXZ')
   node.position.set(p.pos.x+dx*start,node===club?.036:node.userData.kind==='bat'?.058:.05,p.pos.z+dz*start)
+  node.userData.grounded=true
   enter(floor)
   return r
  }

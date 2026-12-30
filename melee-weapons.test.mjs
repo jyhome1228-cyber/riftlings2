@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createGolfClub,equipClub,playerSocket,leadSocket,golfFrame,clubHand} from './golf.js'
+import {createGolfClub,equipClub,restClub,unequipClub,playerSocket,leadSocket,golfFrame,clubHand} from './golf.js'
 import {createTool,meleeRack} from './melee-weapons.js'
 import {weaponSwing,weaponOffset,swingVictims} from './club-combat.js'
 import {strikeFeedback} from './impact.js'
@@ -21,6 +21,27 @@ function rig(){
  return {pos:root.position,body,torso,head,root,limbs}
 }
 const clear=()=>true
+test('An owned or detached iron has no pickup until it is placed on the active floor',()=>{
+ const scene=new T.Scene(),p=rig(),club=createGolfClub()
+ scene.add(p.root)
+ const rack=meleeRack(scene,club,new T.Vector3())
+ equipClub(club,p)
+ assert.equal(rack.closest(p.pos,clear),undefined)
+ unequipClub(club,scene)
+ club.position.set(0,.92,0)
+ assert.equal(rack.closest(p.pos,clear),undefined)
+ restClub(club,scene,0,.1)
+ assert.equal(rack.closest(p.pos,clear)?.node,club)
+ p.pos.z=-1
+ assert.ok(rack.closest(p.pos,clear,5)?.node!==club)
+ p.pos.z=0
+ equipClub(club,p)
+ rack.enter(2)
+ rack.drop(p,2,0,clear)
+ assert.equal(rack.closest(p.pos,clear)?.node,club)
+ rack.enter(3)
+ assert.equal(rack.closest(p.pos,clear),undefined)
+})
 test('Umbrella and mop can be picked back up after an elevator ride, alongside the original equipment',()=>{
  const scene=new T.Scene(),p=rig(),club=createGolfClub()
  scene.add(club,p.root)

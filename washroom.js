@@ -223,20 +223,14 @@ export function visitors(floor){
  seat:role==='seat'?{x,z,exitX:-5.87,exitZ:-20.25}:null}}).filter(o=>o.role!=='clean'||worker)
 }
 
-export function rally(staff,victim,now,props,clear){
+export function rally(staff,victim,now){
  const candidates=staff.filter(o=>o!==victim&&o.hp&&!o.count&&!o.down&&!o.role&&!o.reinforcement)
  candidates.sort((a,b)=>a.pos.distanceToSquared(victim.pos)-b.pos.distanceToSquared(victim.pos))
  const team=candidates.slice(0,4)
- const options=team.flatMap(o=>props.filter(it=>clear(o.pos,it.node.position)).map(it=>({o,it,d:o.pos.distanceTo(it.node.position)})))
- const best=options.sort((a,b)=>a.d-b.d)[0]
- if(best&&best.d<4.5){
-  best.o.fetchItem=best.it
-  best.o.fetchUntil=now+3.5
- }
  team.forEach((o,i)=>{
-  o.count=1;o.join=true;o.time=2.6;o.quietUntil=now+.32+i*.13;o.nextShout=now+4
+  o.count=1;o.join=true;o.time=2.6;o.quietUntil=now+.31+i*.26;o.nextShout=now+4
   o.msg=['너 뭐 하는 놈이야!','야! 저 사람 잡아!','우리 팀을 왜 때려?','다들 비켜 봐!'][i]
   if(o.seatBlend)o.riseAt=1.07+i*.12
-  o.nextThrow=now+(i<2?4:.65)
+  o.nextThrow=o.quietUntil+(i<2?2.4:0)
  })
 }

@@ -78,6 +78,7 @@ function detach(club){
 }
 export function unequipClub(club,scene){
  detach(club)
+ club.userData.grounded=false
  scene.attach(club)
 }
 export function restClub(club,scene,x,z){
@@ -89,9 +90,11 @@ export function restClub(club,scene,x,z){
  const bounds=new T.Box3().setFromObject(club,true)
  offset.set(.065,-.995,0).applyQuaternion(club.quaternion)
  club.position.set(x-offset.x,.005-bounds.min.y,z-offset.z)
+ club.userData.grounded=true
 }
 export function equipClub(club,actor){
  detach(club)
+ club.userData.grounded=false
  actor.root.add(club)
  actor.club=club
  owner.set(club,actor)

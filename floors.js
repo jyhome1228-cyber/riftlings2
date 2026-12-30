@@ -4,6 +4,7 @@ import {pane,castGlass} from './glass.js'
 import {glazing} from './surfaces.js'
 import * as T from 'three'
 import {buildCorridor} from './corridor.js'
+import {fitDesk} from './workstation.js'
 import {dressLift,elevator} from './lift.js'
 import {departments} from './tenants.js'
 
@@ -40,7 +41,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  }
  l(oak,j*3.8,.51,-22,3,1.02,1.05)
  l(steel,j*3.8,1.06,-22,3.15,.095,1.18)
- solids.push([j*3.8,-22,1.56,.58])
+ solids.push([j*3.8,-22,1.56,.58,1.108])
  for(let k=-3;k<=3;k++)l(steel,j*3.8+k*.4,.52,-21.46,.019,1,.02)
  }
  c(steel,0,-.035,-14.7,3.2,.07,3.4);c(steel,0,3.15,-14.7,3.2,.1,3.4)
@@ -50,7 +51,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  for(let i=-7;i<=7;i++){l(steel,i,.002,-24,.012,.004,15.2);l(steel,0,.002,-24+i,15,.004,.012);if(i!==4)l(0x192634,i,.36,-31.5,.057,6.8,.1)}
  for(let x=-6;x<=6;x+=2)l(light,x,3.72,-24,.064,.05,14)
  sign(lobby,'SECURITY   DESK',0,2.86,-30,4.6,.78)
- l(steel,0,.68,-29,4.1,1.36,.8);solids.push([0,-29,2.05,.4])
+ l(steel,0,.68,-29,4.1,1.36,.8);solids.push([0,-29,2.05,.4,1.43])
  l(oak,0,1.39,-29,4.25,.08,1)
  for(let x of [-1,1])l(0x131825,x,1.66,-29,.68,.43,.075)
  const updateLift=dressLift({cab,hall,lobby,mesh,doors,steel,white,oak,departments})
@@ -58,7 +59,15 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  const frontage=glazing()
  for(let i=-7;i<7;i++)if(i!==3&&i!==4)panes.push(pane({parent:lobby,material:frontage,x:i+.5,y:1.87,z:-31.515,width:.95,height:3.7,exterior:true}))
  const panels=[...panes.filter(p=>p.rect).map(p=>p.rect),...portals.flatMap(d=>d.stiles)]
- for(const r of solids)r[1]+=liftZ
+ for(const r of solids){
+  const [x,z,w,d]=r
+  r[1]+=liftZ
+  if(w<=1)continue
+  // dressLift adds the countertop terminals, plants and card readers.
+  const pieces=lobby.children.filter(m=>m.isMesh&&m.position.y>.01&&m.position.y<2.35&&
+   Math.abs(m.position.x-x)<w+.1&&Math.abs(m.position.z-z)<d+.1)
+  fitDesk(r,lobby,pieces,batch,'lobby',z)
+ }
  lobby.position.z=cab.position.z=liftZ
  for(const item of doors)item.door.position.z+=liftZ
  for(const g of [hall,lobby,cab]){
@@ -82,7 +91,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  // position. Runtime movement always obeys the animated collision boxes.
  const leaves=new Set([...cabinDoors,...portals.flatMap(d=>[...d.rectangles,...d.stiles])])
  const planned=blockers.filter(b=>!leaves.has(b))
- const inside=(r,x,z,pad)=>!r.pane?.broken&&Math.abs(x-r[0])<r[2]+pad&&Math.abs(z-r[1])<r[3]+pad
+ const inside=(r,x,z,pad)=>!r.pane?.broken&&!r.station?.collapsed&&Math.abs(x-r[0])<r[2]+pad&&Math.abs(z-r[1])<r[3]+pad
  const car=elevator()
  function animate(dt,p,sound,crowd=[],grounded=true,blocked){
   for(const door of portals){

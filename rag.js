@@ -3,7 +3,11 @@ import {Vector3,Quaternion} from 'three'
 const world=new P.World({gravity:new P.Vec3(0,-9.81,0),allowSleep:true})
 world.solver.iterations=16
 world.defaultContactMaterial.friction=.68
-const parts=[],joints=[]
+// Settle an entire skeleton at once. Sleeping a single limb while an
+// adjacent joint is still under tension makes Cannon wake it repeatedly.
+const falls=new Set()
+const step=1/90
+const rotation=new Quaternion(),parentRotation=new Quaternion(),offsetWorld=new Vector3()
 function block(x,y,z,w,h,d){
  const body=new P.Body({shape:new P.Box(new P.Vec3(w,h,d)),position:new P.Vec3(x,y,z)})
  world.addBody(body)
@@ -13,7 +17,11 @@ const doorBodies=[]
 export function prepare(blocks,solids,moving,items=[],windows=[]){
  block(9,-.12,-33,19,.12,41)
  block(0,-.12,-110,10,.12,36)
- for(const [x,z,w,d,height=1.08] of solids)block(x,height*.5,z,w,height*.5,d)
+ for(const r of solids){
+  const [x,z,w,d,height=1.08]=r
+  const b=block(x,height*.5,z,w,height*.5,d)
+  if(r.station){r.station.collider=b;b.station=r.station}
+ }
  for(const rect of moving){
   const [x,z,w,d,height]=rect
   const b=new P.Body({type:P.Body.KINEMATIC,shape:new P.Box(new P.Vec3(w,height*.5,d)),position:new P.Vec3(x,height*.5,z)})
@@ -54,11 +62,17 @@ export function prepare(blocks,solids,moving,items=[],windows=[]){
 }
 export function collapse(o,a,speed=1){
  o.root.updateMatrixWorld(true)
+ const parts=[],joints=[]
+ o.settled=false
+ falls.add({actor:o,parts,joints,start:world.stepnumber,quietSince:null})
  const q=new Quaternion(),v=new Vector3()
  function link(node,center,size,mass,parent,angle=1,twist=.45){
  const rot=node.getWorldQuaternion(q),offset=new Vector3(...center)
  const pos=node.getWorldPosition(v).add(offset.clone().applyQuaternion(rot))
- const b=new P.Body({mass,shape:new P.Box(new P.Vec3(...size)),linearDamping:.19,angularDamping:.45,sleepTimeLimit:.6,sleepSpeedLimit:.28})
+ // Keep furniture, panes, thrown props and the ground solid. Never resolve
+ // limb-vs-limb penetrations (especially two knockouts in the same pile).
+ const b=new P.Body({mass,shape:new P.Box(new P.Vec3(...size)),collisionFilterGroup:2,collisionFilterMask:1,
+  linearDamping:.24,angularDamping:.54,sleepTimeLimit:.6,sleepSpeedLimit:.28})
  b.position.copy(pos);b.quaternion.copy(rot);world.addBody(b)
  b.velocity.set(Math.sin(a)*speed,.17,Math.cos(a)*speed)
  if(parent){
@@ -81,10 +95,15 @@ export function collapse(o,a,speed=1){
  }
  chest.applyImpulse(new P.Vec3(Math.sin(a)*43,6,Math.cos(a)*43),new P.Vec3(.1,.19,.02))
 }
-export function clearRagdolls(){
+function retire(fall){
+ const {parts,joints,actor}=fall
  for(const joint of joints)world.removeConstraint(joint)
  for(const {b} of parts)retrieve(b)
- joints.length=parts.length=0
+ actor.settled=true
+ falls.delete(fall)
+}
+export function clearRagdolls(){
+ for(const fall of falls)retire(fall)
 }
 export function restoreBody(b){
  if(b&&!b.world)world.addBody(b)
@@ -103,12 +122,28 @@ export function syncPanels(){
 }
 export function simulate(dt){
  syncPanels()
- world.step(1/90,dt,7)
- for(const {node,b,offset} of parts){
- const q=new Quaternion().copy(b.quaternion)
- node.position.copy(b.position).sub(offset.clone().applyQuaternion(q))
- node.parent.worldToLocal(node.position)
- node.quaternion.copy(node.parent.getWorldQuaternion(new Quaternion()).invert().multiply(q))
+ world.step(step,dt,7)
+ for(const fall of falls){
+  // Count completed physics ticks, not wall time. A slow rendering frame
+  // must not freeze an actor mid-fall before the solver catches up.
+  const age=(world.stepnumber-fall.start)*step
+  let quiet=age>=.52
+  for(const {node,b,offset} of fall.parts){
+   rotation.copy(b.quaternion)
+   node.position.copy(b.position).sub(offsetWorld.copy(offset).applyQuaternion(rotation))
+   node.parent.worldToLocal(node.position)
+   node.quaternion.copy(node.parent.getWorldQuaternion(parentRotation).invert().multiply(rotation))
+   if(b.velocity.lengthSquared()>.035||b.angularVelocity.lengthSquared()>1)quiet=false
+   if(age>.68){
+    b.linearDamping=.91
+    b.angularDamping=.98
+   }
+  }
+  if(!quiet)fall.quietSince=null
+  else fall.quietSince??=age
+  // Publish the final local transforms before detaching the solver. These
+  // same transforms are cached on the floor and reused on the next visit.
+  if(age>=1.48||quiet&&age-fall.quietSince>=.14)retire(fall)
  }
 }
 // Capture contacts during the solver pass. The caller may safely change

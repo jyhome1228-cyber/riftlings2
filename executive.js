@@ -1,19 +1,22 @@
 import * as T from 'three'
+import {fitDesk} from './workstation.js'
+import {createMinigun} from './minigun.js'
 import {Body,Box,Vec3} from 'cannon-es'
 import {restoreBody,retrieve} from './rag.js'
 
 // The upper floors share their elevator, corridor and glazing. Only 7F
 // trades the open studio (including its physics bodies) for this suite.
-export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel,white,windows=[]}){
+export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel,white,windows=[],onDesk}){
  const root=group(scene),weapon=group(root,0,.453,4.38)
  const anchors=windows.map(({anchor})=>[anchor,anchor.parent])
  const fixtures=[]
- let active=false,built=false,challenged=false
+ let active=false,built=false,challenged=false,desk
  root.visible=false
  function solid(x,z,w,d,h){
   fixtures.push({rect:[x,z,w/2,d/2,h],collider:new Body({
    shape:new Box(new Vec3(w/2,h/2,d/2)),position:new Vec3(x,h/2,z)
   })})
+  return fixtures[fixtures.length-1]
  }
  function build(){
   const shell=group(root),furniture=group(root)
@@ -84,6 +87,7 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
   f(brass,0,2.56,7.746,3.85,1.35,.023)
   plaque('대표이사실','N I N E    /    E X E C U T I V E    O F F I C E',0,2.56,7.73,3.81,1.3)
   // Executive desk, leather writing pad, name plate and chair.
+  const start=furniture.children.length
   f(walnut,0,.382,4.94,3.63,.734,.42)
   for(let i=-24;i<=24;i++)if(Math.abs(i)>10)f(wood,i*.073,.395,4.358,.055,.68,.038)
   f(brass,0,.08,4.35,3.61,.032,.075)
@@ -96,6 +100,7 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
    f(i%2?leather:ink,1.33,.864+i*.067,4.85,.336,.064,.44)
    f(white,1.33,.864+i*.067,4.841,.32,.045,.44)
   }
+  const tabletop=furniture.children.slice(start)
   f(steel,0,.105,6.26,.55,.052,.55,rod)
   f(brass,0,.31,6.26,.093,.37,.093,rod)
   f(leather,0,.52,6.26,.75,.16,.66)
@@ -104,21 +109,20 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
    f(brass,s*.384,.64,6.26,.045,.38,.043)
    f(leather,s*.384,.82,6.26,.095,.066,.5)
   }
-  solid(0,4.91,3.85,1.29,.833);solid(0,6.28,.84,.75,1.49)
+  desk=solid(0,4.91,3.85,1.29,.833);solid(0,6.28,.84,.75,1.49)
   // Recessed equipment shelf between the desk pedestals.
+  const shelf=furniture.children.length
   f(ink,0,.45,4.697,1.51,.54,.043)
   f(wood,0,.19,4.5,1.54,.058,.47)
   f(glow,0,.691,4.48,1.39,.017,.09)
   for(const j of [-1,1])f(brass,j*.733,.45,4.46,.026,.481,.31)
-  const part=(...args)=>mesh(weapon,...args)
-  part(ink,0,0,0,.61,.154,.123)
-  part(leather,.399,-.031,0,.26,.139,.092)
-  part(steel,-.431,.016,0,.322,.061,.061)
-  part(ink,-.602,.016,0,.076,.082,.084)
-  part(steel,-.061,-.144,0,.188,.163,.151)
-  part(ink,.17,-.115,0,.074,.126,.079).rotation.z=.22
-  for(let i=0;i<7;i++)part(brass,-.208+.032*i,.015,-.064,.013,.07,.012)
-  part(ink,.01,.103,0,.15,.056,.051)
+  tabletop.push(...furniture.children.slice(shelf))
+  Object.assign(desk,fitDesk(desk.rect,furniture,tabletop,batch,'suite'),{finish:wood})
+  desk.collider.station=desk
+  // Never bury the mission pickup under the fallen worktop.
+  desk.onBreak=()=>weapon.position.set(0,.26,3.79)
+  onDesk?.(desk)
+  weapon.add(createMinigun(true))
   for(const g of [shell,furniture,weapon]){
    batch(g)
    g.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=g!==shell}})
@@ -128,7 +132,7 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
  function setEnabled(list,enable){
   for(const d of list){
    d.inactive=!enable
-   if(enable){
+   if(enable&&!d.collapsed){
     if(!d.collapsed&&!blocks.includes(d.rect))blocks.push(d.rect)
     restoreBody(d.collider)
    }else{
@@ -177,10 +181,11 @@ export function executiveSuite({scene,mesh,group,batch,blocks,stations,oak,steel
  function mission(staff,p,found){
   if(!active||!p.hp)return ''
   const alive=staff.filter(o=>o.hp).length
+  const broken=desk.level===2
   if(!alive)return found?'승강기로 돌아가 1층 로비로 이동하세요':'대표이사 책상 앞에서 기관총을 챙기세요'
   if(!challenged)return '복도 끝 대표이사실로 들어가세요'
-  if(!found&&near(p.pos))return '대표이사 책상 아래 · 기관총 챙기기'
-  return '이사회  '+alive+'명 남음'+(found?'':'   ·   창가 책상 아래 기관총')
+  if(!found&&near(p.pos))return (broken?'책상 잔해 앞':'대표이사 책상 아래')+' · 기관총 챙기기'
+  return '이사회  '+alive+'명 남음'+(found?'':broken?'   ·   잔해 앞 기관총':'   ·   창가 책상 아래 기관총')
  }
  return {root,weapon,enter,update,near,mission}
 }

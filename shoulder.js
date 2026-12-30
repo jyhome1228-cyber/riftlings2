@@ -3,10 +3,10 @@ const {sin,cos,tan}=Math
 // The camera knows about the controls and obstructions, never the opponent,
 // striking hand, animation progress or impulse. Heading remains independent
 // of where the character aims his hands, even very close to a wall.
-export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, gun, clip, cabinetClip, motion){
+export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, gun, clip, cabinetClip, motion, heavy=false){
  const portrait=camera.aspect<.8
  const ordinary=!riding&&!gun&&!seat&&(carZ> -12.4||carZ< -17.4)&&motion
- const side=(riding?0:MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat))+(ordinary?motion.side*(portrait?.62:1):0)
+ const side=(riding?0:heavy?(portrait?.39:.57):MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat))+(ordinary?motion.side*(portrait?.62:1):0)
  const anchor=player.clone().setY(1.31-.105*seat+(ordinary?motion.up:0))
  const shoulder=anchor.clone()
  shoulder.x+=cos(yaw)*side
