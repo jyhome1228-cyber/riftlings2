@@ -4,18 +4,25 @@
 import * as T from 'three'
 import {form} from './detail.js'
 const {smoothstep:ss}=T.MathUtils
-const {exp,abs,sin,cos}=Math
+const {exp,abs,sin,cos,sqrt}=Math
 const bell=(x,w)=>exp(-((x/w)**2))
 export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
  const cut=abs(joint.position.y),leg=kind==='leg'
- const rows=lower.filter(r=>r[0]<-.003).map(([y,w,d,z=0,x=0,f=0])=>[y-cut,w*width,d*width,z,x*side,f])
- rows.push(...upper.filter(r=>r[0]>=-cut).map(([y,w,d,z=0,x=0,f=0])=>[y,w*width,d*width,z,x*side,f]))
+ const raw=lower.filter(r=>r[0]<-.003).map(([y,w,d,z=0,x=0,f=0])=>[y-cut,w*width,d*width,z,x*side,f])
+ raw.push(...upper.filter(r=>r[0]>=-cut).map(([y,w,d,z=0,x=0,f=0])=>[y,w*width,d*width,z,x*side,f]))
+ // Extra samples in areas that fold in a deep kneel or elbow bend.
+ const rows=[]
+ for(let k=0;k<raw.length-1;k++){
+  const a=raw[k],b=raw[k+1],n=Math.max(1,Math.ceil((b[0]-a[0])/.022))
+  for(let j=0;j<n;j++)rows.push(a.map((v,c)=>T.MathUtils.lerp(v,b[c],j/n)))
+ }
+ rows.push(raw.at(-1))
  const temp=new T.Group()
  const swivel=leg?.088:.069
  const seam=(y,s,c)=>{
   const h=bell(y+cut,swivel)
-  const rib=h*(.0018*sin((y+cut)*115+2.7*s*side)+.0015*cos((y+cut)*78-2.5*c))
-  const crease=leg?.0036*(1-h)*Math.pow(abs(c),18):.0008*(1-h)*Math.pow(abs(s),12)
+  const rib=h*(.0022*sin((y+cut)*115+2.7*s*side)+.0017*cos((y+cut)*78-2.5*c))+.0012*(1-h)*sin(y*86+s*side*5)
+  const crease=leg?.0048*(1-h)*Math.pow(abs(c),18):.0012*(1-h)*Math.pow(abs(s),12)
   return [rib,crease]
  }
  const shape=form(temp,material,rows,20,seam).geometry
@@ -33,18 +40,41 @@ export function fittedShell(parent,joint,material,upper,lower,side,width,kind){
  shape.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
  shape.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
  shape.setAttribute('color',new T.BufferAttribute(rgb,3))
+ // Two opposed cloth-compression morphs, driven by the real hinge
+ // axis. Fold crests only appear inside a bent joint, and fade as
+ // the arm or knee straightens. Skinning weights stay unchanged.
+ shape.morphTargetsRelative=true
+ shape.morphAttributes.position=[-1,1].map(sign=>{
+  const a=new Float32Array(n*3)
+  for(let k=0;k<n;k++){
+   const y=p.getY(k),x=p.getX(k),z=p.getZ(k)
+   const radius=Math.max(.008,sqrt(x*x+z*z)),s=x/radius,c=z/radius
+   const zone=bell(y+cut,swivel*.87)
+   const compress=ss(c*sign,-.12,.72)
+   const ridge=(leg?.0069:.0057)*zone*compress*
+    (.32+.68*cos((y+cut)*(leg?132:168)+s*side*3.6))
+   a[3*k]=s*ridge;a[3*k+1]=.0025*zone*compress*sin((y+cut)*114+3*s*side)
+   a[3*k+2]=c*ridge
+  }
+  return new T.BufferAttribute(a,3)
+ })
  const mesh=new T.SkinnedMesh(shape,material)
  mesh.name=leg?'Tailored trouser leg':'Tailored sleeve'
  const root=new T.Bone(),hinge=new T.Bone()
  mesh.add(root);root.add(hinge);hinge.position.copy(joint.position)
  mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton([root,hinge]))
  mesh.frustumCulled=false
+ const axis=new T.Vector3()
  parent.add(mesh)
  // Ragdolls and pose overrides can move a joint after the ordinary
  // animation pass. Always take the actual pose at world transform time.
  const update=mesh.updateMatrixWorld
  mesh.updateMatrixWorld=function(force){
   hinge.position.copy(joint.position);hinge.quaternion.copy(joint.quaternion)
+  axis.set(0,-1,0).applyQuaternion(joint.quaternion)
+  const compression=ss(1+axis.y,.035,.7)
+  mesh.morphTargetInfluences[0]=compression*ss(-axis.z,-.05,.48)
+  mesh.morphTargetInfluences[1]=compression*ss(axis.z,-.05,.48)
   update.call(this,force)
  }
  return mesh

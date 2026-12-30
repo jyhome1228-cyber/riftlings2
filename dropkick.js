@@ -105,6 +105,7 @@ function brace(o,l,t,w,roll,rise){
  const lead=j===1
  const brace=ss(t,lead?.366:.417,lead?.675:.724)
  const gather=ss(t,lead?.928:.91,lead?1.147:1.189)
+ const trail=pulse(t,.978,1.159,1.397)
  const sweep=pulse(t,.026,.317,.63)
  const gatherArm=pulse(t,.015,lead?.122:.158,hit-.026)
  // The arm on the landing side opens first. Keep the opposite arm
@@ -113,7 +114,7 @@ function brace(o,l,t,w,roll,rise){
  palm.copy(arm.position).applyQuaternion(q.copy(inverse).invert()).add(o.body.position)
  palm.x=lerp(palm.x+j*(.113+(lead?.283:.128)*sweep-.032*gatherArm),j*(.484-.184*gather),brace)
  palm.y=lerp(palm.y-.304+(lead?.137:.429)*sweep+.061*gatherArm,riseHand+.865*rise,brace)
- palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep,-.367+(lead?.29:.631)*gather,brace)
+ palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep,-.367+(lead?.29:.631)*gather+(lead?.018:-.034)*trail,brace)
  palm.sub(o.body.position).applyQuaternion(inverse)
  const radius=palm.distanceTo(arm.position)
  if(radius>.474)palm.sub(arm.position).setLength(.474+.105*Math.tanh((radius-.474)/.105)).add(arm.position)
@@ -147,6 +148,7 @@ export function divePose(o){
  const chamber=pulse(t,.05,.18,hit)
  const cart=pulse(t,.02,.138,hit-.022)
  const riseTurn=pulse(t,.94,1.167,1.405)
+ const settle=pulse(t,1.055,1.224,1.465)
  const drive=ss(t,.152,hit)*(1-ss(t,hit+.014,.558))
  // Cache the shoe's destination in the actor frame before the victim
  // launches. Never stretch the thigh or chase a receding body.
@@ -167,10 +169,10 @@ export function divePose(o){
   .828-.105*push+.326*(1-(1-u)**2)
  const y=y0-(peak-.18)*clamp((t-hit)/(land-hit),0,1)**2+.052*bounce+.178*curl+.534*rise
  const z=.06*reach-.131*smack+.108*rise
- body.position.lerp(palm.set(.077*roll+.021*cart,y,z-.025*cart),w)
- rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.065*braceSide+.035*cart,w)
+ body.position.lerp(palm.set(.077*roll+.021*cart+.023*settle,y+.012*settle,z-.025*cart),w)
+ rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.065*braceSide+.035*cart-.032*settle,w)
  rotate(torso,.194+.225*push-1.503*reach-.181*smack+.139*bounce+2.029*curl-.539*rise,
-  .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart,w)
+  .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart+.028*settle,w)
  rotate(head,-.074+.763*reach-.369*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
  // Tighten the hip/thigh alignment for unusually tall or low targets.
  ankle.set(0,soleY,soleZ).applyQuaternion(q.setFromEuler(e.set(-1.405,-.053,0,'YXZ')))

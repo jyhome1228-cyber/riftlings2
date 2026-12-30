@@ -28,15 +28,17 @@ export function hookChain(o,t,j,goal){
  const chest=pulse(t,.156,.394,.623)
  const follow=pulse(t,.41,.545,.751)
  const recoil=pulse(t,.534,.628,.723)
+ const release=pulse(t,.435,.565,.709)
  const {body,torso,head}=o
  body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil)
  body.position.y-=.047*load+.021*drive+.021*follow
+ body.position.y+=.007*release
  body.position.z+=.032*drive-.026*load+.018*follow
  body.rotation.y+=j*(.098*load-.136*drive+.087*recoil)
  torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil)
  torso.rotation.z+=j*(.124*load+.134*chest+.083*follow+.063*recoil)
- torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil
- head.rotation.x+=.073*chest-.041*follow
+ torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil+.022*release
+ head.rotation.x+=.073*chest-.041*follow-.016*release
  head.rotation.z-=j*(.122*load-.132*chest+.094*recoil)
  head.rotation.y-=j*(.184*load-.117*drive-.112*chest-.09*follow+.135*recoil)
  // Shorten the wind-through against an upraised guard. Leave space for
@@ -50,7 +52,7 @@ export function hookChain(o,t,j,goal){
  const reach=pulse(t,.188,.43,.714)
  for(const l of o.limbs){
   const active=l.j===j
-  clavicle(l,active?.043*reach-.014*load:.013*load+.004*chest,
+  clavicle(l,active?.043*reach-.014*load-.006*release:.013*load+.004*chest+.005*release,
    active?.054*reach-.029*load-.012*recoil-.026*crowd:.022*load-.024*chest+.023*follow)
  }
 }
@@ -93,7 +95,7 @@ export function arcHook(o,l,t,point){
  const {arm,elbow,hand,j,fingers}=l
  const engage=ss(t,.006,.248)*(1-ss(t,.46,.707))
  if(!engage)return
- const rotate=pulse(t,.135,.389,.551)
+ const rotate=pulse(t,.135,.389,.566)
  const load=pulse(t,0,.171,.427)
  const retract=ss(t,.43,.59)
  const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
@@ -102,7 +104,7 @@ export function arcHook(o,l,t,point){
  aim.copy(jaw)
  aim.x+=j*(.178+.172*load)
  aim.y-=.064+.022*load
- aim.z+=.251-.061*load
+ aim.z+=.251-.061*load+.018*pulse(t,.465,.603,.70)
  if(strike){
   o.root.worldToLocal(pole.copy(point))
   const sweep=(.43-t)*1.81*pulse(t,.182,.387,.594)
@@ -112,7 +114,7 @@ export function arcHook(o,l,t,point){
   aim.lerp(pole,strike)
  }
  aim.sub(o.body.position).applyQuaternion(armSpace)
- pole.set(j*(.38+.86*rotate),-.999+.984*rotate,-.191+.099*rotate).applyQuaternion(armSpace)
+ pole.set(j*(.38+.86*rotate),-.999+.984*rotate,-.191+.099*rotate+.046*pulse(t,.46,.575,.70)).applyQuaternion(armSpace)
  bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,engage)
  hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*.57*rotate,engage)
  fingers.rotation.z=MathUtils.lerp(fingers.rotation.z,-j*2.25,engage)
@@ -125,6 +127,7 @@ export function kickChain(o,t,j,knee){
  const gather=pulse(t,0,.125,.307)
  const thrust=pulse(t,.172,.433,.656)
  const catchFoot=pulse(t,.617,.769,.981)
+ const recover=pulse(t,.56,.716,.956)
  const amount=knee?.56:1
  body.position.x-=j*amount*(.023*gather+.027*thrust-.017*catchFoot)
  body.position.y-=.036*gather+.038*catchFoot
@@ -132,10 +135,10 @@ export function kickChain(o,t,j,knee){
  body.rotation.y+=j*amount*(.097*gather-.156*thrust+.064*catchFoot)
  body.rotation.z-=j*amount*(.091*thrust-.039*catchFoot)
  torso.rotation.y+=j*amount*(.27*pulse(t,.24,.467,.716)-.094*gather)
- torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot)
+ torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot-.026*recover)
  for(const l of o.limbs){
   const same=l.j===j
-  clavicle(l,.012*gather+(same?-.023:.021)*thrust,
+  clavicle(l,.012*gather+(same?-.023:.021)*thrust+(same?.009:-.006)*recover,
    (same?.029:-.012)*gather+(same?-.049:.042)*thrust)
  }
 }
@@ -152,11 +155,13 @@ export function clubChain(o,t,style){
  const carry=pulse(t,.43,top?.563:full?.684:.624,full?.963:.886)
  const brake=pulse(t,full?.793:.673,full?.87:.782,full?.982:.909)
  const turn=side*(carry-back)
+ const unwind=full?pulse(t,.58,.754,.972):0
  body.position.y+=top?.016*back-.037*carry:-.053*back-.043*carry
  body.position.z-=.044*back-.056*carry+.027*brake
  body.position.x+=(top?.008:.031)*turn
  body.rotation.z+=(top?.033:.107)*turn
  head.rotation.z-=(top?.027:.083)*turn
+ head.rotation.y+=side*.043*unwind
  for(const l of o.limbs){
   const across=l.j*turn
   clavicle(l,.009*drive+(top?.033*back:.014*across)-.011*carry,

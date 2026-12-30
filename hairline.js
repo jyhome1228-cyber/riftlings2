@@ -6,7 +6,7 @@ export function hairStyle(i,elder=false){
  if(elder)return {part:1,level:.218,temple:.012,height:.294,volume:.005,fade:.014}
  const n=i%8
  return [
-  {part:-1,level:.224,temple:.046,height:.28,volume:-.002,fade:.041},
+  {part:-1,level:.205,temple:.011,height:.296,volume:.010,fade:.016},
   {part:1,level:.229,temple:.029,height:.287,volume:.005,fade:.034},
   {part:-1,level:.19,temple:.027,height:.288,volume:.006,fade:.026},
   {part:1,level:.205,temple:.006,height:.296,volume:.003,fade:.01},
@@ -21,7 +21,8 @@ export function hairHeight(angle,i,elder=false,style=hairStyle(i,elder)){
  // The recession at either temple creates a softer, irregular M-shaped
  // silhouette, alongside the central part and short sideburns.
  const temple=bell(a-.86,.31),burn=bell(a-1.32,.116)
- return .141+(style.level-.141)*front+style.temple*temple-.054*back-.021*burn+
+ const swept=i===0&&!elder?.008*bell(angle+.42,.29)-.006*bell(angle-.41,.34):0
+ return .141+(style.level-.141)*front+style.temple*temple-.054*back-.021*burn+swept+
   .007*style.part*sin(2*angle)*front+.007*bell(angle-.53*style.part,.12)+
   .0017*sin(27*angle+i)+.0012*cos(44*angle-2*i)+(elder?.041*back:0)
 }

@@ -32,10 +32,10 @@ function finish(kind,s,t){
    const rib=sin(48*(u-v)+.43*slub)
    const pin=Math.max(0,cos(25*u+.08*sin(3*v)))**8
    const strand=fibres[x]-.5
-   const value=214+11*rib+8*strand+19*pin+19*d+5*slub
+   const value=216+7*rib+7*strand+10*pin+12*d+5*slub
    a[k]=value-2*pin;a[k+1]=value;a[k+2]=value+4*pin
-   h[i]=.137*rib+.081*slub+.074*strand+.08*pin+.096*d
-   rough[i]=.88+.046*slub-.058*pin+.064*d-.043*rib
+   h[i]=.12*rib+.084*slub+.054*strand+.049*pin+.079*d
+   rough[i]=.88+.056*slub-.04*pin+.078*d-.048*rib
   }else if(hair){
    // Part-directed strand clusters. Rougher roots break the continuous
    // highlight into locks without a second anisotropic specular pass.
@@ -43,20 +43,22 @@ function finish(kind,s,t){
    const f=sweep/turn,j=floor(f),p=f-j
    const strand=(1-p)*fibres[j&255]+p*fibres[(j+1)&255]-.5
    const lock=sin(12*sweep+.82*sin(2*v))+.43*cos(23*sweep+v)
-   const shine=sin(63*sweep)
-   const value=157+91*strand+33*lock+23*shine+24*d
+   const shine=sin(79*sweep+.11*sin(3*v))
+   const value=154+92*strand+26*lock+18*shine+13*d
    a[k]=value+3;a[k+1]=value;a[k+2]=value-2
-   h[i]=.296*strand+.153*lock+.098*shine+.062*d
-   rough[i]=.82-.078*lock-.108*strand+.075*cos(v)-.036*shine
+   h[i]=.34*strand+.127*lock+.083*shine+.045*d
+   rough[i]=.85-.075*lock-.126*strand+.069*cos(v)-.036*shine
   }else{
    // Shallow dermal grain and sparse pore depressions, with warmth
    // changing at a much greater wavelength than surface relief.
-   const pore=Math.max(0,1-9*random())**2
+   const pore=Math.max(0,1-7.5*random())**2
    const blood=sin(4*u+sin(3*v))+cos(7*v+sin(5*u))+.57*sin(11*u-9*v)
-   const value=238+17*d-29*pore
-   a[k]=value+3*blood;a[k+1]=value-3*blood;a[k+2]=value-2*blood
-   h[i]=.103*d-.265*pore+.036*sin(27*u+19*v)
-   rough[i]=.883+.098*d+.075*pore+.028*blood
+   const mottle=.7*sin(12*u+1.8*cos(6*v))+.46*cos(15*v+sin(8*u))
+   const creases=sin(19*u+11*v+1.8*sin(3*u-2*v))*sin(25*v-7*u)
+   const value=236+12*d-24*pore+3.6*mottle
+   a[k]=value+3.2*blood;a[k+1]=value-2.7*blood+1.4*mottle;a[k+2]=value-2.8*blood
+   h[i]=.094*d-.315*pore+.046*creases+.025*mottle
+   rough[i]=.831+.123*d+.093*pore+.043*blood+.039*mottle
   }
   a[k+3]=255
  }

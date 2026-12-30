@@ -10,7 +10,7 @@ const soles=new T.MeshLambertMaterial({color:0x101317})
 const thread=new T.MeshPhongMaterial({color:0x242326,shininess:16,specular:0x3e3b33})
 const horn=new T.MeshPhongMaterial({color:0x26232a,shininess:23,specular:0x827567})
 const shade=new T.MeshLambertMaterial({color:0x171a20,side:T.DoubleSide})
-const shades=[0xe2aa88,0xcc9576,0xeabc9f,0xe3a68c,0xd79c75,0xc48768,0xe1ac92,0xc39278]
+const shades=[0xdab19a,0xc49b80,0xe1bba4,0xdcb09b,0xd2a184,0xbf9076,0xe0bda8,0xc49b86]
 const hair=[0x211d20,0x443c39,0x322521,0x2a2220,0x413634,0x29201f,0x332424,0x302c2c]
 const ties=[0x324873,0x662f39,0x30394c,0x684546,0x2b4355,0x713b34,0x3e4940,0x2d384d]
 
@@ -80,11 +80,11 @@ function tails(torso,suit,profile){
 function jacket(torso,suit,skin,shirt,tie,waist,chest,oval,elder){
  const profile=[
   [-.058,.199*waist,.135],[-.057,.205*waist,.148],[-.047,.207*waist,.149],
-  [.014,.199*waist,.144],[.091,.177*waist,.135],[.168,.158*waist,.123],
-  [.193,.16*waist,.125],[.202,.162*waist,.126],[.219,.169*waist,.129],
-  [.282,.182*chest,.141],[.343,.196*chest,.149],[.374,.201*chest,.15],[.426,.205*chest,.146],
-  [.479,.212,.132],[.506,.221,.12],[.531,.214,.108],[.552,.187,.098],
-  [.565,.144,.092],[.579,.103,.081],[.587,.068,.071]
+  [.014,.193*waist,.142],[.091,.175*waist,.139],[.168,.165*waist,.132],
+  [.193,.166*waist,.132],[.202,.167*waist,.133],[.219,.171*waist,.136],
+  [.282,.185*chest,.147],[.343,.199*chest,.152],[.374,.206*chest,.157],[.426,.209*chest,.151],
+  [.479,.216,.137,-.006],[.506,.214,.124,-.006],[.531,.203,.108,-.009],[.552,.177,.096,-.009],
+  [.565,.13,.087,-.008],[.579,.095,.078,-.007],[.587,.063,.066,-.007]
  ]
  if(elder)for(const row of profile){
   row[1]*=1-.118*clamp((row[0]-.426)/.079,0,1)
@@ -95,28 +95,57 @@ function jacket(torso,suit,skin,shirt,tie,waist,chest,oval,elder){
   row[2]+=.034*curve
  }
  const drape=tails(torso,suit,profile.slice(0,5))
- const base=form(torso,suit,profile.slice(4),32)
- alignWarp(base,32,3)
+ // Folds originate at the fastened button, shoulder seam, and lower
+ // back. Increase ring density only on the jacket, not on every prop.
+ const relief=(y,s,c)=>{
+  const waist=crease(y-.206+.058*Math.abs(s),.071)
+  const shoulder=crease(y-.479+.039*Math.abs(s),.04)
+  const back=c<0?crease(y-.272,.135):0
+  const fold=(c>0?(.6+.4*clamp(Math.abs(s)*3,0,1)):1)*.0031*waist*Math.sin(108*y+4.2*Math.abs(s))+
+    .0035*shoulder*Math.sin(142*y+3*s)+
+    .0023*back*Math.sin(65*y-3.7*s)
+  const press=.0029*waist*crease(Math.abs(s)-.41,.31)*Math.cos(127*y-5.5*Math.abs(s))
+  return [fold,press]
+ }
+ const fine=[]
+ for(let k=4;k<profile.length-1;k++){
+  const a=profile[k],b=profile[k+1],steps=Math.max(1,Math.ceil((b[0]-a[0])/.011))
+  for(let t=0;t<steps;t++)fine.push(Array.from({length:4},(_,c)=>lerp(a[c]||0,b[c]||0,t/steps)))
+ }
+ fine.push(profile.at(-1))
+ const base=form(torso,suit,fine,36,relief)
+ alignWarp(base,36,3)
  clothShade(base,(x,y,z)=>{
   const side=crease(z,.055)
   const lapel=z>0?(elder?crease(x,.014):crease(abs(x)-.571*(y-.219),.04)):0
   const seam=z<0?crease(x,.012)+.62*crease(abs(x)-.161,.018):0
   const gather=crease(y-.217+.32*abs(x),.017)*crease(x,.127)
-  return .982-.32*side-.31*lapel-.12*seam-.107*gather-.25*crease(y-.562,.075)*crease(x,.108)
+  const tension=crease(y-.231+.22*abs(x),.055)*(.045+.042*Math.sin(y*122+abs(x)*31))
+  return .982-.32*side-.31*lapel-.12*seam-.107*gather-tension-.25*crease(y-.562,.075)*crease(x,.108)
  })
  function front(x,y){
   let k=1
   while(k<profile.length-1&&profile[k][0]<y)k++
   const a=profile[k-1],b=profile[k],t=clamp((y-a[0])/(b[0]-a[0]),0,1)
   const w=lerp(a[1],b[1],t),d=lerp(a[2],b[2],t)
-  return lerp(a[3]||0,b[3]||0,t)+d*sqrt(max(0,1-(x/w)**2))
+  const s=clamp(x/w,-1,1),c=sqrt(max(0,1-s*s)),[fold,press]=relief(y,s,c)
+  return lerp(a[3]||0,b[3]||0,t)+(d+fold+press)*sqrt(max(0,1-(x/(w+fold))**2))
  }
  // Preserve a column of skin inside the collar even in full head turns.
  if(elder)form(torso,skin,[[.536,.068,.062,-.012],[.585,.058,.061,-.006],[.622,.055,.052,-.011],[.637,.055,.048,-.014],[.656,.047,.039,-.017],[.684,.014,.021,-.024],[.686,.002,.002,-.024]])
- else form(torso,skin,[[.536,.079,.072,-.012],[.59,.064,.065,-.01],[.638,.059,.061,-.008],[.678,.065,.069]])
+ else form(torso,skin,[[.536,.075,.069,-.012],[.59,.057,.061,-.012],[.638,.052,.056,-.010],[.678,.061,.061,-.009]])
  form(torso,shirt,[[.536,.089,.089,-.007],[.579,.076,.077,-.008],[.60,.071,.071,-.008],[.602,.064,.065,-.008]])
  const cut=(mat,rows,tint)=>{
-  const strip=panel(torso,mat,rows,front)
+  const refined=[]
+  for(let k=0;k<rows.length-1;k++){
+   const a=rows[k],b=rows[k+1],n=Math.max(1,Math.ceil((b[0]-a[0])/.013))
+   for(let t=0;t<n;t++)refined.push(Array.from({length:5},(_,j)=>lerp(a[j]||0,b[j]||0,t/n)))
+  }
+  refined.push(rows.at(-1))
+  // The lapel and shirt sit above the finely sampled wool rather than
+  // cutting through a raised fold between widely spaced panel vertices.
+  const strip=panel(torso,mat,refined,(x,y)=>front(x,y)+.0026)
+
   if(mat===suit)clothShade(strip,(_,y,z,k)=>tint??(1.107+.166*crease(k%9-2,1.32)-.287*crease(k%9-8,.87)))
  }
  const bib=(mat,rows)=>cut(mat,rows.map(([y,w,z,f])=>[y,-w,w,z,f]))
@@ -205,14 +234,14 @@ export function dressActor({body,torso,head,oval,group,coat,i,role}){
  const skin=skinMat(elder?0xdeab8e:shades[index]),shirt=fabric(elder?0xeee9d7:i%3===2?0xcddae2:0xf1eee6)
  const handMat=elder?new T.MeshStandardMaterial({color:0xe06e86,roughness:.52}):skin
  const tie=fabric(ties[index]),pants=fabric(elder?0x2e414b:i?[0x383c45,0x2e3844,0x3e3936][i%3]:0x1c2b40)
- const waist=elder?1.095:[1,1.124,.95,.947,1.04,1.065,.937,1.097][index]
- const chest=elder?.985:[1.01,1.065,.981,.965,1.04,1,.96,1.048][index]
+ const waist=elder?1.095:[.985,1.124,.91,.947,1.09,1.065,.918,1.115][index]
+ const chest=elder?.985:[1.015,1.075,.96,.965,1.06,1.015,.942,1.051][index]
  const drape=jacket(torso,suit,skin,shirt,tie,waist,chest,oval,elder)
  oval(body,pants,0,-.016,-.005,.364*waist,.193,.235)
  if(elder)oval(head,skin,0,.043,-.012,.103,.112,.112)
  else oval(head,skin,0,.035,-.008,.116,.137,.117)
  // Keep the jaw pivot and grip sockets in the original rig space.
- head.scale.set(.949+.021*Math.cos(i*2),.914+.016*Math.sin(i*3),.929)
+ head.scale.set(i===0?.956:.949+.021*Math.cos(i*2),i===0?.932:.914+.016*Math.sin(i*3),i===0?.95:.929)
  const expression=portrait(head,i,skin,elder?0xb2b2ad:hair[index],elder)
  const limbs=[]
  for(const j of [-1,1]){
@@ -236,8 +265,8 @@ export function dressActor({body,torso,head,oval,group,coat,i,role}){
   const upperSleeve=[
    [-.362,.004,.004],[-.352,.033,.034],[-.328,.051,.053],[-.306,.052,.054,-.005],[-.291,.057,.061,-.003,0,.002],
    [-.272,.055,.059],[-.26,.059,.064,-.003,0,.002],[-.242,.058,.061],[-.196,.06,.067],
-   [-.124,.059,.07,.003],[-.066,.065,.074,0,-.009],[-.023,.064,.075,0,-.014],
-   [.011,.062,.072,0,-.015],[.038,.051,.059,0,-.019],[.056,.038,.045,0,-.023],[.066,.015,.017,0,-.033],[.067,.001,.001,0,-.033]
+   [-.124,.058,.067,.003],[-.066,.061,.069,0,-.009],[-.023,.059,.070,0,-.017],
+   [.011,.055,.067,0,-.021],[.038,.046,.055,0,-.026],[.056,.032,.040,0,-.029],[.066,.015,.017,0,-.033],[.067,.001,.001,0,-.033]
   ]
   const lowerSleeve=[
    [-.272,.037,.038],[-.27,.049,.052],[-.263,.044,.048],[-.216,.05,.054],[-.164,.052,.058],[-.112,.052,.061,.003],
@@ -255,7 +284,7 @@ export function dressActor({body,torso,head,oval,group,coat,i,role}){
   const upperLeg=[
    [-.502,.003,.004],[-.492,.036,.041],[-.474,.055,.06],[-.453,.066,.07],[-.427,.069,.076],
    [-.408,.069,.076,0,0,.002],[-.389,.072,.079],[-.324,.078,.088,.002,-.003],
-   [-.221,.079,.092,.006,-.005],[-.142,.086,.098,.002,-.011],[-.072,.09,.101,-.004,-.014],
+   [-.221,.078,.093,.006,-.006],[-.142,.083,.10,.002,-.011],[-.072,.087,.103,-.004,-.014],
    [-.023,.093,.105,-.002,-.017],[.024,.09,.102,0,-.014],[.058,.062,.073,0,-.014],[.076,.003,.005]
   ]
   const lowerLeg=[

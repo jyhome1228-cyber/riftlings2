@@ -51,11 +51,11 @@ function patch(root,material,cols,rows,sample,symmetric=false){
 // Height, temple radius, front and back depths. Interpolate slopes as well
 // as positions so that the chin, jaw and cheeks have no hard ring edges.
 const skull=[
- [.016,.003,.067,.063],[.022,.024,.089,.023],[.032,.041,.095,-.012],
- [.046,.056,.101,-.048],[.068,.068,.097,-.071],[.095,.072,.097,-.088],
- [.113,.079,.098,-.105],[.139,.077,.097,-.116],[.159,.080,.097,-.122],
- [.181,.082,.096,-.121],[.211,.080,.092,-.114],[.235,.073,.078,-.104],
- [.255,.057,.055,-.083],[.271,.03,.022,-.048],[.275,.001,-.011,-.013]
+ [.016,.003,.059,.056],[.022,.022,.080,.018],[.032,.039,.089,-.017],
+ [.046,.053,.095,-.051],[.068,.065,.095,-.08],[.095,.071,.094,-.099],
+ [.113,.078,.093,-.113],[.139,.079,.096,-.119],[.159,.081,.098,-.122],
+ [.181,.083,.098,-.122],[.211,.081,.091,-.116],[.235,.074,.078,-.103],
+ [.255,.059,.054,-.082],[.271,.031,.022,-.048],[.275,.001,-.011,-.013]
 ]
 function section(y,c){
  const n=max(1,skull.findIndex(row=>row[0]>=y-1e-7))
@@ -65,12 +65,12 @@ function section(y,c){
  return lerp(a[c],b[c],u*u*(3-2*u))+u*(1-u)*(left*(1-u)-right*u)
 }
 
-function contours(i,w,elder){
- const jaw=.125*cos(4.2*i),nose=elder?.825:1.12+.155*sin(i*4),mass=.88+.24*cos(.9*i)
+export function contours(i,w,elder){
+ const jaw=i===0?.042:.095*cos(4.2*i),nose=elder?.825:1.03+.145*sin(i*4),mass=.86+.22*cos(.9*i)
  const width=y=>w*section(y,1)*(1+(elder?-.113*bell(y-.053,.025)+.046*bell(y-.112,.027):(.047+jaw)*bell(y-.063,.027)-.035*bell(y-.097,.015)+.027*bell(y-.129,.017)))
  function relief(x,y){
   const d=abs(x)
-  const cheek=elder?.009*soft(d-.046,y-.107,.034,.029)+.004*soft(d-.038,y-.065,.015,.021):.0121*soft(d-.048,y-.124,.026,.021)+.0028*soft(d-.045,y-.071,.015,.023)
+  const cheek=elder?.009*soft(d-.046,y-.107,.034,.029)+.004*soft(d-.038,y-.065,.015,.021):.0128*soft(d-.054,y-.129,.019,.017)+.0035*soft(d-.042,y-.076,.022,.027)
   // Preserve a continuous skin surface under the lower lids and the
   // folds at the corners of the mouth. Facial hair is disabled here.
   const fold=elder?.003*soft(d-.035,y-.131,.022,.0045)-.0018*soft(d-.033,y-.126,.021,.004)
@@ -83,24 +83,28 @@ function contours(i,w,elder){
    -.002*soft(d-.026,y-.079,.004,.006)
    +.0018*soft(d-.004,y-.096,.0026,.006)
    -.0024*soft(d,y-.067,.019,.0045)
-  const orbit=-.0088*soft(d-.033,y-.147,.024,.013)+.0084*soft(d-.035,y-.166,.028,.01)-.003*soft(d-.06,y-.157,.016,.028)
-  const bridge=.0137*soft(d,y-.133,.011,.032)
-  const tip=(elder?.0109:.0138)*soft(d,y-.115,.0125,.0124)
+  const orbit=-.0102*soft(d-.034,y-.147,.023,.014)+.0063*soft(d-.035,y-.168,.028,.012)-.0025*soft(d-.064,y-.157,.014,.026)
+  const bridge=.0148*soft(d,y-.135,.0095,.029)
+  const tip=(elder?.0109:.0161)*soft(d,y-.115,.0113,.0108)
   const wing=.0101*soft(d-.0132,y-.109,.008,.007)
   const lip=.0057*soft(d,y-.086,.032,.018)-.0016*soft(d,y-.096,.0031,.006)
-  const chin=(elder?.001:.0081)*soft(d,y-.046,.025,.012)+.0021*soft(d-.042,y-.063,.014,.024)
+  const chin=(elder?.001:.0073)*soft(d,y-.045,.022,.011)+.0031*soft(d-.044,y-.06,.017,.022)
   return fold+cheek*(elder?1:mass)+orbit+nose*(bridge+tip+wing)+lip+chin
  }
  function at(x,y){
   const f=section(y,2),b=section(y,3),r=x/width(y)
   return (f+b)*.5+(f-b)*.5*sqrt(max(0,1-r*r))+relief(x,y)
  }
- return {width,at,elder,relief}
+ function scalp(y,a){
+  const x=width(y)*sin(a),c=cos(a),f=section(y,2),b=section(y,3)
+  return [x,y,(f+b)*.5+(f-b)*.5*c+(c>=0?relief(x,y):0)]
+ }
+ return {width,at,elder,relief,scalp}
 }
 function base(head,i,skin,contour,jaw,action){
  const mat=skin.clone()
  mat.vertexColors=true;mat.side=T.DoubleSide
- mat.roughness=contour.elder?.814:.729
+ mat.roughness=contour.elder?.814:.77
  mat.onBeforeCompile=s=>{
   s.uniforms.speechOpening=jaw
   s.uniforms.faceAction=action
@@ -164,7 +168,7 @@ function base(head,i,skin,contour,jaw,action){
    #include <opaque_fragment>`)
  }
  const {width,at,elder}=contour
- const stubble=elder?0:i===1||i===4||i===7?.26:.094
+ const stubble=elder?0:i===0?.138:i===1||i===4||i===7?.235:.105
  const hairstyle=hairStyle(i,elder)
  let radius,front,back
  patch(head,mat,elder?116:92,elder?106:72,(u,v,k)=>{
@@ -196,9 +200,10 @@ function base(head,i,skin,contour,jaw,action){
   const scalp=hairHeight(a,i,elder,hairstyle)
   const hairShadow=bell(y-scalp,.0075)*(.085+.046*sin(65*a+i)**2)
   const grain=(.5+.5*sin(847*x+91*y)*cos(631*y-32*x))
+  const freckle=soft(d-.042,y-.128,.027,.022)*Math.max(0,sin(1861*x+611*y)*cos(1713*y-112*x))**5
   const beardRoots=jawShade*(.075+.14*grain)
-  const ao=1-shade-hairShadow-beardRoots-.11*temple-.12*soft(d-.032,y-.153,.023,.012)*max(0,c)-.08*soft(d-.012,y-.105,.008,.004)*max(0,c)-.22*bell(y-.021,.016)-.213*bell(y-.219,.024)
-  return [x,y,z,ao+.054*hue-.19*jawShade,ao-.145*hue,ao-.11*hue+.084*jawShade+.028*temple]
+  const ao=1-shade-hairShadow-beardRoots-.11*temple-.12*soft(d-.032,y-.153,.023,.012)*max(0,c)-.08*soft(d-.012,y-.105,.008,.004)*max(0,c)-.22*bell(y-.021,.016)-.066*bell(y-.219,.024)-.06*freckle
+  return [x,y,z,ao+.038*hue-.135*jawShade,ao-.105*hue,ao-.079*hue+.054*jawShade+.025*temple]
  },true)
  for(const sign of [-1,1]){
   // Helix, antihelix and concha share one continuous surface.
@@ -227,10 +232,10 @@ function eyesAndBrows(head,i,skin,hair,{at,elder}){
  for(const side of [-1,1]){
   const x=side*(.0321+.0012*sin(2.13*i)),y=.146
   const eye=group(head,x,y,0);eyes.push(eye)
-  const slant=elder?-.0021:.00062+.00119*sin(i*1.84+.83+side*.48),size=elder?.86:.97+.09*sin(i*1.7+side*.21)
+  const slant=elder?-.0021:.00062+.00119*sin(i*1.84+.83+side*.48),size=elder?.86:i===0?.91+.043*side:.95+.08*sin(i*1.7+side*.21)
   function outline(q,t){
    const curve=powArch(q)
-   return slant*q+size*curve*lerp(-.00345,.0047,t)+.00047*q
+   return slant*q+size*curve*lerp(-.00335,.00445,t)+.00047*q
   }
   function powArch(q){return max(0,1-q*q)**.74}
   patch(eye,detail,36,12,(u,v)=>{
@@ -239,11 +244,11 @@ function eyesAndBrows(head,i,skin,hair,{at,elder}){
    const xI=dx-side*.00032, yI=dy-.00073
    const r=Math.hypot(xI,yI), stria=.5+.5*sin(33*Math.atan2(yI,xI)+8*r/.006)
    const iris=saturate((.00615-r)*2300),pupil=saturate((.00326-r)*2300)
-   const light=(.86-.45*v*v-.28*q*q)
+   const light=(.81-.42*v*v-.25*q*q)
    const brown=.017+(.048+.024*stria)*bell(r-.0042,.0013)*(.97-v)
    const glint=soft(dx+.0019,dy-.0022,.00086,.00094)+.32*soft(dx-.0023,dy-.00068,.00073,.00078)
-   const a=lerp(.78*light,lerp(brown,.009,pupil),iris)+1.12*glint
-   return [dx,dy,z,a,a*(1-.412*iris)+glint*.54,a*(.94-.55*iris)+glint*.85]
+   const a=lerp(.73*light,lerp(brown,.009,pupil),iris)+.88*glint
+   return [dx,dy,z,a,a*(.982-.40*iris)+glint*.48,a*(.946-.54*iris)+glint*.64]
   })
   for(const upper of [false,true]){
    patch(eye,detail,22,5,(u,v)=>{
