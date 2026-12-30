@@ -1,7 +1,7 @@
 // The office has one opening per playthrough. The notification stays on
 // screen until the player approaches Kim. Only the first banner can be cued independently of the physics clock.
 export function opening(){
- let phase='thought',time=0,clock=0
+ let phase='thought',time=0,clock=0,scolded=false
  const change=to=>{phase=to;time=0}
  function notify(){
   if(phase!=='thought')return
@@ -18,7 +18,11 @@ export function opening(){
    clock+=dt;time+=dt
    if(phase==='thought'&&clock>=.72)return notify()
    if(phase==='message'&&near&&time>=1.48){change('confront');return 'complain'}
-   if(phase==='confront'&&time>=1.31){change('strike');return 'hit'}
+   if(phase==='confront'&&!scolded&&time>=2.32){
+    scolded=true
+    return 'scold'
+   }
+   if(phase==='confront'&&time>=5.12){change('strike');return 'hit'}
    if(phase==='stung'&&time>=2){change('reflection');return 'think'}
    if(phase==='reflection'&&time>=3.05){change('counter');return 'tutorial'}
   },

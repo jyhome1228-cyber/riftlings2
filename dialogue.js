@@ -105,6 +105,11 @@ export function conversation(){
   // E / touch explicitly advances the exchange. Accept the response even
   // during the greeting's hold time, while preserving emergency priority.
   const {o,rank,reply}=best
+  // Both scripted lines must finish before the punch, even when normal speech is on cooldown.
+  if(o===kim&&phase==='confront'){
+   show(o,o.msg,now,o.time,'3F',4)
+   return
+  }
   if(active&&!(reply&&active.rank<=2)&&now<next&&(rank<=active.rank||rank<5&&active.end-now>2.25))return
   if(active&&rank<active.rank&&(now<spokenUntil||now<active.end-.25))return
   show(o,o.msg,now,Math.max(3.25,Math.min(5.8,Math.max(o.time,2.05+o.msg.length*.109))),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)

@@ -464,8 +464,11 @@ function intro(dt){
   guarded=false;crouch=false;air=0;combo=0
   kim.practice=false
   restClub(club,scene,clubSpot.x,clubSpot.z)
-  kim.msg='야, 이걸 일이라고 했어? 정신 안 차려!';kim.time=1.98
+  kim.msg='박 대리. 이게 최종이야?';kim.time=2.3
   face(kim,p);face(p,kim)
+ }else if(action==='scold'){
+  kim.msg='로고 키우랬더니 회사 이름을 잘라 먹어?!';kim.time=2.48
+  face(kim,p)
  }else if(action==='hit'){
   kim.swing={type:'오른훅',target:p,t:0,duration:.59,leg:false,side:-1,opener:true}
  }
@@ -2569,6 +2572,7 @@ function waypoint(marker,gx,gz,label){
 const updateContext=contextHUD($,document.body,()=>{if(ended)location.reload()})
 const planar=planarReflections({scene,camera,renderer,glass,windows,compact,mobile:touchGPU,p,npcs})
 const visibleOrder=[],markerPoint=new V()
+const fieldGuide=$('fieldGuide')
 const showPlayTip=tipRotation($('playTip'))
 function hudText(element,value){
  if(element.textContent!==value)element.textContent=value
@@ -2632,6 +2636,8 @@ function view(){
  floors.interiors.visible=wetVisible
  camera.updateMatrixWorld()
  const currentSpeaker=chat.current?.who
+ const hideGuide=!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||phone?.paused||story.phase==='thought')
+ if(fieldGuide.hidden!==hideGuide)fieldGuide.hidden=hideGuide
  showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
   currentSpeaker||story.phase==='stung'||story.phase==='reflection'||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused))
  let used=[]
@@ -2676,7 +2682,7 @@ function view(){
  const lower=(chat.current?minTag:54)+(speaking?(compact?59:82):caption?49:23)
  if(caption&&!brawling&&(y<lower-21||x<185&&y<202&&p.hp<p.maxHP)){o.tag.hidden=true;continue}
  y=max(lower,y)
- if(!$('playTip').hidden&&x+margin>innerWidth-280&&y<188&&o!==currentSpeaker){o.tag.hidden=true;continue}
+ if(!fieldGuide.hidden&&x+margin>innerWidth-280&&y<296&&o!==currentSpeaker){o.tag.hidden=true;continue}
  if(cueVisible&&abs(x-innerWidth/2)<min(330,innerWidth*.38)+margin&&y<innerHeight*.4+52){o.tag.hidden=true;continue}
  if(used.some(([a,b,w])=>abs(a-x)<margin+w&&abs(b-y)<(speaking?94:62))){o.tag.hidden=true;continue}
  used.push([x,y,margin])

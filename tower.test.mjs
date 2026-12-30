@@ -50,7 +50,7 @@ function session(mobile,fullFourth=false){
  let t=0
  const step=(n=1)=>{for(let i=0;i<n;i++)scope.raf(t+=33)}
  const state=scope.testState
- function until(fn,max=220){
+ function until(fn,max=340){
   for(let n=0;n<max&&!fn(state());n++)step()
   const {p,floors}=state()
   assert.ok(fn(state()),fn.toString()+' at '+p.pos.toArray()+' '+floors.level+' '+byId('tip').textContent)
@@ -170,6 +170,9 @@ test('First hook: staff speaks before following and retaliating',()=>{
  assert.ok(!byId('notification').hidden)
  use();step(40);walk(true)
  until(s=>s.story.phase==='confront');stop()
+ assert.match(byId('words').textContent,/최종/)
+ until(()=>byId('words').textContent.includes('로고'),100)
+ assert.equal(state().p.hp,100)
  until(s=>s.story.phase==='stung')
  assert.equal(state().p.hp,94)
  assert.equal(byId('innerThought').hidden,true)

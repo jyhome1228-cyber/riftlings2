@@ -21,7 +21,9 @@ export function titles(root,unlock,go){
     root.remove()
     document.body.classList.remove('prologue')
     window.removeEventListener('keydown',key,true)
-    go()
+    const place=document.getElementById('officeArrival')
+    place.hidden=false
+    setTimeout(()=>{place.hidden=true;go()},2240)
    },reduced?0:460)
    return
   }

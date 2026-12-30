@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=27.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=27.1.0" as="script" fetchpriority="high">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -734,7 +734,12 @@ header{justify-content:flex-end;gap:5px}
 </button>
 </header>
 <aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button></aside>
-<div id="playTip" hidden></div>
+<div id="officeArrival" hidden role="status"><small>서울</small>샘숭숭전자 <b>3층 디자인실</b></div>
+<div id="fieldGuide" hidden>
+ <div class="keys"><span>커피 회복 <b>+25</b> <kbd>H</kbd></span><span>책 · 화분 집기 <kbd>F</kbd></span><span>던지기 <kbd>좌클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
+ <div class="taps"><span>커피 <b>+25 HP</b></span><span>책 · 화분 집기 → 던지기</span></div>
+ <div id="playTip" hidden></div>
+</div>
 <dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
 
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
@@ -882,7 +887,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=27.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=27.1.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -944,6 +949,25 @@ body:has(:is(#drink,#healed):not([hidden])){--status-room:134px}
  .manual h2{font-size:17px}
  .manualTop :is(#closeGuide,#pulseToggle){font-size:13px;padding-inline:8px}
 }
+</style>
+<style>
+#officeArrival{position:fixed;z-index:40;left:0;bottom:15%;padding:18px 7vw 22px 5vw;background:linear-gradient(90deg,#05101eeb 35%,transparent);font-size:clamp(21px,3vw,46px);letter-spacing:-.045em;font-weight:900;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none}
+#officeArrival small{display:block;color:#ffda86;font-size:.55em;letter-spacing:.2em;margin-bottom:5px}
+#officeArrival b{font-weight:500;margin-left:.22em}
+@media(prefers-reduced-motion:no-preference){#officeArrival{animation:arrive 2.24s both}}
+@keyframes arrive{0%{opacity:0;transform:translateX(-24px)}15%,84%{opacity:1;transform:none}100%{opacity:0}}
+#fieldGuide{position:fixed;z-index:3;right:var(--right);top:calc(var(--top) + 76px);pointer-events:none;color:white;font-size:14px;line-height:1.55;font-weight:700;letter-spacing:-.03em;text-shadow:0 1px 3px #000;text-align:right;width:min(220px,24vw)}
+#fieldGuide span{display:block;padding:2px 9px 2px 0;background:linear-gradient(90deg,transparent,#081322dc 52%);border-right:2px solid #eeb452}
+#fieldGuide kbd{margin-left:7px;color:#ffe3a0;background:none;border:0;box-shadow:none;padding:0;font:inherit}
+#fieldGuide b{color:#8bf2cd}
+#fieldGuide .taps,body:has(dialog[open]) #fieldGuide,:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable) #fieldGuide{display:none}
+body #fieldGuide #playTip{position:static;max-width:100%;margin:7px 0 0 auto;font-size:13px}
+@media(pointer:coarse),(max-width:720px){
+ #fieldGuide{top:calc(var(--top) + 106px);font-size:12px;width:min(180px,46vw)}
+ #fieldGuide .keys,#fieldGuide #playTip{display:none}
+ #fieldGuide .taps{display:block}
+}
+@media(max-height:410px){#fieldGuide{top:calc(var(--top) + 99px);line-height:1.25}}
 </style>
 </body>
 </html>
