@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=34.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=34.0.1" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -949,7 +949,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=34.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=34.0.1" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1164,7 +1164,7 @@ body .notices #notification:not([data-remote=yes])::before{
  body[data-call=seek]:has(#actionRow[data-state=intro]) #view{visibility:visible}
  /* One feedback lane leaves the middle of the screen open to looking. */
  body .prompts,body:has(#notification:not([data-remote=yes]):not([hidden])) .prompts{
-  left:var(--left);top:calc(var(--top) + 50px);bottom:auto;align-items:flex-start;
+  left:var(--left);top:calc(var(--top) + var(--prompt-offset,50px));bottom:auto;align-items:flex-start;
   transform:none;max-width:var(--room);gap:3px;text-align:left}
  body #tip{font-size:12px;padding:5px 8px;background:#081726b8;pointer-events:none}
  .talking #tip,body:has(:is(#waypoint,#objective):not([hidden])) #tip,
@@ -1249,6 +1249,8 @@ body:has(#reserveCoffee:not([hidden])):has(:is(#drink,#healed):not([hidden])){--
  #reserveCoffee kbd{display:none}
  #reserveCount{font-size:14px}
  #reserveCoffee svg{width:16px}
+ body:has(#reserveCoffee:not([hidden])){--prompt-offset:96px}
+ #actionRow #healed{max-width:116px;padding-inline:4px;word-break:keep-all;text-wrap:balance;pointer-events:none}
  body:has(#reserveCoffee:not([hidden])) #actionRow :is(#drink,#healed){top:auto}
  body:has(#reserveCoffee:not([hidden])),body:has(#reserveCoffee:not([hidden])):has(:is(#drink,#healed):not([hidden])){--status-room:96px}
  #lobbyCue{max-width:calc(100vw - 415px);left:calc(50% - 55px);padding:4px 23px}
