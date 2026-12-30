@@ -45,7 +45,7 @@ function finish(kind,s,t){
    const strand=(1-p)*fibres[j&255]+p*fibres[(j+1)&255]-.5
    const lock=sin(12*sweep+.82*sin(2*v))+.43*cos(23*sweep+v)
    const shine=sin(79*sweep+.11*sin(3*v))
-   const value=154+92*strand+26*lock+18*shine+13*d
+   const value=157+106*strand+18*lock+13*shine+9*d
    a[k]=value+3;a[k+1]=value;a[k+2]=value-2
    h[i]=.34*strand+.127*lock+.083*shine+.045*d
    rough[i]=.85-.075*lock-.126*strand+.069*cos(v)-.036*shine
@@ -56,9 +56,9 @@ function finish(kind,s,t){
    const blood=sin(4*u+sin(3*v))+cos(7*v+sin(5*u))+.57*sin(11*u-9*v)
    const mottle=.7*sin(12*u+1.8*cos(6*v))+.46*cos(15*v+sin(8*u))
    const creases=sin(19*u+11*v+1.8*sin(3*u-2*v))*sin(25*v-7*u)
-   const value=236+12*d-24*pore+3.6*mottle
-   a[k]=value+3.2*blood;a[k+1]=value-2.7*blood+1.4*mottle;a[k+2]=value-2.8*blood
-   h[i]=.094*d-.315*pore+.046*creases+.025*mottle
+   const value=239+8*d-17*pore+2.6*mottle
+   a[k]=value+2.7*blood;a[k+1]=value-1.5*blood+1.2*mottle;a[k+2]=value-2.4*blood
+   h[i]=.081*d-.28*pore+.052*creases+.024*mottle
    rough[i]=.831+.123*d+.093*pore+.043*blood+.039*mottle
   }
   a[k+3]=255

@@ -29,13 +29,17 @@ export function hookChain(o,t,j,goal){
  const follow=pulse(t,.41,.545,.751)
  const recoil=pulse(t,.534,.628,.723)
  const release=pulse(t,.435,.565,.709)
+ // After the fist passes the target, the hips brake first and the
+ // shoulder blade retracts a fraction later. Keep the impact unchanged.
+ const catchHip=pulse(t,.452,.557,.711)
+ const catchRib=pulse(t,.49,.605,.752)
  const {body,torso,head}=o
- body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil)
+ body.position.x+=j*(.027*load-.028*drive-.016*follow+.014*recoil+.014*catchHip)
  body.position.y-=.047*load+.021*drive+.021*follow
  body.position.y+=.007*release
  body.position.z+=.032*drive-.026*load+.018*follow
  body.rotation.y+=j*(.098*load-.136*drive+.087*recoil)
- torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil)
+ torso.rotation.y+=j*(.105*load-.091*chest-.119*follow+.077*recoil+.083*catchRib)
  torso.rotation.z+=j*(.124*load+.134*chest+.083*follow+.063*recoil)
  torso.rotation.x+=.072*load-.124*chest-.024*follow-.013*recoil+.022*release
  head.rotation.x+=.073*chest-.041*follow-.016*release
@@ -52,7 +56,7 @@ export function hookChain(o,t,j,goal){
  const reach=pulse(t,.188,.43,.714)
  for(const l of o.limbs){
   const active=l.j===j
-  clavicle(l,active?.043*reach-.014*load-.006*release:.013*load+.004*chest+.005*release,
+  clavicle(l,active?.043*reach-.014*load-.006*release-.012*catchRib:.013*load+.004*chest+.005*release,
    active?.054*reach-.029*load-.012*recoil-.026*crowd:.022*load-.024*chest+.023*follow)
  }
 }
@@ -79,7 +83,7 @@ export function spotStrike(o,t,j,kick){
 // Bring the defending hand to the cheek before the attack crosses centre.
 // Solving in the fighter frame keeps the elbow down when the shoulder recedes.
 export function cover(o,l,t){
- const w=ss(t,0,.245)*(1-ss(t,.545,.722))
+ const w=ss(t,0,.245)*(1-ss(t,.593,.758))
  if(!w)return
  const {arm,elbow,j}=l
  aim.copy(jaw)
@@ -98,13 +102,14 @@ export function arcHook(o,l,t,point){
  const rotate=pulse(t,.135,.389,.566)
  const load=pulse(t,0,.171,.427)
  const retract=ss(t,.43,.59)
+ const foldBack=pulse(t,.474,.595,.72)
  const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
  // Lift the fist outside its shoulder and swing inwards. The opponent
  // moves between wind-up and contact, so sample their face every frame.
  aim.copy(jaw)
  aim.x+=j*(.178+.172*load)
- aim.y-=.064+.022*load
- aim.z+=.251-.061*load+.018*pulse(t,.465,.603,.70)
+ aim.y-=.064+.022*load-.035*foldBack
+ aim.z+=.251-.061*load-.031*foldBack+.018*pulse(t,.465,.603,.70)
  if(strike){
   o.root.worldToLocal(pole.copy(point))
   const sweep=(.43-t)*1.81*pulse(t,.182,.387,.594)
@@ -116,7 +121,7 @@ export function arcHook(o,l,t,point){
  aim.sub(o.body.position).applyQuaternion(armSpace)
  pole.set(j*(.38+.86*rotate),-.999+.984*rotate,-.191+.099*rotate+.046*pulse(t,.46,.575,.70)).applyQuaternion(armSpace)
  bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,engage)
- hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*.57*rotate,engage)
+ hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*(.57*rotate-.13*foldBack),engage)
  fingers.rotation.z=MathUtils.lerp(fingers.rotation.z,-j*2.25,engage)
 }
 
@@ -129,13 +134,14 @@ export function kickChain(o,t,j,knee){
  const catchFoot=pulse(t,.617,.769,.981)
  const recover=pulse(t,.56,.716,.956)
  const amount=knee?.56:1
+ const heelCatch=pulse(t,.665,.82,.995)
  body.position.x-=j*amount*(.023*gather+.027*thrust-.017*catchFoot)
- body.position.y-=.036*gather+.038*catchFoot
+ body.position.y-=.044*gather+.038*catchFoot+.014*heelCatch
  body.position.z+=amount*(.071*thrust-.018*gather-.016*catchFoot)
  body.rotation.y+=j*amount*(.097*gather-.156*thrust+.064*catchFoot)
  body.rotation.z-=j*amount*(.091*thrust-.039*catchFoot)
  torso.rotation.y+=j*amount*(.27*pulse(t,.24,.467,.716)-.094*gather)
- torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot-.026*recover)
+ torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot-.026*recover+.041*heelCatch)
  for(const l of o.limbs){
   const same=l.j===j
   clavicle(l,.012*gather+(same?-.023:.021)*thrust+(same?.009:-.006)*recover,
@@ -219,12 +225,13 @@ export function carryChain(o,frame,reach,toss,walk,dip,depth,blend=1){
 export function jumpChain(o,t,j){
  const coil=pulse(t,.027,.197,.403),drive=pulse(t,.21,.431,.698)
  const retract=pulse(t,.526,.705,.934),catchFoot=pulse(t,.716,.84,.992)
+ const softLanding=pulse(t,.777,.887,.998)
  const {body,torso,head}=o
  body.rotation.y+=j*(.107*coil-.118*drive+.096*retract)
  body.rotation.z+=j*(.081*coil-.054*retract)
  torso.rotation.y+=j*(.137*drive-.111*retract)
  torso.rotation.z+=j*(.067*coil-.071*drive+.124*retract)
- torso.rotation.x+=.109*retract-.06*catchFoot
+ torso.rotation.x+=.109*retract-.06*catchFoot+.037*softLanding
  head.rotation.x+=.061*drive-.081*retract
  head.rotation.z-=j*(.094*coil-.062*drive+.048*retract)
  for(const l of o.limbs){

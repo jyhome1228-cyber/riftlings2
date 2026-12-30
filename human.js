@@ -21,7 +21,7 @@ export function fabric(color){
  return fabrics.get(color)
 }
 export function skinMat(color){
- if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.70,.70),roughness:.755}))
+ if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.52,.48),roughness:.83,envMapIntensity:.82}))
  return skins.get(color)
 }
 
@@ -29,7 +29,7 @@ export function skinMat(color){
 // cut for each actor. The strand texture travels with the parting.
 function hairstyle(head,i,w,shade,elder){
  const bob=!elder&&(i%8===3||i%8===6),style=hairStyle(i,elder),part=style.part
- const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.34),...strands,normalScale:new T.Vector2(.82,.72),roughness:.64,side:T.DoubleSide,vertexColors:true})
+ const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.52),...strands,normalScale:new T.Vector2(.72,.54),roughness:.81,envMapIntensity:.57,side:T.DoubleSide,vertexColors:true})
  const p=[],uv=[],idx=[],tints=[],n=100,m=22
  const scalp=contours(i,w,elder)
  // The cap is generated from the actual face/skull surface. All strands
@@ -48,7 +48,7 @@ function hairstyle(head,i,w,shade,elder){
    const y=Math.max(.018,edge+(crown-edge)*v)
    const point=scalp.scalp(y,angle)
    const swept=bell(angle-part*(.46+.21*sin(PI*t)),.085)*front
-   const wave=.0012*sin(28*angle+3*sin(PI*t))+.0011*cos(angle*11+i+sin(PI*t))+.00065*cos(angle*47+i)-.0019*swept+.0028*front*sin(7*angle+3*t)
+   const wave=.00135*sin(28*angle+3*sin(PI*t)+.7*sin(7*angle))+.0011*cos(angle*11+i+sin(PI*t))+.0008*cos(angle*47+i)-.0021*swept+.0031*front*sin(7*angle+3*t)
    const curl=elder?(.006+.0018*sin(13*angle+5*t))*bell(y-.193,.109):bob?.011*bell(y-.101,.069):0
    const crop=(player?.002:style.fade*.14)*(1-front)*bell(t,.39)
    const body=(.007+style.volume*.47)*sin(PI*t)**.65
@@ -64,8 +64,8 @@ function hairstyle(head,i,w,shade,elder){
    // Track swept hair in UV space without dragging the edge across temples.
    uv.push(j/n+part*((player?.057:.026)*front+.017)*sin(PI*t),t)
    const fade=(1-front)*Math.exp(-Math.pow(t/.28,2))*style.fade*7.3
-   const root=.73+.26*Math.min(1,t*7)+fade
-   const shade=root*(.91+.09*sin(17*angle+2*t)+.035*sin(47*angle+5*t))
+   const root=.66+.33*Math.min(1,t*6)+fade
+   const shade=root*(.93+.087*sin(17*angle+2*t)+.056*sin(47*angle+5*t)+.028*cos(73*angle-7*t))
    tints.push(shade,shade*.975,shade*.953)
    const l=j*(m+1)+k
    if(j&&k)idx.push(l-m-2,l-1,l,l-m-2,l,l-m-1)
@@ -85,7 +85,7 @@ function hairstyle(head,i,w,shade,elder){
    const h=k+1,column=Math.min(n-1,Math.max(1,Math.round(start+part*(player?10:3)*front*sin(PI*.5*t))))
    const i3=3*(column*(m+1)+h)
    const fullness=.086+.93*sin(PI*t)**.45
-   const loft=(.0023+.0012*sin(51.82*j)+.0024*front)*sin(PI*(.29+.71*t))
+   const loft=(.0021+.0017*sin(51.82*j)+.0034*front)*sin(PI*(.29+.71*t))
    for(let c=-1;c<=1;c++){
     const w=.45*c*fullness,point=i3+Math.sign(c)*3*(m+1)
     const surface=d=>p[i3+d]*(1-abs(w))+p[point+d]*abs(w)
@@ -95,7 +95,7 @@ function hairstyle(head,i,w,shade,elder){
     const z=surface(2)+bump*cos(theta)+.004*front*(1-t)**2
     p.push(x,y,z)
     uv.push((column+c*.4)/n,t*.64)
-    const tint=.79+.14*Math.sin(j*12.79)**2+.08*Math.sin(PI*t)
+    const tint=.76+.19*Math.sin(j*12.79)**2+.13*Math.sin(PI*t)+.032*cos(j*33.71+6*t)
     tints.push(tint,tint*.98,tint*.94)
     const l=origin+3*k+c+1
     if(k&&c>-1)idx.push(l-4,l-3,l,l-4,l,l-1)
@@ -176,7 +176,7 @@ function distantPortrait(near){
  // Allocate once for the exact original grid samples and indexed hair.
  let points=0,indices=0
  near.traverse(m=>{
-  if(!m.isMesh)return
+  if(!m.isMesh||!m.visible)return
   const geo=m.geometry
   if(geo.userData.grid){
    const [x,y]=geo.userData.grid.map(n=>Math.ceil(n/3))
@@ -191,7 +191,7 @@ function distantPortrait(near){
  const p=new T.Vector3(),ink=new T.Color()
  near.updateMatrixWorld(true)
  near.traverse(m=>{
-  if(!m.isMesh)return
+  if(!m.isMesh||!m.visible)return
   const geo=m.geometry,mat=m.material
   const {position,color}=geo.attributes
   const start=cursor/3

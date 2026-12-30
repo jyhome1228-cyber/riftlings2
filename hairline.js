@@ -21,7 +21,7 @@ export function hairHeight(angle,i,elder=false,style=hairStyle(i,elder)){
  // The recession at either temple creates a softer, irregular M-shaped
  // silhouette, alongside the central part and short sideburns.
  const temple=bell(a-.86,.31),burn=bell(a-1.32,.116)
- const swept=i===0&&!elder?.008*bell(angle+.42,.29)-.006*bell(angle-.41,.34):0
+ const swept=i===0&&!elder?.012*bell(angle+.38,.25)-.008*bell(angle-.40,.33):0
  return .141+(style.level-.141)*front+style.temple*temple-.054*back-.021*burn+swept+
   .007*style.part*sin(2*angle)*front+.007*bell(angle-.53*style.part,.12)+
   .0017*sin(27*angle+i)+.0012*cos(44*angle-2*i)+(elder?.041*back:0)

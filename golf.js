@@ -400,11 +400,16 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   // Let the hips finish turning before the club comes around the
   // back of the far shoulder. The head spots the target and then follows.
   const wrap=ss(t,.464,.668)*(1-ss(t,.782,.975))
-  body.rotation.y+=direction*.226*wrap
-  torso.rotation.y+=direction*.328*wrap
-  body.position.x+=direction*.034*wrap
-  torso.rotation.x-=.069*wrap
-  head.rotation.y-=direction*.113*wrap
+  // Catch the swing on the lead leg first, then allow the chest and
+  // wrists to decelerate after the club head reaches the far shoulder.
+  const brakeHip=ss(t,.462,.603)*(1-ss(t,.698,.912))
+  const brakeRib=ss(t,.555,.724)*(1-ss(t,.817,.979))
+  body.rotation.y+=direction*(.226*wrap-.067*brakeHip)
+  torso.rotation.y+=direction*(.328*wrap+.068*brakeRib)
+  body.position.x+=direction*(.034*wrap+.016*brakeHip)
+  body.position.y-=.014*brakeHip
+  torso.rotation.x-=.069*wrap-.033*brakeRib
+  head.rotation.y-=direction*(.113*wrap+.043*brakeRib)
  }
  if(join){
   body.position.y-=liftY

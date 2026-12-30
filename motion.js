@@ -690,12 +690,12 @@ export function createPose({p,dist,state}){
    // Stagger the knee, heel and foot peaks to avoid a rigid fold.
    const chamberLift=flying?bell(t,.03,.223,.47)+.67*bell(t,.464,.676,.909):
     grounded&&!knee?.83*bell(t,.015,.219,.445)+.76*bell(t,.485,.685,.925):0
-   const retract=flying?bell(t,.506,.731,.924):0
+   const retract=flying?bell(t,.506,.731,.924):grounded&&!knee?.72*bell(t,.512,.706,.932):0
    q1.setFromAxisAngle(right,spin?-.854:knee?-1.59:-1.462-.54*chamberLift)
     .multiply(q2.setFromAxisAngle(forward,j*(spin?.33:.17+.118*chamberLift)))
    thigh.quaternion.slerp(q1,load)
-   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945+.224*chamberLift),load)
-   shoe.quaternion.slerp(q1.setFromAxisAngle(right,spin?-.391:.137-.22*retract),load)
+   shin.quaternion.slerp(q1.setFromAxisAngle(right,knee?2.42:1.945+.224*chamberLift+.105*retract),load)
+   shoe.quaternion.slerp(q1.setFromAxisAngle(right,spin?-.391:.137-.27*retract),load)
    if(fire>0){
     root.worldToLocal(goal.copy(aim))
     if(knee){
