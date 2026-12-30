@@ -635,9 +635,13 @@ function regrip(){
  p.drawTime=sling.draw();fireWait=max(p.drawTime,fireWait);gunMode=true;guarded=false
 }
 let secretCleared=false,volleyAt=0,staffAlertUntil=0
+let responseAt=Infinity
 function missionComplete(victim){
  if(victim.secret&&!secretCleared){
   secretCleared=true
+  // The lift is reachable without countering Kim. Let the sales encounter
+  // alert the other floors independently, with a brief opening to retreat.
+  responseAt=elapsed+1.1
   $('bossProgress').textContent='2F  ·  영업지원팀'
   $('bossResult').textContent='비밀 사수 성공  ·  전 층 개방'
   $('bossClear').hidden=false;bannerUntil=elapsed+2.6
@@ -2160,8 +2164,9 @@ function chase(o,dt){
  }
  o.moving=false
  if(o.director&&!o.count)return
- if((o.sprinter||o.staffWeapon&&o.club)&&!o.count&&story.phase==='brawl'&&!floors.riding&&!floors.inCab&&
-    !lockers.active&&p.hp&&(current!==2||secretCleared)&&p.pos.z< -7.7&&
+ const alerted=current===3?story.phase==='brawl':elapsed>=responseAt
+ if((o.sprinter||o.staffWeapon&&o.club)&&!o.count&&alerted&&!floors.riding&&!floors.inCab&&
+    !lockers.active&&p.hp&&p.pos.z< -7.7&&
     dist(o)<(o.sprinter?4.8:2.75)&&canSee(o.pos,p.pos)){
   o.join=true;o.count=1;o.lost=false;o.witness=o.flee=null
   o.quietUntil=elapsed+(o.staffWeapon?.76:.35);o.time=1.3
