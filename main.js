@@ -76,6 +76,10 @@ import * as T from 'three'
 import {createBatcher,instanceAccessories} from './gpu.js'
 import {display,shadowClock} from './display.js'
 import {streetScore} from './street-score.js'
+import {bootProgress} from './boot-progress.js'
+function* buildGame(){
+yield [15,'그래픽 준비 중',true]
+let initialized=false
 const $=id=>document.getElementById(id), V=T.Vector3, {sin:S,cos:C,PI,abs,min,max,hypot}=Math
 const touchControls=matchMedia('(pointer:coarse),(max-width:720px)')
 const motionCue=movementFeel(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -98,7 +102,7 @@ const touchGPU=matchMedia('(pointer:coarse)').matches
 const uploads=uploadQueue(renderer)
 const draw=makeLens(renderer,camera,compact)
 document.body.prepend(canvas)
-const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:()=>document.hidden?clearControls():resetInput(),notice:$('webglNotice'),retry:$('retry')})
+const screenLoop=display(renderer,camera,{compact,mobile:touchGPU,reset:()=>initialized&&(document.hidden?clearControls():resetInput()),notice:$('webglNotice'),retry:$('retry')})
 onresize=screenLoop.resize
 scene.background=new T.Color(0xffedd3)
 scene.fog=new T.FogExp2(0xd5e3ee,.012)
@@ -117,7 +121,9 @@ function texture(draw){
  const c=document.createElement('canvas');c.width=c.height=512;draw(c.getContext('2d'))
  let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t
 }
-const skyline=new T.TextureLoader().load(seoul)
+let cityReady=false
+const skyline=new T.TextureLoader().load(seoul,()=>{cityReady=true},undefined,()=>{cityReady=true})
+yield [21,'디자인실 구성 중']
 skyline.colorSpace=T.SRGBColorSpace
 const city=new T.MeshBasicMaterial({color:new T.Color(1.26,1.215,1.19),map:skyline,side:T.DoubleSide,fog:false})
 const glass=glazing(),windows=[]
@@ -234,7 +240,8 @@ mesh(room,oak,-2.18,.757,4.21,.58,.044,.46)
 mesh(room,steel,-2.18,.365,4.21,.44,.735,.35)
 blocks.push([-2.18,4.21,.29,.23])
 placeCoffee(-1.99,4.29)
-dressStudio({room,mesh,oak,items,scene,stations,batch})
+yield [29,'책상과 소품 배치 중']
+yield* dressStudio({room,mesh,oak,items,scene,stations,batch})
 const chairs=items.filter(it=>it.kind==='chair')
 const obstructingChair=door=>chairInTrack(door,chairs)
 const blockedLabel='문턱의 의자를 먼저 치우세요'
@@ -277,10 +284,12 @@ for(const row of racks.values()){
   for(const m of pool)m.setMatrixAt(index,item.node.matrix)
  })
 }
+yield [36,'사무실 질감 준비 중']
 batch(room)
 uploads.prepare(room)
 uploads.prepare(parked)
 const showDrop=dropView(room,mesh,batch,group)
+yield [42,'복도와 엘리베이터 구성 중']
 const floors=buildFloors(scene,mesh,batch,city,steel,white,oak,oval,group,texture)
 const vanities=[]
 for(const [cosmetic,x,label,color] of [['powder',3.68,'쿠션 팩트',0xeab7ab],['lip',4.67,'립스틱',0xad234b]]){
@@ -349,6 +358,7 @@ function actor(i,name,x,z,maxHP,coat,line,role){
  if(!i)tag.hidden=true;const floor=mesh(scene,shadow,x,.009,z,1.13,.75,1,new T.PlaneGeometry());floor.rotation.x=-PI/2
  return {suit,expression,root,body,torso,head,limbs,tag,floor,pos:root.position,name,i,hp:maxHP,maxHP,line,home:z,homePos:root.position.clone(),phase:0,hit:0,cd:0,count:0,fall:0,time:0}
 }
+yield [50,'박 대리 준비 중']
 const p=actor(0,'박 대리',-2.17,3.05,100,0x243958,'')
 uploads.prepare(p.root)
 p.nickname=myNote
@@ -369,7 +379,14 @@ const occupants=crowd(actor,p,uniform,(base,o)=>{
   batch(hair)
  }
  base.styles[kind].visible=true
-})
+},undefined,true)
+const initialCount=occupants.population(3)
+for(let count=0;count<initialCount;count++){
+ yield [54+Math.floor(27*count/initialCount),'직원 준비 중  ·  '+count+' / '+initialCount]
+ if(!occupants.prepareOne(3))break
+}
+occupants.enter(3)
+yield [81,'직원 배치 완료  ·  '+initialCount+'명']
 function uniform(role){
  const patch=group(role.torso)
  const symbol=new T.MeshBasicMaterial({map:texture(g=>{
@@ -3231,11 +3248,28 @@ function frame(t){
  }
  view();screenLoop.end();if(roadLoad?.complete)roadLoad.rendered=true;endPainted=ended;if(!openingScreen)requestAnimationFrame(frame)
 }
+initialized=true
+if(cover){
+ const deadline=performance.now()+4500
+ while(!cityReady&&performance.now()<deadline)yield [86,'창밖 풍경 불러오는 중',true]
+ yield [88,'조명과 인물 동작 준비 중',true]
+}
 // Render the seated player, working colleagues and golf practice on the first paint.
 chat.update(0,story,p,kim,npcs,dist,canSee,false,current)
 for(const o of all)pose(o,0)
+if(cover)yield [90,'첫 화면 그리는 중',true]
 last=performance.now()
 frame(last)
+if(cover){
+ // A submitted frame may still be compiling on the graphics thread.
+ const sync=glInfo?.fenceSync?.(glInfo.SYNC_GPU_COMMANDS_COMPLETE,0)
+ if(sync){
+  glInfo.flush()
+  while(glInfo.clientWaitSync(sync,0,0)===glInfo.TIMEOUT_EXPIRED)yield [96,'화면 출력 준비 중',true]
+  glInfo.deleteSync(sync)
+ }
+ yield [100,'게임 준비 완료',true]
+}
 if(typeof requestIdleCallback==='function')requestIdleCallback(warmAdjacent)
 if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
  openingScreen=false
@@ -3256,3 +3290,7 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
 
 // Read-only route diagnostics. No simulation or drawing controls.
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({x:p.pos.x,z:p.pos.z,yaw,pitch,t:elapsed,hp:p.hp,phase:story.phase,floor:current,action:interaction(),choosing:floors.choosing,riding:floors.riding,nearKit:!!nearKit(),automatic,gunMode,rounds,npcs:npcs.filter(o=>o.hp).map(o=>[o.name,o.pos.x,o.pos.z,o.hp,!!o.security,!!o.police]),street:walkHome.active,won,ended,n:dispatchCount})
+
+// End of game setup
+}
+bootProgress(buildGame(),document.querySelector?.('#boot'))

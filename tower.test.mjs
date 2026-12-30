@@ -38,12 +38,12 @@ function session(mobile,fullFourth=false){
  }
  scope.window=scope
  const code=readFileSync('main.js','utf8')
-  .replace('const occupants=crowd(',fullFourth?"const occupants=((...args)=>crowd(...args,occupancy(()=>.999)))(":'const occupants=crowd(')
+  .replace('const occupants=crowd(',fullFourth?"const occupants=((a,b,c,d)=>crowd(a,b,c,d,occupancy(()=>.999),true))(":'const occupants=crowd(')
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
  const probe='\nwindow.testState=()=>({automatic,patrol,reload,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
- const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code+probe,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
+ const bundle=bundles.get(fullFourth)||buildSync({stdin:{contents:code.replace("// End of game setup",probe),resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))

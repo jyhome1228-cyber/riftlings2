@@ -2,7 +2,7 @@ import {occupancy} from './occupancy.js'
 
 // Share geometry, facial meshes and DOM labels across visits. The floor's
 // own records only keep identity, health, position and settled ragdoll poses.
-export function crowd(actor,p,uniform,style=()=>{},plan=occupancy()) {
+export function crowd(actor,p,uniform,style=()=>{},plan=occupancy(),defer=false) {
  let current
  const models=new Map(),records=new Map(),npcs=[],guards=[],staff=[],all=[p]
  function transforms(nodes){
@@ -87,7 +87,7 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy()) {
    npcs[i]=o;all[i+1]=o
    return o
  }
- enter(3)
+ if(!defer)enter(3)
  function population(n){
   const list=n===current?npcs:records.get(n)||plan.get(n)
   return list.reduce((sum,o)=>sum+Number(o.hp>0),0)

@@ -3,7 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=30.0.1" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=30.0.2" as="script" fetchpriority="high">
+<link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
 :root{
@@ -535,6 +536,16 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #boot .cover small{display:block;margin-top:1.35em;font-size:clamp(12px,2.3vh,18px);letter-spacing:.32em;color:var(--gold);padding-left:.32em}
 #boot button{position:absolute;bottom:max(12vh,var(--bottom));padding:12px 26px;color:#0e1a2a;background:var(--gold);font-weight:750;min-width:146px;min-height:46px}
 #boot button:disabled{background:transparent;color:#c9d4e2;border:none;font-size:13px;cursor:default}
+#boot:not(.reading) button:disabled{width:min(88vw,420px);display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;padding:4px;gap:5px 10px;font-size:14px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+ #boot .loadingStep:after{content:'…';display:inline-block;animation:bootPulse .85s ease-in-out alternate infinite}
+ @keyframes bootPulse{from{opacity:.2}to{opacity:1}}
+}
+#boot output{font:800 17px/1.2 Arial;color:var(--gold);font-variant-numeric:tabular-nums}
+#boot progress{grid-column:1/-1;width:100%;appearance:none;height:4px;background:#334355;accent-color:var(--gold);border:none}
+#boot progress::-webkit-progress-bar{background:#334355}
+#boot progress::-webkit-progress-value{background:var(--gold)}
+#boot progress::-moz-progress-bar{background:var(--gold)}
 #boot button:focus-visible{outline:2px solid white;outline-offset:5px}
 #boot .script{display:none}
 #boot.reading .cover{display:none}
@@ -557,7 +568,7 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
   <div><b>물건 던지기</b><span>책 · 화분 · 의자를 집어서 던지기</span><em>F → 좌클릭</em><i>집기 → 던지기</i></div>
   <div><b>앞구르기</b><span>전진 중 빠르게 두 번 누르기</span><em>W + Space 두 번</em><i>스틱 앞으로 + 점프 두 번</i></div>
  </div>
- <button type="button" disabled>사무실 준비 중…</button>
+ <button type="button" disabled><span class="loadingStep" aria-live="polite">게임 파일 불러오는 중</span><output>0%</output><progress max="100" value="0" aria-label="게임 로딩 진행률"></progress></button>
 </div>
 <style>
 #phoneScene{padding:0;border:none;background:none;color:#172330;width:min(380px,90vw);max-height:94dvh;overflow:auto;letter-spacing:-.03em}
@@ -903,7 +914,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=30.0.1" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=30.0.2" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}

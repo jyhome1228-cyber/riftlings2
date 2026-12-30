@@ -340,8 +340,9 @@ function graphics(){
 }
 
 // All furniture dimensions are in metres. The lights, loose objects and collision volumes live in main.js.
-export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch}){
+export function* dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch}){
  const art=graphics()
+ yield [30,'모니터와 가구 배치 중']
  // Build each movable object in the same coordinates as the rest of the
  // workstation. Its local origin is the centre of its collision volume.
  let owner=room
@@ -851,6 +852,7 @@ export function dressStudio({room,mesh,oak,items=[],scene=room,stations=[],batch
   if(x===-2.17&&z===5.55){id++;continue}
   const style=[1,3,0,2,0,1,2,3,2,0,3,1,3,2,1,0][id]
   desk(x,z,style+4*Math.floor(id/4),id);chair(x,z+.95,id);id++
+  if(id%3===0)yield [30+id/3,'책상과 의자 배치 중']
  }
  for(const side of [-1,1]){
   const yaw=-side*PI/2
