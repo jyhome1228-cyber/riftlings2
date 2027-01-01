@@ -427,7 +427,8 @@ export function createPose({p,dist,state}){
  // stance. A newly visible civilian can start in their normal posture.
  w.settle=style?min(.42,(w.settle??.42)+dt):0
  const ready=ss(w.settle,.025,.42)
- const ease=style?ready*(p.swing?.target===o?1-ss(p.swing.t,0,.26):1):0
+ const idleWeight=personal&&p.swing?.target===o?1-ss(p.swing.t,0,.26):1
+ const ease=style?ready*idleWeight:0
  const strolling=ease*gait*(1-w.run)
  const resting=ease*(1-gait)
  const talk=style?(w.talk=damp(w.talk||0,o.time>0?1:0,10,dt)):0
@@ -720,12 +721,15 @@ export function createPose({p,dist,state}){
  if(frame)fit(o,frame)
  if(!me&&seat){
   torso.rotation.x+=.122*seat+.34*S(PI*seat)
-  if(personal){
+  if(personal&&idleWeight){
+   // A seated target can also turn away. Fade the individual lean and
+   // glance before contact so the palm never has to snap around the neck.
+   const idle=seat*idleWeight
    const glance=ss(S(elapsed*.93+personal.phase),.65,1)
-   torso.rotation.x+=seat*(personal.lean+.014*S(personal.breath*elapsed+personal.phase))
-   torso.rotation.y+=seat*personal.tilt*.61
-   head.rotation.y+=seat*personal.lead*.19*glance
-   head.rotation.x+=seat*(.042*glance-personal.lean*.73)
+   torso.rotation.x+=idle*(personal.lean+.014*S(personal.breath*elapsed+personal.phase))
+   torso.rotation.y+=idle*personal.tilt*.61
+   head.rotation.y+=idle*personal.lead*.19*glance
+   head.rotation.x+=idle*(.042*glance-personal.lean*.73)
   }
   head.rotation.x+=seat*(.043+.067*S(elapsed*1.2+o.i))
   head.rotation.y+=seat*.115*S(elapsed+o.i)
