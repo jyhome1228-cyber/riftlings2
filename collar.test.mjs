@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Group} from 'three'
+import {Group,Vector3} from 'three'
+import {createPose} from './motion.js'
 import {collarHold,collarTarget} from './collar.js'
 
 function dummy(x,z,props={}){
@@ -84,4 +85,99 @@ test('A narrow obstruction stops both participants even on a slow frame while sp
  for(let i=0;i<4;i++)c.step(.21,()=>{},()=>true,()=>{},drive)
  assert.ok(c.target===k&&k.pos.z>-.94&&p.pos.z>-.288)
  assert.ok(Math.abs(p.pos.distanceTo(k.pos)-.652)<1e-6)
+})
+
+// Exercise the same joint lengths and motion update order as the game.
+function actor(i){
+ const joint=(parent,x=0,y=0)=>{
+  const n=new Group()
+  n.position.set(x,y,0)
+  parent.add(n)
+  return n
+ }
+ const root=new Group(),body=joint(root),torso=joint(body),head=joint(torso,0,.58)
+ const limbs=[-1,1].map(j=>{
+  const arm=joint(torso,j*.218,.505),elbow=joint(arm,0,-.31),hand=joint(elbow,0,-.29)
+  const thigh=joint(body,j*.108),knee=joint(thigh,0,-.432)
+  return {j,thigh,knee,shoe:joint(knee,0,-.417),arm,elbow,hand,fingers:joint(hand,0,-.09)}
+ })
+ return {root,pos:root.position,body,torso,head,limbs,i,hit:0,hp:100,stance:1,combatUntil:20,
+  floor:new Group(),expression(){}}
+}
+
+for(const mode of ['throw','slam'])test(mode+' stays on both lapels, transfers weight through the feet and follows through on release',()=>{
+ const p=actor(0),k=actor(1),c=collarHold(p)
+ k.pos.z=.652;k.root.rotation.y=Math.PI
+ const state={rise:0,look:0,tilt:0,air:0,elapsed:0}
+ const pose=createPose({p,dist:()=>.652,state:()=>state})
+ const dt=1/120,phases=new Set(),previous=new Map()
+ let contacts=0,releases=0,squat=1,back=1,front=-1,high=0
+ c.start(k)
+ c[mode]()
+ // Additional taps during the wind-up cannot change a committed action.
+ c[mode==='slam'?'throw':'slam']()
+ const impact=(victim,kind)=>{
+  assert.equal(victim,k)
+  assert.equal(kind,mode)
+  assert.equal(c.target,null)
+  assert.equal(c.phase,'recover')
+  assert.ok(mode==='slam'?k.body.position.y<.81:k.body.position.y>1.14)
+  assert.ok(mode==='slam'?p.torso.rotation.x>.66:p.torso.rotation.x<.37)
+  releases++
+ }
+ for(let i=0;i<185;i++){
+  c.step(dt,()=>{},()=>true,()=>contacts++,null,impact)
+  state.elapsed+=dt
+  pose(k,dt);pose(p,dt);c.pose(state.elapsed)
+  phases.add(c.phase)
+  assert.ok(c.progress>=0&&c.progress<=1)
+  if(c.latched){
+   assert.equal(c.slamming,true)
+   assert.equal(c.throwing,mode==='throw')
+   high=Math.max(high,k.body.position.y)
+   if(c.phase==='lift')squat=Math.min(squat,p.body.position.y)
+   if(c.phase===mode){
+    back=Math.min(back,p.body.position.x)
+    front=Math.max(front,p.body.position.x)
+   }
+  }
+  for(const l of p.limbs){
+   if(c.latched){
+    const grip=l.hand.localToWorld(new Vector3(0,-.062,0))
+    const lapel=k.torso.localToWorld(new Vector3(-l.j*.077,.476,.126))
+    assert.ok(grip.distanceTo(lapel)<.002)
+    assert.ok(Math.abs(l.arm.position.distanceTo(new Vector3(0,.505,0))-.218)<.0001)
+    assert.ok(l.elbow.rotation.x<-.2&&l.elbow.rotation.x> -2.55)
+   }
+   if(c.phase!=='idle'){
+    for(const z of [-.06,.19])assert.ok(l.shoe.localToWorld(new Vector3(0,-.061,z)).y>-.003)
+    assert.ok(2*Math.acos(Math.min(1,Math.abs(l.hand.quaternion.w)))<.65)
+    for(const joint of [l.arm,l.elbow,l.hand]){
+     if(previous.has(joint))assert.ok(joint.quaternion.angleTo(previous.get(joint))<.165)
+     previous.set(joint,joint.quaternion.clone())
+    }
+   }
+  }
+ }
+ assert.deepEqual([...phases],['reach','lift',mode,'recover','idle'])
+ assert.equal(contacts,1)
+ assert.equal(releases,1)
+ assert.ok(squat<.738&&high>1.092)
+ assert.ok(back<-.06&&front>.06)
+ assert.ok(p.body.position.y>.8)
+ assert.equal(p.root.rotation.y,0)
+})
+
+test('An early forward throw can be cancelled and a new action is independent of the previous hold',()=>{
+ const p=dummy(0,0),k=dummy(0,-.652),c=collarHold(p)
+ const impacts=[]
+ function advance(n){
+  for(let i=0;i<n;i++)c.step(1/60,()=>{},()=>true,()=>{},null,(_,mode)=>impacts.push(mode))
+ }
+ c.start(k);c.throw()
+ advance(22);c.release();advance(30)
+ assert.equal(c.phase,'idle')
+ assert.deepEqual(impacts,[])
+ c.start(k);c.slam();advance(80)
+ assert.deepEqual(impacts,['slam'])
 })

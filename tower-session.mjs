@@ -50,13 +50,13 @@ export function session(mobile,fullFourth=false,storyRoute=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({reserve,missions,current,walkHome,won,tables,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,guards,staff,seated,crouch,story,kim,club,floors,lobby,elapsed,clubSpot,clubFloor,holding,air,yaw,action:interaction(),ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({collar,reserve,missions,current,walkHome,won,tables,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,guards,staff,seated,crouch,story,kim,club,floors,lobby,elapsed,clubSpot,clubFloor,holding,air,yaw,action:interaction(),ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth+":"+storyRoute)||buildSync({stdin:{contents:code.replace("// End of game setup",probe),resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth+":"+storyRoute,bundle)
  const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
  Object.assign(scope,run(...Object.values(scope)))
  let t=0
- const step=(n=1)=>{for(let i=0;i<n;i++)scope.raf(t+=33)}
+ const step=(n=1,ms=33)=>{for(let i=0;i<n;i++)scope.raf(t+=ms)}
  const state=scope.testState
  function until(fn,max=340){
   for(let n=0;n<max&&!fn(state());n++)step()

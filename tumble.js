@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,Euler,MathUtils} from 'three'
 import {bend} from './combat.js'
+import {castTime,slamTime} from './impulse.js'
 
 const {cos,acos,atan2,hypot}=Math
 const {smoothstep:ss,clamp,lerp}=MathUtils
@@ -39,7 +40,10 @@ function brace(l,o,t,w,trip,near,fall,up){
  aim.set(j*(.33+.316*flail+.142*fall-.194*fold),y,z)
  // Close the forearms over the face as the pane gives way. On a hard
  // stop the hands splay at the shoulders before reaching for the floor.
- if(o.tumble==='glass'){
+ if(o.tumble==='cast'||o.tumble==='slam'){
+  const tuck=pulse(t,0,.14,.32)
+  aim.lerp(axis.set(j*(near?.58:.43),o.body.position.y+(near?.32:.57),near?-.034:.23),tuck)
+ }else if(o.tumble==='glass'){
   const guard=pulse(t,0,near?.143:.165,.332)
   aim.lerp(axis.set(j*(near?.127:.102),o.body.position.y+(near?.63:.575),.214),guard)
  }else if(o.tumble==='wall'){
@@ -85,12 +89,17 @@ export function knockdown(o,type,style,bulk,now){
 export function tumblePose(o){
  if(!(o.down>0)||!o.tumble)return
  const fold=o.tumble==='fold',launch=o.tumble==='launch',sweep=o.tumble==='sweep'
- const t=1.65-o.down,trip=fold||o.tumble==='roll',spin=o.tumble==='spin'
+ const elapsed=1.65-o.down,trip=fold||o.tumble==='roll',spin=o.tumble==='spin'
+ // Sync hips, hands and boots with ground contact. The two casts share
+ // the same recovery poses but have distinct airtime and release heights.
+ const slam=o.tumble==='slam',thrown=slam||o.tumble==='cast'
+ const duration=slam?slamTime:castTime,u=clamp(elapsed/duration,0,1)
+ const t=!thrown?elapsed:elapsed<duration?.407*u:.407+(elapsed-duration)*(1.65-.407)/(1.65-duration)
  const desk=o.tumble==='desk',heavy=o.tumble==='dive'
  const wall=o.tumble==='wall',glass=o.tumble==='glass',collision=wall||glass
- if(!trip&&!launch&&!sweep&&!spin&&!heavy&&!desk&&!collision&&o.tumble!=='hook')return
+ if(!trip&&!launch&&!sweep&&!spin&&!heavy&&!desk&&!collision&&!thrown&&o.tumble!=='hook')return
  const kicked=(launch||spin||heavy)&&o.flight?.kick
- const w=ss(t,0,.126)*(1-ss(t,1.402,1.65))
+ const w=(thrown?1:ss(t,0,.126))*(1-ss(t,1.402,1.65))
  if(!w)return
  const {body,torso,head}=o
  // Spin follows each victim's bearing. Club contact follows the blade.
@@ -100,7 +109,7 @@ export function tumblePose(o){
  const compress=fold?pulse(t,.01,.149,.326):0
  // A desk first stops the pelvis at tabletop height. The torso tips
  // over the edge and both feet lift as the panels split under the body.
- const fall=ss(t,kicked?.179:wall?.09:glass?.128:desk?.135:fold?.012:trip?.026:launch?.115:.079,.407)
+ const fall=thrown?ss(u,.07,.94):ss(t,kicked?.179:wall?.09:glass?.128:desk?.135:fold?.012:trip?.026:launch?.115:.079,.407)
  // Delay the feet behind the hips in flight. On rebound the pelvis slides
  // down first, with the upper back still against the wall and knees folding.
  const sail=kicked?pulse(t,.01,.157,.384):0
@@ -112,12 +121,14 @@ export function tumblePose(o){
  const up=ss(t,1.115,1.594)
  const braceSide=pulse(t,.646,1.018,1.381)
  const twist=pulse(t,.021,.192,.426)*(spin?1.46:wall?.5:glass?1.3:1)
- const airborne=spin?pulse(t,0,.147,.403):0
+ const airborne=spin?pulse(t,0,.147,.403):thrown?(slam?.44:.84)*pulse(t,0,.19,.4):0
  const diveLift=heavy?.161*arc+.032*bounce:0
- const h=.901+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:wall?-.057:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up+.093*sail
+ const h=thrown&&elapsed<duration
+  ?.174+(slam?.596*(1-u)*(1+.42*u):(.976+.28*u)*(1-u*u))
+  :.901+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:wall?-.057:.059)*pulse(t,0,.149,.292)+(thrown?.084:.044)*bounce+.197*sit+.528*up+.093*sail
  const pitch=trip
   ?.244+.296*compress+1.281*fall-.123*bounce-.997*sit-.528*up
-  :-.3-.55*vault-1.242*fall+.094*bounce+2.13*sit-.588*up-.214*sail+(wall?.59:.19)*recoil
+  :-.3-.55*vault-1.242*fall+(thrown?.189:.094)*bounce+2.13*sit-.588*up-.214*sail+(wall?.59:.19)*recoil
  body.position.set(lerp(body.position.x,side*(.089*wrap+.064*settle+.083*braceSide),w),
   lerp(body.position.y,h,w),lerp(body.position.z,(trip?.104:-.084)*fall*(1-up)+(wall?.115:.03)*recoil,w))
  body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.235*wrap+.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
@@ -134,7 +145,7 @@ export function tumblePose(o){
   const slide=extend*(1-tuck)
   const lift=(heavy?1.18:1)*pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
   const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck+(near?.068:.165)*recoil+(near?.076:.207)*sail
-  const y=.069+vault*(near?.38:.57)+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)+(near?.111:.189)*sail+(near?.234:.116)*recoil
+  const y=.069+(thrown?(slam?.24:.39)*(1-ss(t,.109,.31)):0)+vault*(near?.38:.57)+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)+(near?.111:.189)*sail+(near?.234:.116)*recoil
   const spread=.036+.094*airborne+.152*slide+.061*braceSide
   leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
   brace(l,o,t,w,trip,near,fall,up)

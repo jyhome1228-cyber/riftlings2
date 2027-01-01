@@ -4,7 +4,7 @@ export function contextHUD($,body,again){
  const toggle=(id,on)=>body.classList.toggle(id,!!on)
  button.onclick=again
  function label(id,text){const n=$(id);if(n.textContent!==text)n.textContent=text}
- function show({player,level,camera,touch,held,releasing,slamming,opening,ready,falling,ended,fell,busy}){
+ function show({player,level,camera,touch,held,releasing,slamming,throwing,phase,opening,ready,falling,ended,fell,busy}){
   toggle('hurt',player.hp<=Math.round((player.maxHP||100)*.32))
   toggle('falling',falling)
   toggle('finished',ended)
@@ -20,14 +20,20 @@ export function contextHUD($,body,again){
    return
   }
   if(busy)return
+  const locked=!!(held&&(releasing||slamming))
+  $('jab').disabled=$('special').disabled=locked
   if(held){
    label('gripName',held.name)
-   label('gripMove',releasing?'내려놓는 중':ready?'창밖으로 던지기':slamming?'내동댕이치는 중':'내동댕이치기')
-   label('gripKey',touch?ready?'던지기':'내동댕이':'좌클릭')
-   $('gripKey').hidden=!!releasing
-   $('jab').disabled=!!(releasing||slamming)
-   label('jab',ready?'던지기':'내동댕이')
-  }else $('jab').disabled=false
+   const action=releasing?'내려놓는 중':throwing?'던지는 중':slamming?'내리꽂는 중':
+     ready?'창밖으로 던지기':!touch?'내리꽂기':phase==='hold'?'멱살 잡음':phase==='lift'?'들어 올리는 중':'잡는 중'
+   label('gripMove',action)
+   label('gripKey','좌클릭')
+   $('gripKey').hidden=touch||locked
+   $('gripThrow').hidden=touch||locked||ready
+   $('gripDrop').hidden=touch||locked
+   label('jab',ready?'던지기':'내리꽂기')
+   label('special','던지기')
+  }
   if(!opening)return
   const x=opening.x-player.pos.x,z=opening.z-player.pos.z
   const metres=Math.hypot(x,z)

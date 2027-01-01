@@ -15,9 +15,10 @@ export function catchImpact(k,angle,type,style,now){
  const side=desk||surface?strikes.get(k)?.side||(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
   type==='왼훅'?-1:type==='오른훅'?1:Math.sign(turn)||1
  const fold=style==='overhead'||type==='니킥'
- const time=surface?.118:desk?.065:k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
+ const cast=type==='메치기'||type==='내동댕이'
+ const time=cast?(type==='메치기'?.127:.091):surface?.118:desk?(k.flight?.cast?.101:.065):k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
  if(surface)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
- strikes.set(k,{now,desk,surface,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
+ strikes.set(k,{now,desk,surface,cast,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
 }
 
 const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
@@ -80,7 +81,7 @@ function catchDesk(k,r,t){
  const rebound=pulse(t,.035,.089,.159)
  const side=r.side
  k.body.position.z+=.054*stop
- k.torso.rotation.x+=-.275*stop+.138*rebound
+ k.torso.rotation.x+=(k.flight?.cast?-.36:-.275)*stop+.138*rebound
  k.torso.rotation.z+=side*.13*stop
  k.head.rotation.x+=-.167*stop+.272*rebound
  k.head.rotation.y+=side*.177*rebound
@@ -116,13 +117,17 @@ export function impactPose(k,now){
    q.set(w*q.x+from*start.x,w*q.y+from*start.y,w*q.z+from*start.z,w*q.w+from*start.w).normalize()
   }
  }
+ if(r.cast){
+  if(from>0)k.body.position.y+=Math.max(0,ground(k))
+  return
+ }
  if(r.desk){catchDesk(k,r,t);return}
  if(r.surface){
   // The shoulder blades stop first. The neck follows and the chin tucks
   // on the rebound. A glancing pane hit turns the face away from the glass.
   const slam=pulse(t,0,.047,.115),chin=pulse(t,.027,.093,.206)
   const side=k.impactSide
-  k.body.position.z+=(r.glass?.028:.116)*slam
+  k.body.position.z+=(r.glass?(k.flight?.cast?.089:.028):.116)*slam
   k.torso.rotation.x+=(r.glass?-.17:.257)*slam
   k.torso.rotation.z+=side*(r.glass?.21:.079)*slam
   k.head.rotation.x+=-.194*slam+(r.glass?.339:.209)*chin

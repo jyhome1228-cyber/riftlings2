@@ -2,11 +2,15 @@ import {MathUtils} from 'three'
 
 // Travel in metres. Deceleration is integrated analytically before the
 // collision sweep so frame rate never sets the distance of a kick.
-const strength={'구르기':.65,'뒤돌려차기':3.21,'골프채':2.58,'오른훅':.54,'왼훅':.92,'발차기':2.72,'날아차기':3.66,'되돌려차기':3.44,'니킥':1.54}
+// A cast has a flatter horizontal velocity curve than a kick. Its
+// vertical motion is sampled by the skeleton from this same clock.
+export const castTime=.42,slamTime=.23
+const strength={'메치기':3.28,'내동댕이':.91,'구르기':.65,'뒤돌려차기':3.21,'골프채':2.58,'오른훅':.54,'왼훅':.92,'발차기':2.72,'날아차기':3.66,'되돌려차기':3.44,'니킥':1.54}
 export function launch(actor,type,angle,bulk=false,blocked=false){
  const range=blocked?.07:type==='던지기'?(bulk?2.37:.92):(strength[type]||.55)
- const duration=.15+Math.sqrt(range)*.198
- actor.flight={x:Math.sin(angle),z:Math.cos(angle),range,t:0,duration,angle,crashed:false,kick:!blocked&&type.endsWith('차기')}
+ const cast=!blocked&&(type==='메치기'||type==='내동댕이')
+ const duration=cast?(type==='메치기'?castTime:slamTime):.15+Math.sqrt(range)*.198
+ actor.flight={x:Math.sin(angle),z:Math.cos(angle),range,t:0,duration,angle,cast,crashed:false,kick:!blocked&&type.endsWith('차기')}
  actor.pushAngle=angle
  return actor.flight
 }
@@ -25,8 +29,10 @@ export function staggerToDesk(f,edge){
 export function spillOver(f,desk){
  const remaining=f.range*(1-f.t/f.duration)**2
  f.deskImpact=desk
- f.range=Math.min(1.18,.58+remaining*.37)
- f.duration=.37
+ f.range=f.cast?Math.min(1.34,.74+remaining*.44):Math.min(1.18,.58+remaining*.37)
+ // Let the desk finish collapsing (.39 s) before a KO skeleton is
+ // handed to the physics solver inside the former tabletop collider.
+ f.duration=f.cast?.432:.37
  f.t=0
  f.carry=.57
 }
@@ -64,7 +70,7 @@ export function rebound(f,surface,nx,nz){
  const speed=Math.hypot(1,tangent)
  f.nx=nx;f.nz=nz;f.surface=surface;f.crashed=true
  f.x=(nx-nz*tangent)/speed;f.z=(nz+nx*tangent)/speed
- f.range=glass?.57:.89
+ f.range=glass?(f.cast?.74:.57):.89
  f.duration=glass?.325:.37
  f.t=0;f.carry=.57
 }
@@ -76,7 +82,9 @@ export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
  const old=1-f.t/f.duration
  f.t=Math.min(f.duration,f.t+dt)
  const left=1-f.t/f.duration
- let remaining=f.range*(old*old-left*left),stalled=false
+ const airborne=f.cast&&!f.deskImpact&&!f.surface
+ const distance=airborne?(old-left)*(.77+.23*(old+left)):old*old-left*left
+ let remaining=f.stopped?0:f.range*distance,stalled=false
  // Sweep the torso, not the fists. Near a mullion a body can hit a pane
  // without being narrow enough to pass through the remaining frame.
  while(remaining>.000001){
@@ -84,7 +92,7 @@ export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
   if(!f.crashed&&!f.deskImpact&&f.range>=.45){
    // The sill stops the feet before the window. Sweep the shoulder
    // perpendicular to the pane so oblique kicks don't break the next bay.
-   const sill=f.kick&&atSill?.(o.pos,z)
+   const sill=(f.kick||airborne)&&atSill?.(o.pos,z)
    const hit=sill?glassAt(o.pos,0,Math.sign(z),.47+Math.abs(z)*ds,1.24,.085):
     glassAt(o.pos,x,z,.335+ds,1.24,.085)
    if(hit){
@@ -111,6 +119,9 @@ export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
   if(Math.hypot(o.pos.x-a,o.pos.z-b)<ds*.08){stalled=true;break}
   remaining-=ds
  }
+ // A blocked lane arrests lateral movement but cannot move the floor
+ // contact sound (or a KO hand-off) to the first frame of the fall.
+ if(stalled&&f.cast&&left>0){f.stopped=true;return}
  if(stalled||left<=0){
   o.flight=null
   land(o,f)

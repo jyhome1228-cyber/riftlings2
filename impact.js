@@ -64,7 +64,7 @@ function bake(ctx,kind){
  const leg=['kick','knee','spin','dive'].includes(kind),crash=kind==='crash'
  const body=kind==='floor',deep=kind==='upper'||kind==='over'
  const slapTime=kind==='direct'?.002:deep?.008:.005
- const n=crash||kind==='wall'||kind==='glass'?10080:6864,buffer=ctx.createBuffer(2,n,rate)
+ const n=crash||body||kind==='wall'||kind==='glass'?10080:6864,buffer=ctx.createBuffer(2,n,rate)
  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
  let seed=pitch*307,phase=0,low=0,mid=0,previous=0
  let crack=1,envelope=1,sweep=1,buzz=1
@@ -107,6 +107,13 @@ function bake(ctx,kind){
     material+=(1-dt/(.15-delay))**3*(leg?.63:.38)*
      (Math.sin(tau*dt*(154+pitch*.78-189*dt))+.78*low)
    }
+  }else if(body){
+   // Shoulder, then jacket and heels. The low thump has a narrow middle
+   // band so the two contacts also separate on a phone speaker.
+   const slap=Math.exp(-96*Math.abs(t-.036))
+   const heels=Math.exp(-59*Math.abs(t-.123))+.53*Math.exp(-74*Math.abs(t-.181))
+   material=.64*slap*(mid-low)+.63*Math.sin(tau*139*t)*Math.exp(-12*t)+
+    heels*(.54*Math.sin(tau*83*t)+.84*low)
   }else if(kind==='wall'){
    // Flat slap followed by the lower resonance of the partition.
    material=.97*(mid-low)*Math.exp(-96*Math.abs(t-.012))+
@@ -169,7 +176,8 @@ export function strikeFeedback(audio,type,options={}){
  const [pause,force]=profiles[kind]
  const extra=options.blocked?0:(options.running?.08:0)+(options.finisher?.16:0)
  const weight=Math.min(1,force+extra)
- const stop=kind==='dive'?pause:Math.min(.088,pause+extra*.075)
+ const stop=options.cast?(kind==='floor'?(options.finisher?.105:.082):kind==='glass'?.077:.092):
+  kind==='dive'?pause:Math.min(.088,pause+extra*.075)
  play(audio,kind,weight,options.received)
  return {kind,weight,stop}
 }

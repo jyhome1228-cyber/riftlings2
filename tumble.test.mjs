@@ -61,7 +61,7 @@ test('Opposite hooks load opposite shoulders',()=>{
 })
 
 test('Ground clearance and continuous joint rotations throughout the knockdown',()=>{
- for(const action of ['hook','roll','dive','desk','wall','glass'])for(const react of ['왼훅','오른훅']){
+ for(const action of ['hook','roll','dive','desk','wall','glass','cast','slam'])for(const react of ['왼훅','오른훅']){
   const o=dummy(action,react,-1.47)
   const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
   const prev=nodes.map(n=>n.quaternion.clone())
@@ -144,5 +144,57 @@ test('A descending blow folds the knees, a running kick lifts both shoes, a swee
  for(const o of [fold,kick,sweep,other]){
   o.frame(.408);assert.ok(o.body.position.y<.19)
   o.frame(1.65);assert.ok(o.body.position.y>.88)
+ }
+})
+
+test('A forward throw rises after release while a slam drops immediately, then both brace and recover',()=>{
+ for(const [mode,air] of [['cast',.42],['slam',.23]]){
+  const o=dummy(mode,'메치기',-.98)
+  o.frame(0)
+  const start=o.body.position.y
+  o.frame(air*.14)
+  assert.equal(o.body.position.y>start,mode==='cast')
+  o.frame(air*.53)
+  assert.ok(o.limbs.every(l=>y(l.shoe)>.29))
+  assert.ok(o.torso.rotation.x<-.85)
+  o.frame(air)
+  assert.ok(o.body.position.y<.18&&o.torso.rotation.x< -1.5)
+  assert.ok(o.limbs.some(l=>y(l.hand)<.1))
+  o.frame(air+.072)
+  assert.ok(o.body.position.y>.24)
+  o.frame(1.65)
+  assert.ok(o.body.position.y>.88&&Math.abs(o.torso.rotation.x)<.01)
+ }
+})
+
+test('Thrown shoulders lead the contact with furniture and the face is guarded against glass',()=>{
+ for(const target of ['desk','glass']){
+  const o=dummy('cast','메치기',-.66)
+  o.flight={cast:true}
+  o.frame(.183)
+  const hip=o.body.position.clone()
+  const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
+  const before=nodes.map(n=>n.quaternion.clone())
+  catchImpact(o,-.66,target==='desk'?'책상':'유리','collision',1)
+  o.tumble=target
+  for(let i=0;i<=50;i++){
+   o.frame(i/120)
+   impactPose(o,1+i/120)
+   o.root.updateMatrixWorld(true)
+   if(i===0)assert.ok(o.body.position.distanceTo(hip)<.001)
+   if(i===18){
+    if(target==='desk')assert.ok(o.torso.rotation.x<-.77)
+    else{
+     const head=o.head.getWorldPosition(new Vector3())
+     assert.ok(o.limbs.every(({hand})=>hand.getWorldPosition(new Vector3()).distanceTo(head)<.43))
+    }
+   }
+   for(const [k,n] of nodes.entries()){
+    const angle=n.quaternion.angleTo(before[k])
+    assert.ok(angle<.35,target+' at '+i+' joint '+k+' '+angle)
+    before[k].copy(n.quaternion)
+   }
+  }
+  assert.ok(o.body.position.y<.2)
  }
 })

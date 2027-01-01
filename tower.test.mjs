@@ -810,6 +810,8 @@ test('Broken exterior bay | carry, throw on click and walk through the same open
  assert.ok(canWindowThrow())
  const facing=camera.quaternion.clone()
  hit();step(5)
+ assert.ok(!actor.windowFlight&&actor.hp>0,'hold through the wind-up')
+ until(()=>actor.windowFlight,14)
  assert.ok(actor.windowFlight&&actor.hp===0&&actor.record.windowGone)
  assert.equal(canWindowThrow(),false)
  assert.ok(p.hp&&camera.quaternion.angleTo(facing)<.00001)

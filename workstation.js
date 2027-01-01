@@ -97,7 +97,8 @@ function surface(d,u){
   d.pedestal.rotation.set(.032*u,.225*u,.09*u)
  }
  if(d.fragments){
-  const open=smoothstep(u,.04,.74)
+  const cast=d.wound?.cast
+  const open=smoothstep(u,cast?.013:.04,cast?.57:.74)
   d.top.visible=u<.054
   d.fragments.visible=u>=.054
   // The impulse carries both panels in the strike direction. The struck
@@ -108,7 +109,9 @@ function surface(d,u){
    const landing=side===-d.side?.746:.877
    const phase=min(1,u/landing)
    const recoil=sin(PI*smoothstep(u,landing,1))
-   m.rotation.set(.18*u+side*.12*open,.10*side*open,(side*.26+.11*lean)*open+side*.044*recoil)
+   const snap=cast?sin(PI*open):0
+   m.rotation.set(.18*u+side*.12*open+.19*(d.wound?.dz||0)*snap,.10*side*open,
+    (side*.26+.11*lean)*open+side*.044*recoil+(.17*side-.16*(d.wound?.dx||0))*snap)
    // Fall independently, stopping each torn face at the actual
    // underside, rather than leaving both fragments suspended.
    const landed=floorContact(m)
@@ -178,12 +181,12 @@ function woodChips(scene){
  const shadows=chipShadows(scene,capacity,'Wood contact')
  const hues=[0x875637,0xc28b5d,0xe8c287,0xefd2a8].map(c=>new T.Color(c))
  const spin=new T.Quaternion(),rest=new T.Quaternion()
- function scatter({desk:d,dx,dz},burst){
-  const count=burst?24:7
+ function scatter({desk:d,dx,dz,cast},burst){
+  const count=cast?36:burst?24:7
   if(chips.length+count>capacity)chips.splice(0,chips.length+count-capacity)
   for(let i=0;i<count;i++){
    const large=burst&&i%4===0
-   const force=(burst?1.74:.84)*(large?.66:1)
+   const force=(cast?2.16:burst?1.74:.84)*(large?.66:1)
    const scale=new T.Vector3((large?.12:.022)+Math.random()*.077,.004+Math.random()*.011,.008+Math.random()*.023)
    const pos=new T.Vector3(d.x+d.wound.x,(d.topY??.755)+.037,d.z+d.wound.z)
    const velocity=new T.Vector3((dx+Math.random()*2-1)*force,1+Math.random()*(large?1.45:2.6),(dz+Math.random()*2-1)*force)
@@ -278,7 +281,8 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
    hideSlot(it)
    retrieve(it.mount);it.mount=null
    if(it.coffee)setFull(it,false)
-   const speed=new T.Vector3(dx*.92+1.6*(v.x-d.x),.63+Math.random()*.81,dz*.85+1.86*(v.z-d.z))
+   const lift=d.wound.cast?1.38:1
+   const speed=new T.Vector3(dx*.92*lift+1.6*(v.x-d.x),(.63+Math.random()*.81)*lift,dz*.85*lift+1.86*(v.z-d.z))
    Object.assign(it,{live:true,debris:true,contacts:[],thrower:null,elapsed:0,dropped:false,velocity:speed,impactPlayed:true})
    it.b=toss(it.node,speed,it)
   }
@@ -287,7 +291,7 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
   const {desk:d,point,dx,dz}=aim
   if(d.inactive||d.level===2)return false
   d.level=heavy?2:d.level+1;d.age=0
-  d.wound={x:clamp(point.x-d.x,-d.rect[2],d.rect[2]),z:clamp(point.z-d.z,-d.rect[3],d.rect[3]),dx,dz}
+  d.wound={x:clamp(point.x-d.x,-d.rect[2],d.rect[2]),z:clamp(point.z-d.z,-d.rect[3],d.rect[3]),dx,dz,cast:!!aim.cast}
   if(d.round){
    const norm=max(1,Math.hypot(d.wound.x/d.rect[2],d.wound.z/d.rect[3]))
    d.wound.x/=norm;d.wound.z/=norm
