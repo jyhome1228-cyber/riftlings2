@@ -6,7 +6,7 @@ const strength={'구르기':.65,'뒤돌려차기':3.21,'골프채':2.58,'오른�
 export function launch(actor,type,angle,bulk=false,blocked=false){
  const range=blocked?.07:type==='던지기'?(bulk?2.37:.92):(strength[type]||.55)
  const duration=.15+Math.sqrt(range)*.198
- actor.flight={x:Math.sin(angle),z:Math.cos(angle),range,t:0,duration,angle,crashed:false}
+ actor.flight={x:Math.sin(angle),z:Math.cos(angle),range,t:0,duration,angle,crashed:false,kick:!blocked&&type.endsWith('차기')}
  actor.pushAngle=angle
  return actor.flight
 }
@@ -31,7 +31,45 @@ export function spillOver(f,desk){
  f.carry=.57
 }
 
-export function advanceFlight(o,dt,{move,glassAt,crash,land}){
+// The office pathfinder keeps a wide aisle along the two side walls.
+// Only launches with enough travel to cross that aisle can enter it.
+export function allowWallTravel(f,pos){
+ const lateral=Math.abs(f.x)
+ if(pos.z<=-7.62||lateral<.33)return
+ const start=pos.x*Math.sign(f.x)
+ if(start+f.range*lateral<5.94)return
+ f.wallTravel=true
+ f.range=Math.max(f.range,(6.62-start)/lateral)
+}
+
+// Return the struck face's inward normal. Low furniture has its own
+// breakage and fall physics. The two side walls are part of the room mesh.
+export function wallContact(pos,dx,dz,stationary){
+ const x=pos.x+dx,z=pos.z+dz,graze=.17*Math.hypot(dx,dz)
+ if(z> -7.62&&Math.abs(x)>=6.60&&x*dx>0&&Math.abs(dx)>graze)return {nx:-Math.sign(x),nz:0}
+ for(const [cx,cz,w,d,height] of stationary){
+  if(!(height>=2||w===.5&&d===.5))continue
+  if(Math.abs(x-cx)>w+.34||Math.abs(z-cz)>d+.34)continue
+  const a=Math.abs(pos.x-cx)-w,b=Math.abs(pos.z-cz)-d
+  if(a>b&&a>=.21&&Math.abs(dx)>graze&&(pos.x-cx)*dx<0)return {nx:Math.sign(pos.x-cx),nz:0}
+  if(b>=a&&b>=.21&&Math.abs(dz)>graze&&(pos.z-cz)*dz<0)return {nx:0,nz:Math.sign(pos.z-cz)}
+ }
+}
+
+// Keep a little speed along the face while reversing the normal
+// component. The exterior sill keeps the body inside after a shatter.
+export function rebound(f,surface,nx,nz){
+ const glass=surface==='glass'
+ const tangent=(f.z*nx-f.x*nz)*(glass?.45:.27)
+ const speed=Math.hypot(1,tangent)
+ f.nx=nx;f.nz=nz;f.surface=surface;f.crashed=true
+ f.x=(nx-nz*tangent)/speed;f.z=(nz+nx*tangent)/speed
+ f.range=glass?.57:.89
+ f.duration=glass?.325:.37
+ f.t=0;f.carry=.57
+}
+
+export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
  const f=o.flight
  if(!f)return
  const {x,z}=f
@@ -43,11 +81,17 @@ export function advanceFlight(o,dt,{move,glassAt,crash,land}){
  // without being narrow enough to pass through the remaining frame.
  while(remaining>.000001){
   const ds=Math.min(.085,remaining)
-  if(!f.crashed&&f.range>=.45){
-   const hit=glassAt(o.pos,x,z,.335+ds,1.24,.085)
+  if(!f.crashed&&!f.deskImpact&&f.range>=.45){
+   // The sill stops the feet before the window. Sweep the shoulder
+   // perpendicular to the pane so oblique kicks don't break the next bay.
+   const sill=f.kick&&atSill?.(o.pos,z)
+   const hit=sill?glassAt(o.pos,0,Math.sign(z),.47+Math.abs(z)*ds,1.24,.085):
+    glassAt(o.pos,x,z,.335+ds,1.24,.085)
    if(hit){
+    if(sill){hit.dx=x;hit.dz=z}
     f.crashed=true
     if(crash(o,hit,f)){
+     if(f.surface&&hit.pane.exterior)return
      f.range=Math.max(f.range*.84,1.1)
      if(!hit.pane.exterior){
       const cross=hit.pane.axis==='z',u=cross?'z':'x'

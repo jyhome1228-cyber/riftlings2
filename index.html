@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=36.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=37.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -888,7 +888,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=36.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=37.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1239,6 +1239,14 @@ body:has(#floorMission:not([hidden])) #lobbyCue{top:calc(var(--top) + 67px)}
 }
 @media(max-height:340px) and (max-width:660px){
  body:has(#hit:not(:empty),#streak:not([hidden])) #actionProgress{display:none}
+}
+/* Keep the landing and local dialogue clear of the desktop key strip. */
+body.kickShot :is(#fieldGuide,#shortcuts){display:none}
+@media(orientation:landscape){
+ body.kickShot .notices:has(#notification:not([data-remote=yes]):not([hidden])){bottom:var(--bottom)}
+ body.kickShot .notices #notification:not([data-remote=yes]){padding:2px 6px}
+ body.kickShot .notices #notification:not([data-remote=yes]) #speaker{font-size:13px}
+ body.kickShot .notices #notification:not([data-remote=yes]) #words{font-size:clamp(15px,1.95vw,22px);margin-top:2px}
 }
 </style>
 </body>

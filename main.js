@@ -1,4 +1,5 @@
 import {skipHiddenBranch,jointShadows} from './actor-render.js'
+import {kickCamera} from './kick-camera.js'
 import {punchCamera} from './punch-camera.js'
 import {campaign,startingHP} from './missions.js'
 import {missionView} from './mission-view.js'
@@ -11,7 +12,7 @@ import {confrontation} from './confrontation.js'
 import {phoneScene} from './phone-scene.js'
 import {titles as showOpening,chatPing} from './opening-screen.js'
 import {planarReflections} from './reflections.js'
-import {catchImpact,impactPose} from './impact-pose.js'
+import {catchImpact,impactPose,fitWallPose} from './impact-pose.js'
 import {contextHUD} from './context-hud.js'
 import {homeWalk} from './home-walk.js'
 import {executiveSuite} from './executive.js'
@@ -67,7 +68,7 @@ import {doorSound} from './door.js'
 import {createPose,carryFrame} from './motion.js'
 import {createLockers} from './lockers.js'
 import {createPropFX,detailBook} from './props.js'
-import {advanceFlight,launch,staggerToDesk,spillOver,thud} from './impulse.js'
+import {advanceFlight,launch,allowWallTravel,wallContact,rebound,staggerToDesk,spillOver,thud} from './impulse.js'
 import {candidates,chairInTrack,selectable,bodyContact,breakableAhead,launchVelocity} from './interact.js'
 import {buildFloors,liftZ} from './floors.js'
 import {routing,insults} from './pursuit.js'
@@ -1007,7 +1008,9 @@ function move(o,x,z,walking=false){
  }
  function valid(x,z){
   if(walkHome.active)return walkHome.valid(x,z)&&!crowded(x,z)
-  return !(o===p&&story.locked&&z< -2.8)&&floors.valid(x,z)&&
+  const sideAisle=o!==p&&current!==1&&!floors.riding&&z> -7.62&&z<7.53&&abs(x)<6.61&&
+   (o.flight?.wallTravel||abs(v.x)>=5.94&&abs(x)<=abs(v.x))
+  return !(o===p&&story.locked&&z< -2.8)&&(sideAisle||floors.valid(x,z))&&
  !(o!==p&&lockers.active&&hypot(x-lockers.current.x,z-lockers.current.z)<.95)&&(o===p||(current===1?z<liftZ-16.7&&z>entrance+.45:o.reinforcement||z>liftZ-12.7))&&
  !blocks.some(r=>r!==o.flight?.deskImpact?.rect&&abs(x-r[0])<r[2]+.21&&abs(z-r[1])<r[3]+.2)&&!crowded(x,z)}
  // Test short substeps, including sprint starts and lunges at low frame rates.
@@ -1803,9 +1806,10 @@ function damage(o,k,type,prop=null){
    const edge=deskAhead(tables.desks,k.pos,flight.x,flight.z,1.98,canSee)
    staggerToDesk(flight,edge)
   }
-  // Hand a knockout to the joints during the initial recoil instead of
-  // waiting for the full slide to finish with both feet still planted.
-  if(!k.hp&&!dive&&!flight.stagger){
+  if(flight.kick&&!walkHome.active&&current!==1)allowWallTravel(flight,k.pos)
+  // A finishing kick keeps its sweep until the wall, pane or floor.
+  // Other knockouts can hand off to the joints during initial recoil.
+  if(!k.hp&&!flight.kick&&!dive&&!flight.stagger){
    flight.carry=fall==='fold'?.41:Math.min(2.63,.78+flight.range*.78)
    flight.range*=.37;flight.duration=fall?.183:.148
   }
@@ -1864,7 +1868,7 @@ function pose(o,dt){
  if(o===p&&o.swing?.dive)divePose(o)
  else if(o===p)agilityPose(o)
  if(o.street)walkHome.pose(o)
- if(o!==p)impactPose(o,elapsed)
+ if(o!==p){impactPose(o,elapsed);fitWallPose(o)}
  if(o.caseRig)casePose(o)
 }
 function directLane(a,b){
@@ -2117,28 +2121,48 @@ function breakDesk(impact,o=null,f=null){
  officeNoise('책상')
  return true
 }
+function surfaceImpact(o,f,surface){
+ const type=surface==='wall'?'벽':'유리'
+ dropStaffWeapon(o)
+ catchImpact(o,f.angle,type,'collision',elapsed)
+ o.down=1.65;o.tumble=surface;o.swing=null;o.hit=0;o.time=0;o.block=0;o.cd=2.02
+ o.root.rotation.y=f.angle+PI
+ const feel=strikeFeedback(audio,type,{collision:true,finisher:true})
+ crashTime=.46;freeze=max(freeze,feel.stop)
+ hitCue(p,null,feel,false)
+ if(notice<=0||!$('hit').textContent.includes('명 적중')){
+  $('hit').textContent=(surface==='wall'?'벽 충돌':'유리 파손')+' · 다운';notice=.86
+ }
+}
 const flightRules={
  move(o,dx,dz){
   const f=o.flight
-  if(!f.deskImpact&&!walkHome.active){
+  if(!f.deskImpact&&!f.surface&&!walkHome.active){
    const impact=tables.body(o.pos,dx,dz)
    if(impact&&breakDesk(impact,o,f))return true
+   if(f.kick&&!f.crashed){
+    const wall=wallContact(o.pos,dx,dz,floors.stationary)
+    if(wall){
+     rebound(f,'wall',wall.nx,wall.nz)
+     surfaceImpact(o,f,'wall')
+     return true
+    }
+   }
   }
   move(o,dx,dz)
  },
  glassAt:floors.glassAt,
+ atSill:(pos,z)=>z>.19&&pos.z>6.8||z<-.19&&pos.z<entrance+1,
  crash(o,hit,f){
   if(!hitPane(hit,1.4))return false
-  o.down=1.65;o.tumble=null;o.swing=null;o.hit=0;o.time=0;o.block=0;o.cd=2.02
-  o.root.rotation.y=f.angle+PI
-  crashTime=.46;freeze=.057
-  $('hit').textContent='유리 파손 · 다운';notice=.86
-  thud(audio,'land',.85)
+  if(hit.pane.exterior)rebound(f,'glass',0,-Math.sign(f.z))
+  else f.surface='glass'
+  surfaceImpact(o,f,'glass')
   return true
  },
  land(o,f){
   if(!o.hp){
-   collapse(o,f.angle,f.crashed?2.18:f.carry||1.11)
+   collapse(o,f.nz||f.nx?Math.atan2(f.x,f.z):f.angle,f.carry||(f.crashed?2.18:1.11))
    if(!o.down)o.floorSound=.32
   }
  }
@@ -2661,11 +2685,12 @@ function controls(touch,area,glazing){
 // Keep the grip, flight path and landing in frame in the optional side view.
 // The bearing follows the player, so a knocked-back target cannot drag the
 // camera across the room. If both shoulders are blocked, retain normal view.
-const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera()
+const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera(),kickShot=kickCamera()
 const shotClear=(from,to)=>walkHome.active?walkHome.clip(from,to):min(floors.clip(from,to),lockers.clip(from,to))
 function actionCamera(){
  const s=p.swing,r=p.roll,club=s?.club,high=s?.style==='overhead',fly=s?.type==='날아차기'
- if(throwTime||floors.riding||floors.choosing||seated||collar.target)punchShot.clear()
+ if(throwTime||floors.riding||floors.choosing||seated||collar.target){punchShot.clear();kickShot.clear()}
+ else if(kickShot.apply(camera,p,elapsed,shotClear,motionCue.view)){punchShot.clear();return true}
  else if(punchShot.apply(camera,p,elapsed,shotClear,motionCue.view))return true
  if(s?.type?.endsWith('훅'))return false
  if(!r&&!club&&!fly&&!s?.target&&!s?.dive&&!throwTime)return false
@@ -2785,8 +2810,9 @@ function view(){
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
  const turning=rise&&riseTurn&&!reduceMotion.matches?S(PI*rise)**2:0
  const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom+(1-zoom)*.67*turning,carZ,floors.riding,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
- if(!cinema||lockers.active)punchShot.clear()
+ if(!cinema||lockers.active){punchShot.clear();kickShot.clear()}
  const close=cinema&&!lockers.active&&actionCamera()
+ document.body.classList.toggle('kickShot',close&&kickShot.active)
  if(floors.focus)panelLens.apply(floors.focus,floors.side)
  p.root.visible=floors.focus<.18&&(close||range>.84)
  lockers.view(camera,p,yaw,pitch)
@@ -3220,6 +3246,7 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
  mission:missions.index,goal:missions.current,done:missions.done,maxHP:p.maxHP,
  coffees:reserve.count,emergencySip:!!drinking?.reserve,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
+ brokenWindows:windows.filter(w=>w.broken).length,impact:kim.flight?.surface||'',sideView:cinema,
  settled:npcs.filter(o=>!o.hp&&(o.settled||o.rest)).length,
  attackers:staff.filter(o=>o.hp&&o.count).map(o=>[o.name,o.fetchItem?.label,o.holding?.label,o.swing?.type,o.passes||0]),
  thrown:items.filter(it=>it.thrower&&!it.dropped&&!it.debris).map(it=>[it.thrower.name,it.label,it.elapsed]),

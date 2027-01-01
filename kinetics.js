@@ -1,11 +1,35 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
 import {bend} from './combat.js'
-import {fistLength} from './contact.js'
+import {fistLength,heelY,heelZ} from './contact.js'
 import {punchStyle} from './punch-style.js'
 
 const {smoothstep:ss}=MathUtils
 const {max,min,sin,sqrt}=Math
 const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
+
+// Solve to the striking heel instead of clamping a world-space shoe to
+// the shin. Fold the chosen ankle angle into the length and direction
+// of the knee-to-heel segment, then undo the offset at the hinge.
+const heelAim=new Vector3(),heelPole=new Vector3(),heelAxis=new Vector3(1,0,0)
+const heelRotation=new Quaternion()
+export function driveHeel(l,body,goal,pole,pitch,weight){
+ if(weight<=0)return
+ const {thigh,knee,shoe}=l
+ const c=Math.cos(pitch),s=sin(pitch)
+ const down=.417-heelY*c+heelZ*s,back=-heelY*s-heelZ*c
+ heelRotation.copy(body.quaternion).invert()
+ heelAim.copy(goal).sub(body.position).applyQuaternion(heelRotation)
+ heelPole.copy(pole).applyQuaternion(heelRotation)
+ // At full extension the heel sits behind the shin axis. Ease into
+ // the limit before the hinge would bend backwards on a long miss.
+ const lower=Math.hypot(down,back),reach=.432+lower-.042
+ const distance=heelAim.distanceTo(thigh.position)
+ if(distance>reach)heelAim.sub(thigh.position)
+  .setLength(reach+.036*Math.tanh((distance-reach)/.036)).add(thigh.position)
+ bend(thigh,knee,heelAim,heelPole,.432,lower,1,weight)
+ knee.rotateX(-Math.atan2(back,down)*weight)
+ shoe.quaternion.slerp(heelRotation.setFromAxisAngle(heelAxis,pitch),weight)
+}
 
 // The clavicle pivots about the sternum, changing both the height and
 // reach of the upper arm. Keep the shoulder socket on an arc, so the arm
@@ -225,7 +249,8 @@ export function arcHook(o,l,t,point){
 // later and counters the kicking hip as the foot chambers a second time.
 export function kickChain(o,t,j,knee){
  const {body,torso}=o
- const gather=pulse(t,0,.125,.307)
+ const gather=pulse(t,0,.135,.307)
+ const open=pulse(t,.101,.344,.664)
  const thrust=pulse(t,.172,.433,.656)
  const catchFoot=pulse(t,.617,.769,.981)
  const recover=pulse(t,.56,.716,.956)
@@ -234,13 +259,13 @@ export function kickChain(o,t,j,knee){
  // Stay over the supporting instep while folding the heel under the
  // knee. Settle on the returning foot only once it reaches the floor.
  const recenter=pulse(t,.454,.673,.882)
- body.position.x-=j*amount*(.023*gather+.027*thrust+.053*recenter-.026*heelCatch)
- body.position.y-=.044*gather+.016*catchFoot+.042*heelCatch
- body.position.z+=amount*(.071*thrust-.018*gather-.016*catchFoot)
- body.rotation.y+=j*amount*(.097*gather-.156*thrust+.064*catchFoot)
- body.rotation.z-=j*amount*(.091*thrust-.039*catchFoot)
- torso.rotation.y+=j*amount*(.27*pulse(t,.24,.467,.716)-.094*gather-.103*recenter)
- torso.rotation.x+=amount*(.092*gather-.093*thrust+.103*catchFoot-.026*recover+.041*heelCatch)
+ body.position.x-=j*amount*(.055*gather+.042*open+.071*recenter-.033*heelCatch)
+ body.position.y-=.066*gather+.021*catchFoot+.064*heelCatch
+ body.position.z+=amount*(.082*thrust-.041*gather-.027*catchFoot)
+ body.rotation.y+=j*amount*(.157*gather-.252*open+.107*catchFoot)
+ body.rotation.z-=j*amount*(.127*thrust-.066*catchFoot)
+ torso.rotation.y+=j*amount*(.353*pulse(t,.222,.455,.716)-.145*gather-.147*recenter)
+ torso.rotation.x+=amount*(.154*gather-.156*thrust+.156*catchFoot-.042*recover+.104*heelCatch)
  for(const l of o.limbs){
   const same=l.j===j
   clavicle(l,.012*gather+(same?-.023:.021)*thrust+(same?.009:-.006)*recover,
@@ -363,11 +388,14 @@ export function jumpChain(o,t,j){
  const retract=pulse(t,.526,.705,.934),catchFoot=pulse(t,.716,.84,.992)
  const softLanding=pulse(t,.777,.887,.998)
  const {body,torso,head}=o
- body.rotation.y+=j*(.107*coil-.118*drive+.096*retract)
- body.rotation.z+=j*(.081*coil-.054*retract)
- torso.rotation.y+=j*(.137*drive-.111*retract)
+ // Pull the non-striking hip underneath the torso on descent.
+ body.position.x+=j*(.035*coil-.047*catchFoot)
+ body.position.z+=-.007*drive-.036*retract+.022*softLanding
+ body.rotation.y+=j*(.173*coil-.216*pulse(t,.149,.365,.651)+.147*retract)
+ body.rotation.z+=j*(.141*coil-.087*retract+.062*softLanding)
+ torso.rotation.y+=j*(.223*drive-.169*retract)
  torso.rotation.z+=j*(.067*coil-.071*drive+.124*retract)
- torso.rotation.x+=.109*retract-.06*catchFoot+.037*softLanding
+ torso.rotation.x+=.151*retract-.087*catchFoot+.087*softLanding
  head.rotation.x+=.061*drive-.081*retract
  head.rotation.z-=j*(.094*coil-.062*drive+.048*retract)
  for(const l of o.limbs){

@@ -3,6 +3,7 @@
 // in the game controller, so the camera can stay on the target.
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
 import {bend} from './combat.js'
+import {driveHeel} from './kinetics.js'
 import {playerGrip,playerSocket,braceClub} from './golf.js'
 import {contactPoint,heelY,heelZ} from './contact.js'
 const {sin,cos,PI,min,max}=Math
@@ -162,10 +163,10 @@ function dodge(o,t,w){
 // Interpolating the ankle in the fighter's facing frame gives a curved
 // heel trajectory. A central difference at each knot keeps speed continuous.
 const arc=[
- [0,-.18,.061,-.14],[.14,-.18,.061,-.14],[.262,-.082,.236,-.252],
- [.379,.363,.543,-.079],[.455,.57,.846,.332],[.516,.339,1.078,.814],
- [.56,.016,1.142,1.03],[.623,-.409,1.032,.72],[.719,-.493,.532,.127],
- [.819,-.286,.149,-.175],[.899,-.18,.061,-.14],[1,-.18,.061,-.14]
+ [0,-.18,.061,-.14],[.14,-.18,.061,-.14],[.262,-.082,.309,-.252],
+ [.379,.363,.631,-.052],[.455,.57,.846,.332],[.516,.339,1.078,.814],
+ [.56,.009,1.142,1.03],[.623,-.409,1.032,.72],[.719,-.456,.614,.127],
+ [.819,-.286,.205,-.155],[.899,-.18,.061,-.14],[1,-.18,.061,-.14]
 ]
 function ankle(t){
  let i=1
@@ -210,26 +211,40 @@ function spin(o,t,w){
  // Extending the pelvis as far as on a miss leaves the heel cramped and
  // the striking knee folded against the supporting shin.
  const room=MathUtils.clamp(delta.z*.63,-.159,.044)
- position(body,.088*load+.141*drive-.024*brake,.829-.086*load+.03*strike-.075*brake,
+ position(body,.118*load+.153*drive-.04*brake,.829-.124*load+.025*strike-.114*brake,
   .078*load+.197*drive+.018*strike+room,w)
- rotate(body,0,turn,-.102*drive,w,'YXZ')
+ rotate(body,.083*load-.081*brake,turn,-.141*drive+.054*brake,w,'YXZ')
  // Spot over the shoulder before the belt turns. The forearms gather
  // close during acceleration and open in opposite directions to brake.
- rotate(torso,.162+.528*strike+.136*brake,-.699*lead-.138*gather+.204*brake,
+ rotate(torso,.162+.619*strike+.294*brake,-.739*lead-.209*gather+.267*brake,
   -.193*drive+.105*brake,w,'YXZ')
  rotate(head,.056-.47*strike,-1.004*spot+.139*brake,.135*drive,w,'YXZ')
  for(const l of o.limbs){
   if(l.j===1){
    const yaw=turn+.157-.257*lead
-   const toe=.228*drive
-   plant(o,l,.181-.075*sin(yaw),.061+.154*toe,.187-.075*cos(yaw),yaw,toe,w)
+   // Anchor the tread itself so the ankle circles the ball of the
+   // foot and the heel stays clear of the floor through the turn.
+   const toe=.341*span(t,.124,.331,.691,.914)
+   const radius=.19*cos(toe)-.061*sin(toe)
+   plant(o,l,.196-radius*sin(yaw),.061*cos(toe)+.19*sin(toe),.299-radius*cos(yaw),yaw,toe,w)
    guard(l,.182-.136*gather+.408*open,.525+.056*gather-.267*sweep,
     .328-.387*sweep,.408+.121*strike,w)
   }else{
    const {x,y,z}=ankle(t).add(delta)
    const kick=span(t,.269,.487,.657,.862)
    const yaw=turn-.179+.932*strike
-   plant(o,l,x,y,z,yaw,1.482*kick,w,sin(turn-.24),-1.2*kick,cos(turn-.24))
+   const flex=.334*pulse(t,.143,.293,.473)+.274*pulse(t,.661,.797,.886)
+   const pitch=1.482*kick+flex
+   const extend=span(t,.257,.414,.678,.821)
+   // Release the ankle from the floor pose as the heel sweeps out.
+   // Aim the heel at the original arc and let the tibia carry the toes.
+   if(extend<1)plant(o,l,x,y,z,yaw,pitch,w,sin(turn-.24),-1.2*kick,cos(turn-.24))
+   if(extend){
+    v.set(0,heelY,heelZ).applyQuaternion(q.setFromEuler(e.set(pitch,yaw,0,'YXZ')))
+    v.x+=x;v.y+=y;v.z+=z
+    pole.set(sin(turn-.24),-1.2*kick,cos(turn-.24))
+    driveHeel(l,body,v,pole,.236-.591*strike,extend)
+   }
    guard(l,.164-.072*gather+.164*sweep,.584-.071*gather-.116*sweep,
     .287+.215*sweep,.331+.241*drive,w)
   }

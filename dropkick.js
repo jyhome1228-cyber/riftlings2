@@ -150,6 +150,9 @@ export function divePose(o){
  const landingLoad=pulse(t,.63,.756,.941)
  const riseTurn=pulse(t,.94,1.167,1.405)
  const settle=pulse(t,1.055,1.224,1.465)
+ // Wind the belt ahead of the chest. On the way down the impact
+ // side yields first, letting the other knee recover underneath it.
+ const coil=pulse(t,.028,.157,hit),give=pulse(t,hit,.496,.694)
  const drive=ss(t,.152,hit)*(1-ss(t,hit+.014,.558))
  // Cache the shoe's destination in the actor frame before the victim
  // launches. Never stretch the thigh or chase a receding body.
@@ -174,10 +177,10 @@ export function divePose(o){
  const recoilWeight=s.landed?pulse(t,hit+.012,.476,.691):0
  const plantWeight=pulse(t,.93,1.19,1.415)
  const z=.065*reach-.131*smack+.108*rise-.024*recoilWeight+.022*plantWeight
- body.position.lerp(palm.set(.077*roll+.021*cart+.023*settle+.014*plantWeight,y+.012*settle-.013*recoilWeight-.008*landingLoad,z-.032*cart),w)
- rotate(body,-.05*cart,.144*chamber-.199*roll+.064*riseTurn,.042*roll-.074*braceSide+.035*cart-.032*settle-.009*landingLoad,w)
+ body.position.lerp(palm.set(.088*roll+.039*cart+.041*settle+.021*plantWeight+.035*give,y+.012*settle-.013*recoilWeight-.008*landingLoad,z-.032*cart),w)
+ rotate(body,-.11*cart+.082*give,.252*chamber-.237*roll+.116*riseTurn-.108*give,.057*roll-.127*braceSide+.077*cart-.069*settle-.026*landingLoad,w)
  rotate(torso,.194+.225*push-1.503*reach-.181*smack+.139*bounce+2.029*curl-.539*rise,
-  .194*chamber-.316*roll+.101*braceSide-.06*cart-.073*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart+.028*settle-.021*plantWeight,w)
+  .106*chamber-.259*roll+.151*braceSide-.131*cart-.119*riseTurn,.113*reach-.191*roll-.099*braceSide+.058*cart+.028*settle-.021*plantWeight,w)
  rotate(head,-.074+.763*reach-.369*smack+.112*bounce-.45*curl,.292*roll,-.077*reach,w)
  // Tighten the hip/thigh alignment for unusually tall or low targets.
  ankle.set(0,soleY,soleZ).applyQuaternion(q.setFromEuler(e.set(-1.405,-.053,0,'YXZ')))
@@ -199,15 +202,15 @@ export function divePose(o){
   // Extension and recoil are offset slightly between the two boots.
   const recoil=ss(t,hit+.014,lead?.546:.518)
   const reachZ=goal.z-(lead?0:.016)
-  const z0=lerp(j*.132,lead?.071:-.033,up)
+  const z0=lerp(j*.132,lead?.042:-.074,up)
   const check=s.landed?pulse(t,hit+.015,.501,.736):0
   const z=lerp(lerp(z0,reachZ,kick),.727,recoil)-check*(lead?.095:.144)
   const depth=lerp(z,lead?.209:-.068,gather)
   const heelBack=s.takeoff?body.position.y-(lead?.641:.724):.078
-  const tuck=lerp(heelBack,body.position.y-(lead?.410:.474),up)+(lead?.027:-.018)*cart
+  const tuck=lerp(heelBack,body.position.y-(lead?.373:.451),up)+(lead?.038:-.019)*cart
   const h=.078+(1-low)*(.895+(lead?.077:0))+.032*bounce+.133*pulse(t,.948,1.093,1.241)
   const height=lerp(lerp(tuck,goal.y-(lead?0:.074),kick),h,recoil)+check*(lead?.042:.093)
-  const anklePitch=.431*lift-(1.405-.159*check)*extend*(1-gather)
+  const anklePitch=.431*lift+.103*coil-(1.405-.226*check)*extend*(1-gather)
   const pitch=lerp(anklePitch,.04*gather,rise)+.129*pulse(t,lead?1.09:1.13,lead?1.17:1.192,1.27)
   support(thigh,knee,shoe,body,x,height,depth,j*(.053+.133*smack),pitch,w,kick*(1-gather))
   // The right shoulder opens on takeoff. The opposite shoulder takes

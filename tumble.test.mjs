@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3} from 'three'
 import {tumblePose} from './tumble.js'
+import {catchImpact,impactPose} from './impact-pose.js'
 import {createPose} from './motion.js'
 
 function joint(parent,x,y){
@@ -60,7 +61,7 @@ test('Opposite hooks load opposite shoulders',()=>{
 })
 
 test('Ground clearance and continuous joint rotations throughout the knockdown',()=>{
- for(const action of ['hook','roll','dive','desk'])for(const react of ['왼훅','오른훅']){
+ for(const action of ['hook','roll','dive','desk','wall','glass'])for(const react of ['왼훅','오른훅']){
   const o=dummy(action,react,-1.47)
   const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
   const prev=nodes.map(n=>n.quaternion.clone())
@@ -80,14 +81,50 @@ test('Ground clearance and continuous joint rotations throughout the knockdown',
  }
 })
 
-test('No changes to the glass reaction or expired states',()=>{
- for(const [tumble,down] of [[undefined,1.1],['glass',1.23],['hook',0],['roll',-1]]){
+test('No changes to unrecognized or expired states',()=>{
+ for(const [tumble,down] of [[undefined,1.1],['unknown',1.23],['hook',0],['roll',-1]]){
   const o=dummy(tumble)
   o.down=down
   o.body.rotation.x=.74
   const frozen=o.root.toJSON()
   tumblePose(o)
   assert.deepEqual(o.root.toJSON(),frozen)
+ }
+})
+
+test('A kick carries both heels into contact, then hands brace against a wall or shield the face from glass',()=>{
+ for(const mode of ['launch','spin','dive'])for(const surface of ['wall','glass']){
+  const o=dummy(mode,'날아차기',1.2)
+  o.flight={kick:true,range:3,t:0,duration:.52}
+  for(let i=0;i<=20;i++)o.frame(i/120)
+  assert.ok(o.limbs.every(l=>y(l.shoe)>.31))
+  assert.ok(o.body.position.y>1.14&&o.torso.rotation.x<-.45)
+  const original=o.pos.clone(),yaw=o.root.rotation.y,hip=o.body.position.clone()
+  const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.shoe])]
+  const before=nodes.map(n=>n.quaternion.clone())
+  catchImpact(o,1.2,surface==='wall'?'벽':'유리','collision',1)
+  o.flight.surface=o.tumble=surface
+  for(let i=0;i<=54;i++){
+   const t=i/120
+   o.frame(t)
+   impactPose(o,1+t)
+   o.root.updateMatrixWorld(true)
+   if(i===0)assert.ok(o.body.position.distanceTo(hip)<.001)
+   for(const [k,n] of nodes.entries()){
+    assert.ok(n.quaternion.angleTo(before[k])<.34,mode+' into '+surface+' at '+t+' joint '+k)
+    before[k].copy(n.quaternion)
+   }
+   if(i===18){
+    const head=o.head.getWorldPosition(new Vector3())
+    for(const {hand} of o.limbs){
+     const distance=hand.getWorldPosition(new Vector3()).distanceTo(head)
+     assert.ok(surface==='wall'?distance>.58:distance<.43)
+    }
+    assert.ok(surface==='wall'?o.torso.rotation.x>.15:o.torso.rotation.x<-.1)
+   }
+   if(i===48)assert.ok(o.body.position.y<.19)
+  }
+  assert.ok(original.equals(o.pos)&&yaw===o.root.rotation.y)
  }
 })
 

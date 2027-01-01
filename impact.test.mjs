@@ -59,7 +59,7 @@ test('A three-target sweep plays one transient. Repeat blows reuse buffers with 
 
 test('Strike transients are stereo, bounded, fade out and leave no constant or clipped signal',()=>{
  const {ctx,sources}=recorder()
- for(const type of ['오른훅','왼훅','구르기','니킥','발차기','날아차기','뒤돌려차기','되돌려차기','골프채','던지기']){
+ for(const type of ['오른훅','왼훅','구르기','니킥','발차기','날아차기','뒤돌려차기','되돌려차기','골프채','던지기','벽','유리']){
   ctx.currentTime+=1
   strikeFeedback(ctx,type)
  }
@@ -134,4 +134,28 @@ test('The second impact on a desk has a separate wood transient with a falling d
   assert.ok(channel.slice(5300,5880).some(v=>Math.abs(v)>.055))
   assert.ok(channel.slice(-24).every(v=>Math.abs(v)<.002))
  }
+})
+
+test('A wall stops harder and rings lower than a shattered pane, with headroom for the glass shards',()=>{
+ const {ctx,sources}=recorder()
+ const hit={collision:true,finisher:true}
+ const wall=strikeFeedback(ctx,'벽',hit)
+ ctx.currentTime+=.6
+ const glass=strikeFeedback(ctx,'유리',hit)
+ assert.equal(wall.kind,'wall')
+ assert.equal(glass.kind,'glass')
+ assert.ok(wall.weight>glass.weight&&wall.stop>glass.stop&&wall.stop<=.088)
+ const [hard,pane]=sources
+ assert.ok(hard.out.gain.value>pane.out.gain.value)
+ // Compare relative high-frequency content after the first 20 ms.
+ function brightness(src){
+  const d=src.buffer.getChannelData(0)
+  let power=0,change=0
+  for(let i=480;i<3600;i++){
+   power+=d[i]**2
+   change+=(d[i]-d[i-1])**2
+  }
+  return change/power
+ }
+ assert.ok(brightness(pane)>brightness(hard)*2)
 })

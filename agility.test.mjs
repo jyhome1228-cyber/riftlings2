@@ -103,8 +103,8 @@ test('Spinning heel arrives at 56% while the ball of the pivot foot stays plante
  const frame=setup('spin')
  for(const t of [.2,.34,.51,.56,.642,.816]){
   const o=frame(t),[r,l]=o.limbs
-  const heel=point(r.shoe),pivot=point(l.shoe,0,0,.075)
-  assert.ok(Math.hypot(pivot.x-.181,pivot.z-.187)<.008)
+  const heel=point(r.shoe),pivot=point(l.shoe,0,-.061,.19)
+  assert.ok(Math.hypot(pivot.x-.196,pivot.y,pivot.z-.299)<.008)
   if(t===.56)assert.ok(heel.z>.991&&Math.abs(heel.x)<.051&&heel.y>1.08)
   if(t===.51)assert.ok(heel.x>.27)
   if(t===.642)assert.ok(heel.x<-.27)

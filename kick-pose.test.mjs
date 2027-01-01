@@ -34,6 +34,11 @@ function fight(){
   state.air=s.airborne?s.duration*(1-t):0
   s.t=t
   pose(target,dt);pose(p,dt);agilityPose(p)
+ },recover(dt){
+  p.swing=null
+  state.air=0
+  state.elapsed+=dt
+  pose(p,dt)
  }}
 }
 
@@ -95,4 +100,69 @@ test('Turning back kick extends from the planted leg and the heel travels throug
   if(i===117)assert.ok(strikePoint(p).x<-.104)
  }
  assert.ok(angle>Math.PI*2&&p.root.rotation.y===0)
+})
+
+
+const tread=l=>l.shoe.localToWorld(new Vector3(0,-.061,.19))
+const angle=q=>2*Math.acos(Math.abs(q.w))
+
+for(const [type,contact,duration] of [['뒤돌려차기',.56,.76],['되돌려차기',.58,.66]]){
+ test(type+' drives the heel through the jacket without twisting the ankle against the shin',()=>{
+  const {p,target,tick}=fight()
+  target.pos.z=.985
+  p.swing={type,leg:true,side:-1,airborne:type==='되돌려차기',contact,duration,target}
+  const [lead]=p.limbs
+  let last
+  for(let i=0;i<=200;i++){
+   tick(i/200)
+   assert.ok(angle(lead.shoe.quaternion)<1.04,'ankle flexion at '+i)
+   if(last)assert.ok(last.angleTo(lead.shoe.quaternion)<.067,'ankle snap at '+i)
+   last=lead.shoe.quaternion.clone()
+   if(Math.abs(i/200-contact)<.059){
+    assert.ok(angle(lead.shoe.quaternion)<.38)
+    assert.ok(Math.abs(lead.shoe.rotation.y)+Math.abs(lead.shoe.rotation.z)<.01)
+   }
+   if(i===Math.round(200*contact)){
+    assert.ok(contactGap(p)<.002)
+    assert.ok(lead.knee.rotation.x>.18&&lead.knee.rotation.x<1.1)
+   }
+  }
+ })
+}
+
+for(const [type,contact,duration] of [['날아차기',.46,.64],['되돌려차기',.58,.66]]){
+ test(type+' reaches with the trailing foot first, then flexes both knees before rising',()=>{
+  const {p,target,tick,recover}=fight()
+  target.pos.z=.985
+  p.swing={type,side:-1,leg:true,airborne:true,contact,duration,target}
+  const [lead,rear]=p.limbs
+  for(let i=0;i<=200;i++){
+   tick(i/200)
+   if(i===188)assert.ok(tread(lead).y>tread(rear).y+.018)
+   if(i>=172)assert.ok(rear.knee.rotation.x>.35)
+  }
+  const touchdown=p.body.position.y
+  for(let i=1;i<=70;i++){
+   recover(duration/200)
+   assert.ok(p.limbs.every(l=>Math.abs(tread(l).y)<.003))
+   if(i===20){
+    assert.ok(p.body.position.y<touchdown-.108)
+    assert.ok(p.body.position.x>.046&&p.torso.rotation.x>.3)
+    assert.ok(p.limbs.every(l=>l.knee.rotation.x>1.15))
+   }
+  }
+  assert.ok(p.body.position.y>.832&&p.limbs.every(l=>l.knee.rotation.x<.81))
+ })
+}
+
+test('an out-of-reach heel strike never forces either knee past straight',()=>{
+ for(const [type,contact,duration] of [['뒤돌려차기',.56,.76],['되돌려차기',.58,.66]]){
+  const {p,target,tick}=fight()
+  target.pos.z=1.5
+  p.swing={type,leg:true,side:-1,airborne:type==='되돌려차기',contact,duration,target}
+  for(let i=0;i<=200;i++){
+   tick(i/200)
+   assert.ok(p.limbs.every(l=>l.knee.rotation.x>.06),type+' at '+i)
+  }
+ }
 })

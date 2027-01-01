@@ -1,4 +1,4 @@
-import {MathUtils} from 'three'
+import {MathUtils,Vector3} from 'three'
 import {support} from './combat.js'
 import {windup,ground} from './agility.js'
 
@@ -11,11 +11,13 @@ export function catchImpact(k,angle,type,style,now){
  const yaw=k.root.rotation.y,delta=angle+Math.PI-yaw
  const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
  const desk=type==='책상'&&style==='collision'
- const side=desk?strikes.get(k)?.side||(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
+ const surface=style==='collision'&&(type==='벽'||type==='유리')
+ const side=desk||surface?strikes.get(k)?.side||(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
   type==='왼훅'?-1:type==='오른훅'?1:Math.sign(turn)||1
  const fold=style==='overhead'||type==='니킥'
- const time=desk?.065:k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
- strikes.set(k,{now,desk,x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
+ const time=surface?.118:desk?.065:k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
+ if(surface)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
+ strikes.set(k,{now,desk,surface,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
 }
 
 const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
@@ -35,13 +37,14 @@ function regainBalance(k,r,t){
  const finish=pulse(t,.195,.265,.34)
  const ribs=r.fold||r.kick
  const lift=ss(k.flight?.range||0,1.18,2.72)*hit
+ const air=r.kick&&k.flight?.kick?pulse(t,.025,.145,.315):0
  // Let momentum pull the upper body ahead of the hips. A soft knee
  // absorbs the first step before the opposite shoulder checks the swing.
  body.position.x+=side*(.055*load-.031*finish)
- body.position.y-=.066*load+.039*brace-.026*lift
+ body.position.y-=.066*load+.039*brace-.026*lift-.19*air
  body.position.z-=.073*hit+.047*load-.034*brace
  body.rotation.z-=side*(.054*load-.047*finish)
- torso.rotation.x+=(ribs||r.style==='오버핸드'?.123:-.104)*hit+(ribs?.075:.218)*brace-.096*finish
+ torso.rotation.x+=(ribs||r.style==='오버핸드'?.123:-.104)*hit+(ribs?.075:.218)*brace-.096*finish-.24*air
  torso.rotation.y+=side*(.117*load-.179*brace)
  torso.rotation.z-=side*(-.038*load-.065*finish)
  head.rotation.x+=.125*brace-.084*finish
@@ -54,7 +57,7 @@ function regainBalance(k,r,t){
   // tilted soles as well as lifted ones, keeping the toe out of the floor.
   const pitch=.362*roll+rise*(lead?-.242:.263)
   const y=.061+Math.sin(Math.abs(pitch))*(pitch>0?.18:.067)+
-   rise*((lead?.144:.129)+.045*distance)+lift*(lead?.078:.014)
+   rise*((lead?.144:.129)+.045*distance)+lift*(lead?.078:.014)+air*(lead?.223:.172)
   const x=l.j*(.176+(lead?.094:.049)*load+.036*rise)+side*.033*load
   const reach=lead?ss(t,.015,.137)*(1-ss(t,.149,.317)):1-ss(t,.112,.258)
   const z=lead?-.086-(.17+.079*distance)*reach:
@@ -101,7 +104,7 @@ export function impactPose(k,now){
  }
  // Keep facing the incoming strike during the first hit frame. Carry
  // the turn through the pelvis once the torso has started recoiling.
- if(t<.21&&!r.desk)k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
+ if(t<.21&&!r.desk&&!r.surface)k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
  const from=1-ss(t,0,r.time)
  if(from>0){
   const {hip,shoulders,rotations}=r.base
@@ -114,6 +117,23 @@ export function impactPose(k,now){
   }
  }
  if(r.desk){catchDesk(k,r,t);return}
+ if(r.surface){
+  // The shoulder blades stop first. The neck follows and the chin tucks
+  // on the rebound. A glancing pane hit turns the face away from the glass.
+  const slam=pulse(t,0,.047,.115),chin=pulse(t,.027,.093,.206)
+  const side=k.impactSide
+  k.body.position.z+=(r.glass?.028:.116)*slam
+  k.torso.rotation.x+=(r.glass?-.17:.257)*slam
+  k.torso.rotation.z+=side*(r.glass?.21:.079)*slam
+  k.head.rotation.x+=-.194*slam+(r.glass?.339:.209)*chin
+  k.head.rotation.y+=side*(r.glass?.441:.12)*slam
+  for(const l of k.limbs){
+   l.hand.rotation.x+=.26*chin
+   l.fingers.rotation.z*=1-.85*slam
+  }
+  if(from>0)k.body.position.y+=Math.max(0,ground(k))
+  return
+ }
  // The struck shoulder yields first, the neck follows with a shorter
  // rotation. A downward stroke compresses the chest instead of turning it.
  const shoulder=(.23+.77*ss(t,0,.049))*(1-ss(t,.049,.171))
@@ -137,4 +157,19 @@ export function impactPose(k,now){
  }
  if(step)regainBalance(k,r,t)
  if(from>0)k.body.position.y+=Math.max(0,ground(k))
+}
+
+// A late spinning kick can put the head well ahead of the pelvis. Limit
+// the visible pose against the office wall even on a frozen contact frame.
+// Keep the navigation origin and rebound impulse unchanged.
+const crown=new Vector3()
+export function fitWallPose(o){
+ if(!o.flight?.wallTravel||Math.abs(o.pos.x)<5.7)return
+ o.head.localToWorld(crown.set(0,.147,-.012))
+ const inset=Math.abs(crown.x)-6.79
+ if(inset<=0)return
+ const shift=-Math.sign(crown.x)*inset
+ const yaw=o.root.rotation.y
+ o.body.position.x+=Math.cos(yaw)*shift
+ o.body.position.z+=Math.sin(yaw)*shift
 }

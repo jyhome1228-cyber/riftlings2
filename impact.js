@@ -9,8 +9,8 @@ const profiles={
  over:   [.066,.85, 92,19,1.09,0],
  direct: [.051,.72,133,23,1.16,0],
  knee:   [.06, .76, 90,18,.56,0],
- kick:   [.067,.84, 94,17,.86,0],
- spin:   [.074,.88, 84,16,.90,0],
+ kick:   [.071,.86, 89,16,.95,0],
+ spin:   [.081,.93, 78,14,1.02,0],
  dive:   [.104,1.0, 72,12,.99,0],
  umbrella:[.052,.64,142,23,.98,.18],
  mop:    [.073,.81, 78,14,.43,.04],
@@ -19,6 +19,8 @@ const profiles={
  palm:   [.050,.58,152,28,1.20,0],
  desk:   [.059,.70, 82,15,.82,.04],
  crash:  [.066,.93, 68,14,.68,.09],
+ wall:   [.075,.96, 62,13,1.07,.02],
+ glass:  [.048,.76, 97,19,.94,.14],
  chair:  [.068,.84, 77,16,.71,.19],
  floor:  [.087,1,66,12,.62,0],
  slam:   [.087,.98, 72,13,.97,.34],
@@ -36,6 +38,8 @@ function kindOf(type,options){
   case '내동댕이':return 'floor'
   case '뒤통수': return 'palm'
   case '책상': return options.collision?'crash':'desk'
+  case '벽': return 'wall'
+  case '유리': return 'glass'
   case '의자': return 'chair'
   case '왼훅': return 'cross'
   case '니킥': return 'knee'
@@ -60,7 +64,7 @@ function bake(ctx,kind){
  const leg=['kick','knee','spin','dive'].includes(kind),crash=kind==='crash'
  const body=kind==='floor',deep=kind==='upper'||kind==='over'
  const slapTime=kind==='direct'?.002:deep?.008:.005
- const n=crash?10080:6864,buffer=ctx.createBuffer(2,n,rate)
+ const n=crash||kind==='wall'||kind==='glass'?10080:6864,buffer=ctx.createBuffer(2,n,rate)
  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
  let seed=pitch*307,phase=0,low=0,mid=0,previous=0
  let crack=1,envelope=1,sweep=1,buzz=1
@@ -100,9 +104,19 @@ function bake(ctx,kind){
    material=(mid-low)*(leg?1.36:1.81)*edge
    if(t>delay&&t<.15){
     const dt=t-delay
-    material+=(1-dt/(.15-delay))**3*(leg?.46:.38)*
+    material+=(1-dt/(.15-delay))**3*(leg?.63:.38)*
      (Math.sin(tau*dt*(154+pitch*.78-189*dt))+.78*low)
    }
+  }else if(kind==='wall'){
+   // Flat slap followed by the lower resonance of the partition.
+   material=.97*(mid-low)*Math.exp(-96*Math.abs(t-.012))+
+    (1-Math.exp(-260*v))*Math.exp(-12*v)*
+    (.71*Math.sin(tau*133*v)+.47*Math.sin(tau*246*v)+1.14*low)
+  }else if(kind==='glass'){
+   // The frame rattles briefly before the loose shards land.
+   const fracture=Math.max(0,1-Math.abs(t-.028)*68)+.57*Math.max(0,1-Math.abs(t-.068)*91)
+   material=(noise-mid)*1.54*fracture+Math.exp(-13*u)*(1-Math.exp(-520*u))*
+    (.26*Math.sin(tau*1523*u)+.17*Math.sin(tau*3437*u))
   }else if(crash){
    // A shoulder hits the hollow board. A dry wood split follows, then
    // loose objects bounce. This is a single voice, not a stack per prop.
@@ -143,7 +157,7 @@ function play(ctx,kind,weight,received){
  source.buffer=bank.buffers.get(kind)
  bank.variant=(bank.variant+3)%7
  source.playbackRate.value=1.06-.11*weight+.014*(bank.variant-3)
- gain.gain.value=(.49+.47*weight)*(received?.84:1)*(simultaneous?.46:1)
+ gain.gain.value=(.49+.47*weight)*(received?.84:1)*(simultaneous?.46:1)*(kind==='glass'?.73:1)
  source.connect(gain);gain.connect(ctx.destination)
  source.onended=()=>{source.disconnect();gain.disconnect()}
  source.start()
