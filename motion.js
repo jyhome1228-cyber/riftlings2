@@ -1,7 +1,8 @@
 import {runningChain,runningFoot} from './running-punch.js'
 import {flyingSidePose} from './flying-side.js'
 import {driveHeel,resetShoulders,clavicle,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride,takeWeight,braceHit} from './kinetics.js'
-import {pace,runTorso,runArms,recovery} from './stride.js'
+import {pace,runTorso,runArms,recovery,manner} from './stride.js'
+import {bearing,officeArm} from './bearing.js'
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
 import {kickHeight,compression} from './npc-kick.js'
@@ -364,7 +365,13 @@ export function createPose({p,dist,state}){
   o.lastLift=lift
  }
  const freeRun=(me||o.sprinter)&&!loaded&&!club&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge
- const w=pace(o,dt,freeRun&&!swing&&!air&&!(o.hit>0)&&!guarded)
+ // Only the free office rig gets the individual gait. Scripted jobs,
+ // startled witnesses and combat retain their authored contacts.
+ const civilian=!me&&o.hp>0&&!o.role&&!o.street&&!o.golf&&!o.count&&!o.swing&&(!o.hit||seat)&&
+  !(elapsed<o.coverUntil)&&!o.guardImpact&&!(o.block>.01)&&!down&&!o.flight&&!loaded&&!club&&!o.witness&&!o.flee&&!o.riseAt&&!o.grabbing&&!o.caseRig
+ const personal=civilian?manner(o):null
+ const style=personal&&!seat?personal:null
+ const w=pace(o,dt,freeRun&&!swing&&!air&&!(o.hit>0)&&!guarded,style)
  const coast=w.stop?w.stop.stride*(1-ss(w.stop.age,.018,.252)):0
  const gait=max(o.stride||0,coast)*(1-ss(down,0,.12))*(1-ss(lift,0,.29))
  const walk=gait*C(w.phase+.394*w.run)
@@ -414,10 +421,20 @@ export function createPose({p,dist,state}){
  const defending=duelist&&elapsed<o.coverUntil&&!o.swing
  const waiting=!defending&&!o.director&&!seat&&!club&&!me&&!o.security&&!o.count&&!o.hit&&!swing&&!down&&!loaded&&!o.moving
  o.atEase=damp(o.atEase??(waiting?1:0),waiting?1:0,13,dt)
- const relax=o.atEase*(1-gait),chat=relax*(o.time>0?1:0)
+ // Ease the civilian lean out during a strike's wind-up. The contact
+ // solver then sees its usual neutral target at impact.
+ // Finish the action on the planted feet, then recover the habitual
+ // stance. A newly visible civilian can start in their normal posture.
+ w.settle=style?min(.42,(w.settle??.42)+dt):0
+ const ready=ss(w.settle,.025,.42)
+ const ease=style?ready*(p.swing?.target===o?1-ss(p.swing.t,0,.26):1):0
+ const strolling=ease*gait*(1-w.run)
+ const resting=ease*(1-gait)
+ const talk=style?(w.talk=damp(w.talk||0,o.time>0?1:0,10,dt)):0
+ const relax=style?resting*talk:o.atEase*(1-gait),chat=relax*(o.time>0?1:0)
  const breathe=S(1.87*elapsed+.8*o.i),beat=S(3.05*elapsed+1.3*o.i)
- const sign=o.i%2===0?1:-1
- const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!loaded&&!down&&(swing||defending||o.director||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
+ const sign=style?style.lead:o.i%2===0?1:-1
+ const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!loaded&&!down&&(swing||defending||o.director&&!style||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
  const guard=!running&&(me?guarded&&!p.swing:duelist?defending:o.count>0&&!(elapsed<o.quietUntil||elapsed<o.openUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
  o.block=damp(o.block||0,guard?1:0,running?28:duelist?26:18,dt)
  o.stance=damp(o.stance||0,engaged?(lift?ss(t,.765,.975):1):0,running?28:13,dt)
@@ -529,6 +546,7 @@ export function createPose({p,dist,state}){
   torso.rotation.x+=.106*sweep-.053*load
   head.rotation.x+=.158*sweep
  }
+ if(style)bearing(o,w,style,elapsed,resting,strolling,talk)
  if(flow>0)runTorso(o,w,flow)
  if(catching)takeWeight(o,response,recoil,bodyBlow)
  if(driving)clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
@@ -702,6 +720,13 @@ export function createPose({p,dist,state}){
  if(frame)fit(o,frame)
  if(!me&&seat){
   torso.rotation.x+=.122*seat+.34*S(PI*seat)
+  if(personal){
+   const glance=ss(S(elapsed*.93+personal.phase),.65,1)
+   torso.rotation.x+=seat*(personal.lean+.014*S(personal.breath*elapsed+personal.phase))
+   torso.rotation.y+=seat*personal.tilt*.61
+   head.rotation.y+=seat*personal.lead*.19*glance
+   head.rotation.x+=seat*(.042*glance-personal.lean*.73)
+  }
   head.rotation.x+=seat*(.043+.067*S(elapsed*1.2+o.i))
   head.rotation.y+=seat*.115*S(elapsed+o.i)
  }
@@ -729,13 +754,22 @@ export function createPose({p,dist,state}){
   const pushTurn=hook?(.61*bell(t,.043,.326,.719)+.075*bell(t,.26,.465,.638)):turn*.51
   const heelTurn=knee?turn:ss(t,.055,.342)*(1-ss(t,.489,.829))
   const pivot=(leg?(!active?heelTurn:0):active?pushTurn:0)*(1-gait)*(fly||spin?0:1)
-  const angle=j*(.061+.133*base)
+  const returning=resting&&w.settle<.42
+  const reset=returning?(j>0?ss(w.settle,.025,.21):ss(w.settle,.22,.42)):1
+  const planted=returning?(1-gait)*reset:resting
+  const angle=j*(.061+.133*base+(style?(style.angle-.061)*(planted+.52*strolling):0))
   const clubTurn=driving&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
    bell(swing.t,.157,.531,.901)*(1-gait):0
   let toe=angle+(leg?j:-j)*(knee?.29:leg?.797:.52)*pivot+clubTurn*(clubTurn*j<0?.237:.062)
   // Pivot about the planted forefoot as the rear hip comes around.
   let x=j*(.116+.072*base+.04*squat+.035*dip)+w.dx*stride+.152*(S(angle)-S(toe))
   let z=j*(.145*base+.057*squat)+w.dz*stride+.152*(C(angle)-C(toe))
+  if(style){
+   // Fixed rest offsets are independent of the breathing cycle. During
+   // a pivot, each foot takes its own short step to the next heading.
+   x+=j*((style.width-.116)*planted-.018*strolling)
+   z+=j*style.stagger*planted
+  }
   // Sprint with the feet below the centre of mass. On the way back the
   // ankle swings out past its opposite calf before the next touchdown.
   if(flow>0)x+=j*flow*((swinging?.044*bell(u,0,.316,.913):0)-.036)
@@ -744,11 +778,26 @@ export function createPose({p,dist,state}){
   footPitch+=swinging?(.415*w.run+.176*w.fast)*bell(u,0,.275,.745)*gait:0
   // Roll off the ball of the foot before the knee folds into recovery.
   const push=swinging?1-ss(u,0,.27):ss(u,.538,1)
+  if(strolling)footPitch*=1-.39*strolling*(1-w.length)
   footPitch+=.187*flow*push
   footPitch+=(leg?.071:.224)*pivot
   const heelLift=footPitch>0?(.203-.019*flow)*S(footPitch):-.076*S(footPitch)
   const plantStrike=sprint*(leg&&!active?1:leg?0:.78)
   let y=lerp(.061+liftOff*(.074+.193*w.run+.116*w.fast-.063*flow)+heelLift,.063,plantStrike)
+  if(returning)y+=.032*(1-gait)*S(PI*reset)
+  if(strolling)y-=.039*strolling*liftOff*(1-w.length)
+  if(resting&&abs(w.pivot)>.03){
+   // Four footfalls per half turn. Counter the root yaw exactly while
+   // planted, then arc the foot around to its next heading in the air.
+   const step=(w.turnPhase+(j<0?0:PI))%(2*PI)
+   const amount=resting*ss(abs(w.pivot),.03,.72)
+   const swivel=(.5*PI-step+2*PI*ss(step,PI,2*PI))*.25*amount*Math.sign(w.pivot)
+   const across=x*C(swivel)+z*S(swivel)
+   z=z*C(swivel)-x*S(swivel)
+   x=across
+   toe+=swivel
+   y+=.056*amount*max(0,-S(step))
+  }
   if(swinging&&flow>0)y+=flow*(.047*bell(u,0,.269,.636)-.008*bell(u,.635,.838,1))
   // Solve the base stance in the same moving frame as the pelvis. A
   // ground-level target would force both knees straight as soon as the
@@ -801,6 +850,20 @@ export function createPose({p,dist,state}){
    if(hypot(a.x-x,a.z-z)<.167){x=a.x;z=a.z}
    else {l.plant.set(x,0,z);root.localToWorld(l.plant)}
   }else l.plant=null
+  if(style&&o.moving){
+   const last=l.officeStep??={}
+   last.x=x;last.z=z;last.y=y;last.pitch=footPitch;last.toe=toe;last.support=!swinging
+  }else if(style&&w.brake<.32&&l.officeStep){
+   // Keep the supporting foot in place until the other has landed.
+   // An unweighted shoe can now take a short step into its resting offset.
+   const last=l.officeStep,age=w.brake
+   const u=last.support?ss(age,.144,.31):ss(age,0,.147)
+   x=lerp(last.x,j*style.width,u)
+   z=lerp(last.z,j*style.stagger,u)
+   y=lerp(last.y,.061,u)+.031*S(PI*u)
+   toe=lerp(last.toe,j*style.angle,u)
+   footPitch=lerp(last.pitch,0,u)
+  }
   if(push>0&&flow>0){
    const roll=max(0,footPitch)
    z+=flow*(.184*(1-C(roll))+.054*S(roll))*ss(roll,0,.16)*(swinging?1-ss(u,.002,.192):1)
@@ -985,6 +1048,7 @@ export function createPose({p,dist,state}){
   elbow.rotation.set(-.197-seat*1.238-gait*(.217+.849*w.run)-dash*(.22-.309*pump),0,0)
   hand.rotation.set(0,0,0);fingers.rotation.z=-j*(.188+.745*dash)
   if(flow>0)runArms(l,w,flow)
+  if(style)officeArm(l,w,style,elapsed,ease*(1-w.armFlow),ease*w.armFlow*(1-w.run),pump,talk)
   if(relax>.001){
    if(j===sign){
     const wave=ss(.21+.32*breathe+.47*chat,0,1)
@@ -1144,7 +1208,7 @@ export function createPose({p,dist,state}){
    palm(o,l,goal,seat||alarm,.65,-1)
    fingers.rotation.z=-j*.24
   }else if(seat&&!me){
-   const tap=elapsed*11+o.i*1.7+j*2.1
+   const tap=elapsed*(personal?8+personal.brisk*6:11)+o.i*1.7+j*2.1
    goal.set(j*(.149+.027*S(tap*.15)),.862+.012*S(tap),.586+.02*C(tap*.23))
    root.localToWorld(goal)
    palm(o,l,goal,seat,.45,-1)

@@ -1,3 +1,5 @@
+import {longHair} from './human.js'
+import {stroll} from './stride.js'
 import {coffeeStation} from './vending-machine.js'
 import {skipHiddenBranch,jointShadows} from './actor-render.js'
 import {furnitureCamera,furniture} from './furniture-camera.js'
@@ -411,13 +413,7 @@ const occupants=crowd(actor,p,uniform,(base,o)=>{
  for(const node of Object.values(base.styles))node.visible=false
  const kind=['partner','powder','lip'].includes(o.role)?'long':null
  if(!kind)return
- if(!base.styles[kind]){
-  const hair=base.styles[kind]=group(base.head),tone=0x382622
-  oval(hair,tone,0,.113,-.027,.137,.106,.136)
-  oval(hair,tone,0,-.039,-.126,.104,.208,.087)
-  for(const j of [-1,1])oval(hair,tone,j*.1,.023,-.023,.039,.144,.085)
-  batch(hair)
- }
+ base.styles[kind]??=longHair(base.head)
  base.styles[kind].visible=true
 },undefined,true)
 const initialCount=occupants.population(3)
@@ -2205,10 +2201,8 @@ function chase(o,dt){
    const facing=[0,0,.7,-.94,1.31,1.25,-1.18,-2.31][o.i]??0
    o.root.rotation.y=facing+.14*S(elapsed*.59+o.i)
   }
-  if(!seated&&!o.client&&d>1.6){
-   const delta=o.home+(o.home===-19.04?.22:o.i===5?.18:.77)*S(elapsed*.7+o.i)-o.pos.z
-   if(abs(delta)>.045){o.root.rotation.y=delta>0?0:PI;move(o,0,Math.sign(delta)*dt*.49);o.moving=true}
-  }
+  // Preserve eye contact until the conversation is over.
+  if(!seated&&!o.client&&d>2.9)stroll(o,elapsed,dt,move)
   return
  }
  if(elapsed<o.quietUntil){

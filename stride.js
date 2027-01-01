@@ -1,11 +1,11 @@
 // Distance drives the cycle so the planted foot travels backward in local
 // space at the same speed that the root moves forward in world space.
 import {MathUtils} from 'three'
-const {cos,sin,PI,min,max,hypot,atan2}=Math
+const {cos,sin,PI,min,max,hypot,atan2,abs}=Math
 const {damp,smoothstep:ss}=MathUtils
 
-export function pace(o,dt,freeRun=false){
- const w=o.footwork??={x:o.pos.x,z:o.pos.z,phase:0,dx:0,dz:1,run:0,fast:0,lean:0}
+export function pace(o,dt,freeRun=false,style=null){
+ const w=o.footwork??={x:o.pos.x,z:o.pos.z,phase:style?style.phase:0,dx:0,dz:1,run:0,fast:0,lean:0}
  const x=o.pos.x-w.x,z=o.pos.z-w.z,d=hypot(x,z)
  w.x=o.pos.x;w.z=o.pos.z
  const moving=o.moving||o.swing?.running
@@ -37,6 +37,22 @@ export function pace(o,dt,freeRun=false){
  }
  w.step=.747+.432*w.run+.49*w.fast
  if(o.role==='clean')w.step*=.87
+ if(style){
+  // A slow office walk with a full running stride looks like slow motion.
+  // Follow measured displacement and shorten the step, not the root path.
+  const length=style.length*(.52+.48*ss(speed,.34,1.52))
+  if(moving)w.length=damp(w.length??length,length,14,dt)
+  else w.length??=style.length*.62
+  w.brake=moving?0:w.walking?dt:min(.32,(w.brake??.32)+dt)
+  w.walking=moving
+  w.armFlow=damp(w.armFlow??(o.stride||0),o.stride||0,18,dt)
+  w.step*=w.length+(1-w.length)*w.run
+  const pivot=atan2(sin(yaw),cos(yaw))
+  w.pivot=damp(w.pivot||0,Math.tanh(pivot/max(.001,dt*3)),14,dt)
+  w.turnPhase=((w.turnPhase??PI/2)+abs(pivot)*4)%(2*PI)
+ }else{
+  w.walking=false;w.brake=.32;w.armFlow=0;w.pivot=0
+ }
  // Let the chest settle after the hips when the player brakes.
  w.lean=damp(w.lean,w.fast,11,dt)
  if(moving&&d>.0001){
@@ -99,4 +115,54 @@ export function runArms(l,w,amount){
  elbow.rotation.x+=amount*(.402*lag-.309*previous+.21*trail+.031*j-.091*reach)
  hand.rotation.set(amount*.11*trail,-j*amount*(.137+.16*lag),j*amount*(.065+.086*reach))
  fingers.rotation.z+=j*amount*(.072*lag+.048*trail)
+}
+
+// Pooled actors can have the same skeleton, index and even name on the next
+// floor. Keep the motion signature on the live person, not their shared rig.
+export function manner(o){
+ if(o.manner)return o.manner
+ const id=(o.voiceKey||o.name||'')+' '+(o.nickname||'')+' '+o.i
+ let h=2166136261
+ for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619)
+ function unit(){
+  h=(Math.imul(h,1664525)+1013904223)>>>0
+  return h/4294967296
+ }
+ const brisk=o.sprinter?.96:o.boss?.38:unit()
+ const lead=unit()>.5?1:-1
+ return o.manner={
+  lead,brisk,phase:unit()*2*PI,offset:unit(),pause:2.9+unit()*2.3,
+  pace:.61+.4*brisk,length:.88+unit()*.21,
+  reach:.72+unit()*.54,flex:.08+unit()*.24,sway:.72+unit()*.49,
+  angle:.037+unit()*.147,width:.098+unit()*.053,stagger:lead*(.022+unit()*.065),
+  lean:o.boss?-.025:.104*unit()-.017,tilt:lead*(.032+.062*unit()),curl:unit(),
+  breath:1.34+.73*unit(),watch:3.3+unit()*2.2,
+  // Consecutive roster slots never share the same resting gesture.
+  // Which hand, angles, pressure, stride and timing follow the person.
+  rest:(o.i||0)%4
+ }
+}
+
+// Non-combat office pacing stays on the same collision-tested line. Each
+// employee walks a short beat, rests and looks around before turning back.
+export function stroll(o,elapsed,dt,move){
+ const m=manner(o)
+ const limit=o.home===-19.04?.22:o.i===5?.18:.77
+ const beat=elapsed/m.pause+2*m.offset
+ const sign=Math.floor(beat)%2===0?1:-1
+ const dif=o.home+sign*limit-o.pos.z
+ const remaining=Math.abs(dif)
+ // A conversation or collision must not force the employee to turn away.
+ if(remaining<.009||o.time>0||dt<=0)return
+ const angle=o.root.rotation.y
+ const target=dif>0?0:PI
+ const delta=atan2(sin(target-angle),cos(target-angle))
+ const turn=Math.abs(delta)>PI-.001?m.lead*PI:delta
+ const rotate=Math.sign(turn)*min(Math.abs(turn),dt*min(3.65+1.6*m.brisk,10*Math.abs(turn)))
+ o.root.rotation.y+=rotate
+ if(Math.abs(turn)>.44)return
+ const before=o.pos.z
+ const speed=m.pace*(.33+.67*ss(remaining,0,.24))*(1-ss(Math.abs(turn),.1,.44))
+ move(o,0,Math.sign(dif)*min(remaining,dt*speed))
+ o.moving=Math.abs(o.pos.z-before)>.0001
 }

@@ -27,39 +27,41 @@ function finish(kind,s,t){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const i=y*n+x,k=i*4,u=turn*x,v=turn*y,d=random()-.5
   if(wool){
-   // A diagonal twill with groups of differently dyed warp yarns.
-   // Broad patches of nap remain visible after the fine pattern mips out.
+   // Fine worsted wool. The diagonal passes over two warp yarns at a
+   // time; only subtle dye variation survives the longer-distance mips.
+   const warp=fibres[x]-.5,weft=fibres[(y+97)&255]-.5
    const slub=sin(5*u+sin(3*v))+cos(7*v+sin(3*u))
-   const rib=sin(48*(u-v)+.43*slub)
-   const pin=Math.max(0,cos(25*u+.08*sin(3*v)))**8
-   const strand=fibres[x]-.5
-   const value=216+9*rib+8*strand+10*pin+10*d+5*slub
-   a[k]=value-2*pin;a[k+1]=value;a[k+2]=value+4*pin
-   h[i]=.146*rib+.084*slub+.065*strand+.049*pin+.066*d
-   rough[i]=.88+.056*slub-.04*pin+.078*d-.048*rib
+   const rib=sin(84*(u-v)+.58*slub+.44*(warp-weft))
+   const thread=rib>0?warp:weft
+   const pin=Math.max(0,cos(11*u+.04*sin(3*v)))**12
+   const value=217+4*rib+16*thread+11*pin+15*d+2*slub
+   a[k]=value-2*pin;a[k+1]=value;a[k+2]=value+3*pin
+   h[i]=.048*rib+.032*slub+.062*thread+.032*pin+.076*d
+   rough[i]=.895+.026*slub-.063*pin+.095*d-.015*rib
   }else if(hair){
-   // Part-directed strand clusters. Rougher roots break the continuous
-   // highlight into locks without a second anisotropic specular pass.
-   const sweep=u+.088*sin(v+.31*sin(4*u))+.019*cos(2*v+3*u)
+   // Wavy underlayers and fine fibres use the same swept UVs. Keep
+   // variation across groups of hairs at smaller mip levels as well.
+   const sweep=u+.097*sin(v+.37*sin(4*u))+.042*cos(2*v+3*u)
    const f=sweep/turn,j=floor(f),p=f-j
    const strand=(1-p)*fibres[j&255]+p*fibres[(j+1)&255]-.5
-   const lock=sin(12*sweep+.82*sin(2*v))+.43*cos(23*sweep+v)
-   const shine=sin(79*sweep+.11*sin(3*v))
-   const value=157+106*strand+18*lock+13*shine+9*d
+   const lock=sin(8*sweep+.58*sin(2*v))+.53*cos(19*sweep+v)
+   const shine=sin(82*sweep+.56*sin(3*v))+cos(49*sweep+v)*.46
+   const value=150+109*strand+21*lock+14*shine+7*d
    a[k]=value+3;a[k+1]=value;a[k+2]=value-2
-   h[i]=.34*strand+.127*lock+.083*shine+.045*d
-   rough[i]=.85-.075*lock-.126*strand+.069*cos(v)-.036*shine
+   h[i]=.29*strand+.151*lock+.079*shine+.037*d
+   rough[i]=.846-.102*lock-.155*strand+.057*cos(v)-.044*shine
   }else{
-   // Shallow dermal grain and sparse pore depressions, with warmth
-   // changing at a much greater wavelength than surface relief.
-   const pore=Math.max(0,1-7.5*random())**2
-   const blood=sin(4*u+sin(3*v))+cos(7*v+sin(5*u))+.57*sin(11*u-9*v)
-   const mottle=.7*sin(12*u+1.8*cos(6*v))+.46*cos(15*v+sin(8*u))
+   // Part of each pore is in shade, with a smoother, oilier rim. Keep
+   // broad colour variation once the pore-scale normal map has mipmapped.
+   const pore=Math.max(0,1-9.5*random())**2
+   const vessel=sin(3*u+sin(2*v)+.4*cos(3*v))+cos(5*v+sin(4*u))
+   const blood=.72*vessel+.55*sin(11*u-9*v+sin(7*u+2*v))
+   const mottle=.64*sin(12*u+1.8*cos(6*v))+.51*cos(15*v+sin(8*u))
    const creases=sin(19*u+11*v+1.8*sin(3*u-2*v))*sin(25*v-7*u)
-   const value=239+8*d-17*pore+2.6*mottle
-   a[k]=value+2.7*blood;a[k+1]=value-1.5*blood+1.2*mottle;a[k+2]=value-2.4*blood
-   h[i]=.081*d-.28*pore+.052*creases+.024*mottle
-   rough[i]=.831+.123*d+.093*pore+.043*blood+.039*mottle
+   const dot=9*d-19*pore+3.9*mottle
+   a[k]=240+dot+4.25*blood;a[k+1]=238+dot-2.15*blood;a[k+2]=237+dot-3.62*blood
+   h[i]=.067*d-.224*pore+.048*creases+.022*mottle
+   rough[i]=.873+.097*d+.069*pore+.043*blood+.055*mottle-.074*vessel
   }
   a[k+3]=255
  }

@@ -8,22 +8,23 @@ const hairMap=strands.map
 const fabrics=new Map(),skins=new Map()
 export function fabric(color){
  if(!fabrics.has(color)){
-  const cloth=new T.MeshStandardMaterial({color,...weave,normalScale:new T.Vector2(.75,.75),roughness:.879,side:T.DoubleSide})
+  const cloth=new T.MeshStandardMaterial({color,...weave,normalScale:new T.Vector2(.65,.65),roughness:.87,side:T.DoubleSide})
   // The yarn catches a broad sky reflection along the fold. Use the
   // existing tangent frame and roughness sample, not another texture.
   cloth.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 eyeDir=normalize(vViewPosition);
     float nap=1.-clamp(abs(dot(normal,eyeDir)),0.,1.);
-    float fibre=clamp(1.22-roughnessFactor,.14,.87);
+    float fibre=clamp(1.32-roughnessFactor,.15,.95);
     #ifdef USE_NORMALMAP_TANGENTSPACE
-     fibre*=1.-.39*abs(dot(tbn[1],eyeDir));
+     float across=dot(tbn[1],eyeDir);
+     fibre*=1.-.52*across*across;
     #endif
     vec3 jacketNormal=normal*mat3(viewMatrix);
-    float upLight=clamp(.43+.45*jacketNormal.y+.21*jacketNormal.z,.11,1.);
+    float upLight=clamp(.36+.76*jacketNormal.y+.22*jacketNormal.z,.055,1.);
     vec3 bounce=reflectedLight.indirectDiffuse;
-    outgoingLight+=bounce*(.15+.53*fibre)*upLight;
-    outgoingLight+=(vec3(.043,.055,.071)+.128*diffuseColor.rgb)*nap*nap*fibre*(.55+upLight);
+    outgoingLight+=bounce*(.13+.56*fibre)*upLight;
+    outgoingLight+=(vec3(.042,.052,.067)+.16*diffuseColor.rgb)*nap*(.38+.62*nap)*fibre*(.22+upLight);
     #include <opaque_fragment>`)
   }
   fabrics.set(color,cloth)
@@ -31,8 +32,29 @@ export function fabric(color){
  return fabrics.get(color)
 }
 export function skinMat(color){
- if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.52,.48),roughness:.83,envMapIntensity:.82}))
+ if(!skins.has(color))skins.set(color,new T.MeshStandardMaterial({color,...dermis,normalScale:new T.Vector2(.47,.45),roughness:.797,envMapIntensity:.82}))
  return skins.get(color)
+}
+
+// Both halves of the neck overlap the collar and sit directly under
+// the jaw. Keep their contact shade in joint space during head turns.
+const necks=new WeakMap()
+export function neckMat(skin){
+ if(!necks.has(skin)){
+  const neck=skin.clone()
+  neck.onBeforeCompile=shader=>{
+   shader.vertexShader='varying float jawShadow;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float neckY=position.y>.4?position.y-.58:position.y;
+    float front=smoothstep(-.055,.032,position.z);
+    jawShadow=smoothstep(-.016,.039,neckY)*(.18+.40*front)+.15*(1.-smoothstep(-.012,.009,neckY));`)
+   shader.fragmentShader='varying float jawShadow;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    outgoingLight*=1.-jawShadow*vec3(.87,.96,1.);
+    #include <opaque_fragment>`)
+  }
+  necks.set(skin,neck)
+ }
+ return necks.get(skin)
 }
 
 // The three haircuts have different strand counts but a common cap
@@ -61,11 +83,34 @@ function hairGrid(lockCount){
  return grid
 }
 
+// A window or a ceiling panel lights many neighbouring fibres together.
+// The UV bitangent follows the comb. Use the existing normal map frame
+// instead of adding a tangent stream, alpha cards or another light pass.
+function hairLight(shader){
+ shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+  #ifdef USE_NORMALMAP_TANGENTSPACE
+    vec3 fibreH=normalize(normalize(vViewPosition)+mat3(viewMatrix)*vec3(.325,.857,.401));
+    float across=dot(tbn[1],fibreH);
+    float along=clamp(dot(normal,fibreH),0.,1.);
+    float band=pow(max(0.,1.-across*across),28.);
+    float strandLight=clamp((1.-roughnessFactor)*1.94,.08,1.);
+    outgoingLight-=.46*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
+    outgoingLight+=vec3(.038,.041,.048)*band*along*along*strandLight;
+  #endif
+  #include <opaque_fragment>`)
+}
+function hairFinish(shade,elder){
+ const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(elder?1.39:1.68),...strands,
+  normalScale:new T.Vector2(.67,.41),roughness:.87,envMapIntensity:.49,side:T.DoubleSide,vertexColors:true})
+ mat.onBeforeCompile=hairLight
+ return mat
+}
+
 // One swept surface from the nape to the crown, with a separate temple
 // cut for each actor. The strand texture travels with the parting.
 function hairstyle(head,i,w,shade,elder){
  const bob=!elder&&(i%8===3||i%8===6),style=hairStyle(i,elder),part=style.part
- const mat=new T.MeshStandardMaterial({color:new T.Color(shade).multiplyScalar(1.52),...strands,normalScale:new T.Vector2(.72,.54),roughness:.81,envMapIntensity:.57,side:T.DoubleSide,vertexColors:true})
+ const mat=hairFinish(shade,elder)
  const scalp=contours(i,w,elder)
  // The cap is generated from the actual face/skull surface. All strands
  // follow the true skull normals instead of intersecting a second ellipse.
@@ -80,56 +125,72 @@ function hairstyle(head,i,w,shade,elder){
   tints[cursor]=shade;tints[cursor+1]=green;tints[cursor+2]=blue
   uv[texel++]=u;uv[texel++]=v;cursor+=3
  }
+ // Comb the top across the part, with less travel on close-cut sides.
+ const fullness=style.volume/.01,comb=elder?.24:bob?.19:.21+.36*fullness
+ const short=!elder&&(i%8===4||i%8===7)
+ const grey=elder||player?0:i%8===1?.68:i%8===7?.35:0
  for(let j=0;j<=n;j++){
   const angle=PI*(2*j/n-1),a=abs(angle)
-  const front=bell(a,.95)
+  const front=bell(a,1.05),rear=bell(PI-a,1.16)
   const rim=hairHeight(angle,i,elder,style)
-  const edge=bob?rim-.103/(1+exp(-14*(a-1.14))):rim
+  const edge=bob?rim-(rim-(i%8===6?.002:.039)-.022*rear-.003*sin(8*angle))/(1+exp(-18*(a-1.09))):rim
+  const taper=elder||bob?0:Math.min(1,(1-front)*(.62+12*style.fade))
   for(let k=0;k<=m;k++){
-   const t=Math.max(0,(k-1)/(m-1)),v=sin(PI*.5*t)
-   const y=Math.max(.018,edge+(crown-edge)*v)
-   const point=scalp.scalp(y,angle)
-   const swept=bell(angle-part*(.46+.21*sin(PI*t)),.085)*front
-   const wave=.00135*sin(28*angle+3*sin(PI*t)+.7*sin(7*angle))+.0011*cos(angle*11+i+sin(PI*t))+.0008*cos(angle*47+i)-.0021*swept+.0031*front*sin(7*angle+3*t)
-   const curl=elder?(.006+.0018*sin(13*angle+5*t))*bell(y-.193,.109):bob?.011*bell(y-.101,.069):0
-   const crop=(player?.002:style.fade*.14)*(1-front)*bell(t,.39)
-   const body=(.007+style.volume*.47)*sin(PI*t)**.65
-   const edgeDepth=k===0?-.0035:k===1?.0028:.0042
-   const clearance=Math.max(k===0?-.0035:.0025,edgeDepth+(wave+curl+body+(player?.004:.0015)*front*bell(t-.32,.26)-crop)*(1-v*.83))
-   const up=Math.max(0,Math.min(1,(y-.164)/.11))
-   const h=Math.sqrt(Math.max(0,1-up*up))
-   const crownLift=Math.max(.010,style.height-crown)
+   const t=Math.max(0,(k-1)/(m-1)),v=sin(PI*.5*t),arc=sin(PI*t)
+   const y=Math.max(bob?-.015:.018,edge+(crown-edge)*v)
+   const point=scalp.scalp(Math.max(bob?.076:.021,y),angle)
+   const swept=angle+part*(comb*front+.159*rear)*arc
+   const split=bell(angle-part*(.5+.37*t),.073+.049*t)*front
+   const crest=bell(angle+part*(.26-.55*t),.73)*bell(t-.46,.37)
+   const strand=26*swept+1.63*sin(7*swept+i)+.66*sin(4*t+i)
+   const wave=.00145*sin(strand)+.0019*cos(swept*9+i)+.00064*cos(swept*41+i)
+   const curl=elder?(.006+.002*sin(13*angle+5*t))*bell(y-.193,.109):
+    bob?(.014*bell(y-.108,.101)+.014*bell(a-1.62,.47)*bell(y-.124,.064)+.023*bell(y-.026,.034))*(1-front):0
+   const body=(short?.004:.006+.010*fullness)*arc**.66+.009*crest*(.42+fullness)-.0056*split
+   const edgeDepth=k===0?-.0035:k===1?.00175:.0034
+   const cut=taper*bell(t,.255)
+   const clearance=Math.max(k===0?-.0035:.0018,edgeDepth+(wave+curl+body)*(1-v*.78)*(1-.84*cut))
+   const up=Math.max(0,Math.min(1,(y-.164)/.11)),h=Math.sqrt(Math.max(0,1-up*up))
+   const crownLift=Math.max(.007,style.height-crown)
    const offset=clearance*h
-   const top=crownLift*v*v
-   // Track swept hair in UV space without dragging the edge across temples.
-   const u=j/n+part*((player?.057:.026)*front+.017)*sin(PI*t)
-   const fade=(1-front)*Math.exp(-Math.pow(t/.28,2))*style.fade*7.3
-   const root=.66+.33*Math.min(1,t*6)+fade
-   const shade=root*(.93+.087*sin(17*angle+2*t)+.056*sin(47*angle+5*t)+.028*cos(73*angle-7*t))
-   vertex(k===m?0:point[0]+sin(angle)*offset,k===m?crown+crownLift:point[1]+top,
-    k===m?-.012:point[2]+cos(angle)*offset,u,t,shade,shade*.975,shade*.953)
+   const top=crownLift*v*v+arc*(crest*(.004+.009*fullness)-.005*split+wave*.52)*v
+   const u=.5+swept/(2*PI)
+   const silver=grey*(.32+.68*bell(a-1.42,.51))*(.14+.86*bell(t-.22,.28))*(1.15+.82*cos(36*angle+i+3*t))
+   const root=.79+.24*Math.min(1,t*6)+cut*(short?2.55:1.67)+silver
+   const tint=root*(1+.122*sin(strand)+.075*sin(13*swept+i)+.034*cos(47*swept-7*t)-.38*split)
+   vertex(k===m?0:point[0]+sin(angle)*offset,k===m?crown+crownLift:y+top,
+    k===m?-.012:point[2]+cos(angle)*offset,u,t,tint*(1+.12*cut),tint*.965+silver*.18,tint*(.945-.08*cut)+silver*.35)
   }
  }
- // Small tapered locks lie along the same curved guide as the main
- // hair surface, with their tips lifted clear of the hairline.
+ // Sample the curved cap between columns. Snapping each row to a whole
+ // column creates steps across the bangs and detached tips at the temples.
+ const stride=3*(m+1)
  for(let j=0;j<locks.length;j++){
   const {theta,start,front,span}=locks[j]
-  const fringe=(.0012+.0028*(.5+.5*cos(15.21*j))+(player?.004+.009*bell(theta-.34,.41):style.level<.21?.012:.007)*front)*(.25+.75*front)
+  const length=.5+.5*cos(15.21*j)
+  const fringe=(.001+.002*length+(.001+.0026*fullness+.001*length)*front)*(.46+.54*front)
+  const salt=grey*(.34+.66*bell(abs(theta)-1.5,.4))*(1+cos(8.42*j))
+  const edgeFade=elder||bob?0:(1-front)*(.68+7.2*style.fade)
+  const merge=.42+.24*length+.2*front
+  const shift=(.28*sin(1.45*j)+.38*cos(4.11*j))
+  const flow=(part*(comb*front+.12)+.066*cos(7*theta+i))*n/(2*PI)
   for(let k=0;k<=span;k++){
-   const t=k/span
-   const h=k+1,column=Math.min(n-1,Math.max(1,Math.round(start+part*(player?10:3)*front*sin(PI*.5*t))))
-   const i3=3*(column*(m+1)+h)
-   const fullness=.086+.93*sin(PI*t)**.45
-   const loft=(.0021+.0017*sin(51.82*j)+.0034*front)*sin(PI*(.29+.71*t))
-   const tint=.76+.19*Math.sin(j*12.79)**2+.13*Math.sin(PI*t)+.032*cos(j*33.71+6*t)
+   const t=k/span,arc=sin(PI*t)
+   const column=start+shift-flow*(1-t)**1.6*.29+flow*.38*arc
+   const spread=(.53+.26*length)*(.22+.78*arc**.48)
+   const loft=(short?.0015:.0014+.002*length+.0037*front*fullness)*sin(PI*(.14+.86*t))
+   const blend=edgeFade*bell(t,.53)
+   const silver=salt*(1-.78*t)
+   const tint=.86+.18*length+.11*arc+.062*cos(j*33.71+6*t)+blend*(short?2.5:1.62)+silver
    for(let c=-1;c<=1;c++){
-    const w=.45*c*fullness,point=i3+Math.sign(c)*3*(m+1)
-    const surface=d=>p[i3+d]*(1-abs(w))+p[point+d]*abs(w)
-    const bump=loft+.00105*fullness*(1-c*c)-.003*t*t
-    const x=surface(0)+bump*sin(theta)+part*.007*front*(t-1)
-    const y=surface(1)-fringe*(1-t)**3
-    const z=surface(2)+bump*cos(theta)+.004*front*(1-t)**2
-    vertex(x,y,z,(column+c*.4)/n,t*.64,tint,tint*.98,tint*.94)
+    const f=Math.min(n-.001,Math.max(0,column+c*spread))
+    const left=Math.floor(f),w=f-left,i3=left*stride+(k+1)*3
+    const bump=loft+.00084*arc*(1-c*c)-.0039*(t/merge)**2
+    const a=(f/n-.5)*2*PI
+    const x=p[i3]+(p[i3+stride]-p[i3])*w+bump*sin(a)
+    const y=p[i3+1]+(p[i3+stride+1]-p[i3+1])*w-fringe*(1-t)**3
+    const z=p[i3+2]+(p[i3+stride+2]-p[i3+2])*w+bump*cos(a)+.002*front*(1-t)**2
+    vertex(x,y,z,(start+shift+c*spread)/n,k/(m-1),tint*(1+.1*blend),tint*.974+silver*.18,tint*(.94-.07*blend)+silver*.35)
    }
   }
  }
@@ -195,6 +256,42 @@ function hairstyle(head,i,w,shade,elder){
  }
  head.add(new T.Mesh(geo,mat))
 }
+// A single open sheet follows the two side locks into the nape. A pooled
+// actor can put the length away when the next floor has a different role.
+let drapeGeometry
+export function longHair(anchor){
+ if(!drapeGeometry){
+  const columns=56,rows=18,g=new T.PlaneGeometry(1,1,columns,rows)
+  const {position,uv}=g.attributes,color=new T.BufferAttribute(new Float32Array(3*position.count),3)
+  for(let j=0;j<=columns;j++){
+   const u=j/columns,a=1.04+u*(2*PI-2.08)
+   const hem=-.076+.03*bell(a-PI,1.23)+.009*cos(14*a)+.003*sin(31*a)
+   for(let k=0;k<=rows;k++){
+    const idx=k*(columns+1)+j,t=k/rows
+    const fall=T.MathUtils.smoothstep(t,0,.39),wave=sin(PI*t)
+    const angle=a+.032*wave*sin(6*a)+.074*cos(a*.5)*t*t
+    const width=.062+.045*fall+.012*wave-.009*t**5
+    const crest=.005*sin(13*a+2*t)+.0028*sin(23*a-4*t)
+    const depth=.092+.029*fall+.008*wave
+    position.setXYZ(idx,(width+crest)*sin(angle),.246+(hem-.246)*t,(depth+crest)*cos(angle)-.014-.027*t**3)
+    uv.setXY(idx,u+.01*wave*sin(8*a),1-t)
+    const tint=(.94+.12*cos(16*a+2*t)+.044*cos(24*a))*(1-.24*t**4)
+    color.setXYZ(idx,tint,tint*.974,tint*.956)
+   }
+  }
+  g.setAttribute('color',color)
+  g.computeVertexNormals()
+  drapeGeometry=g
+ }
+ let mat
+ anchor.traverse(o=>{if(o.material?.map===hairMap&&o.material.vertexColors)mat=o.material})
+ const length=new T.Mesh(drapeGeometry,mat||hairFinish(0x332824,false))
+ length.matrixAutoUpdate=false
+ length.receiveShadow=true
+ anchor.add(length)
+ return length
+}
+
 function path(parent,mat,points,w){
  const m=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),10,w,5),mat)
  parent.add(m);return m
