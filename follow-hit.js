@@ -12,7 +12,7 @@ const direct=new Set(['오른훅','왼훅','니킥','발차기','날아차기','
 // Sight is tested against walls and panes in main. Check the actual segment
 // between the two bodies against furniture too, leaving space for their coats.
 // An intact desk just beyond a prone opponent must not steal the strike.
-function obstructed(pos,x,z,d,blocks){
+export function obstructed(pos,x,z,d,blocks){
  for(const [cx,cz,w,h] of blocks){
   const a=cx-pos.x,b=cz-pos.z
   if(abs(a-x*.5)>w+abs(x)*.5||abs(b-z*.5)>h+abs(z)*.5)continue

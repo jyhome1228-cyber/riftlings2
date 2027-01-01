@@ -5,6 +5,7 @@ import {createPose} from './motion.js'
 import {contactGap,strikePoint} from './contact.js'
 import {beginFlyingSide} from './flying-side.js'
 import {sideTravel} from './run-attack.js'
+import {sweptContact} from './strike-sweep.js'
 
 // Use the game's joint hierarchy and lengths. Only texture drawing and
 // decorative ovals are stubbed so this can run without a browser or GPU.
@@ -101,5 +102,52 @@ for(const [air,side,bearing,range] of [[0,-1,0,3.1],[0,1,1.37,1.46],[.36,-1,-1.1
    }
   }
   assert.ok(p.body.position.y>.8&&!p.down)
+ })
+}
+
+// All three opponents begin outside the acquisition distance. The contact
+// pass must follow the moving rigs without a target assigned at wind-up.
+for(const [type,range,speed,active,late] of [
+ ['날아차기',3.16,1.2,false,false],
+ ['오른훅',1.36,3.68,false,false],
+ ['날아차기',4.3,3.68,true,true]
+]){
+ test(type+' catches an approaching opponent from '+range+' m once at 30 and 60 Hz',()=>{
+  for(const hz of [30,60]){
+   const p=actor(0),target=actor(1),fly=type==='날아차기'
+   const state={elapsed:1,air:0,look:0,tilt:0,rise:0}
+   const pose=createPose({p,state:()=>state,dist:o=>p.pos.distanceTo(o.pos)})
+   p.stride=fly?1:0;p.moving=p.sprinting=fly;p.combatUntil=3
+   target.hp=120;target.count=active?1:0
+   target.root.rotation.y=Math.PI
+   target.pos.z=range
+   for(let i=0;i<12;i++){pose(p,.016);pose(target,.016)}
+   const s=p.swing={type,side:-1,t:0,duration:.39,contact:.43,leg:fly,running:fly,target:null}
+   if(fly)beginFlyingSide(p)
+   p.sprinting=p.moving=false
+   const peak=s.duration*s.contact,end=peak+.11
+   let previous=0,hits=0
+   for(let time=0;;){
+    const dt=time-previous
+    if(fly)sideTravel(p,dt,move)
+    target.pos.z=range-speed*time
+    s.t=time===peak?s.contact:time/s.duration
+    s.done=time>=peak
+    state.elapsed+=dt
+    p.stride*=Math.exp(-14*dt)
+    pose(target,dt);pose(p,dt)
+    const victim=sweptContact(p,s,[target],()=>true,[])
+    if(victim){
+     assert.ok(victim===target)
+     assert.ok(late?time>peak:time>=peak,'premature contact at '+time)
+     hits++
+     s.landed=true
+    }
+    if(time===end)break
+    previous=time
+    time=Math.min(time+1/hz,time<peak?peak:end)
+   }
+   assert.equal(hits,1,hz+' Hz')
+  }
  })
 }

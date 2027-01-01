@@ -42,6 +42,7 @@ import {isBook,bookStrikePose,bookGap,bookPoint} from './book-strike.js'
 import {rearTarget,rearPose,rearContact} from './rear-slap.js'
 import {batThrow,canThrowBat} from './bat-throw.js'
 import {beginFlyingSide} from './flying-side.js'
+import {strikeActive,sweptContact} from './strike-sweep.js'
 import {followDamage,followHit,followPose,groundStrike,groundTarget} from './follow-hit.js'
 import {beginDive,diveTravel,divePose,landDive,cancelDive,contactDust} from './dropkick.js'
 import {collarHold,collarTarget} from './collar.js'
@@ -1048,7 +1049,10 @@ const dist=o=>o.pos.distanceTo(p.pos)
 function forwardScore(o){
  return ((o.pos.x-p.pos.x)*S(yaw)-(o.pos.z-p.pos.z)*C(yaw))/max(.01,dist(o))
 }
-function strikeRank(o){return dist(o)-.46*forwardScore(o)}
+function strikeRank(o,fx,fz){
+ const d=dist(o)
+ return d-.46*((o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz)/max(.01,d)
+}
 function closest(){
  // Repeated by the HUD and input handling. Reject distant actors before
  // line-of-sight checks and avoid an array allocation and sort each time.
@@ -1286,7 +1290,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  if(table&&(!windowHit||table.distance<windowHit.distance))windowHit=table
  const type=spin?'되돌려차기':air||sideKick?'날아차기':dive?'발차기':turnKick?'뒤돌려차기':kick?(!running&&!windowHit&&kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
  const leg=type.endsWith('차기')||type==='니킥'
- const range=leap?3.14:spin?1.33:air?2.58:running?(leg?2.4:1.94):leg?1.64:1.35
+ const range=leap?3.34:spin?1.33:air?2.58:running?(leg?2.4:2.06):leg?1.73:1.46
  const target=npcs.filter(o=>{
   if(!o.hp||o.down)return false
   const d=dist(o),ahead=(o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz
@@ -1294,7 +1298,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
   if(leap){
    if(dive&&o!==finish)return false
    const lateral=Math.abs((o.pos.x-p.pos.x)*fz-(o.pos.z-p.pos.z)*fx)
-   if(lateral>.9||ahead<d*.67||o.seatBlend||o.riseAt)return false
+   if(lateral>1.02||ahead<d*.67||o.seatBlend||o.riseAt)return false
    for(let i=.2;i<d-.22;i+=.119){
     const x=p.pos.x+(o.pos.x-p.pos.x)*i/d,z=p.pos.z+(o.pos.z-p.pos.z)*i/d
     if(blocks.some(([a,b,w,h])=>abs(x-a)<w+.08&&abs(z-b)<h+.08))return false
@@ -1302,7 +1306,7 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
   }
   return d<range&&(!windowHit||d<windowHit.distance&&ahead>d*.77)&&
    (ahead>d*(running?.54:.1))&&canSee(o.pos,p.pos)
- }).sort((a,b)=>strikeRank(a)-strikeRank(b))[0]||
+ }).sort((a,b)=>strikeRank(a,fx,fz)-strikeRank(b,fx,fz))[0]||
   (!leap&&!running&&!air&&!turnKick&&groundTarget(p,{type,leg,glassAim:windowHit},npcs,canSee,blocks,fx,fz))
  // A blocked lane cannot turn an unrelated opponent into a finisher.
  if(dive&&!target){finishTarget=null;return attack(kick,turnKick)}
@@ -2588,16 +2592,23 @@ function update(dt,moreSteps=false){
   // The head extends about 1.55m at impact. Leave space for the
   // jacket instead of driving the shaft through the opponent's chest.
   const reach=s.book?.82:s.bag?1.4:s.club?1.735+s.offset:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:s.rear?.655:.695
-  if(d<(s.bag?2.14:s.following?2.52+s.offset:s.running?(s.leg?2.48:2.03):s.airborne?2.88:s.club?2.2+s.offset:s.leg?2.2:1.56)){
+  if(d<(s.bag?2.14:s.following?2.52+s.offset:s.running?(s.leg?2.48:2.16):s.airborne?2.88:s.club?2.2+s.offset:s.leg?2.2:1.56)){
    const remaining=max(dt,(contact-s.t)*s.duration)
    const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?3.65:3),dt*(s.running?7.1:s.leg?6:5))
    move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)
   }
  }
  s.t=min(1,s.t+dt/s.duration)
- if(!s.done&&s.t>=contact){
- s.done=true;s.t=contact
- pose(o,dt);posed=true
+ const impactFrame=!s.done&&s.t>=contact
+ if(impactFrame){s.done=true;s.t=contact}
+ let crossing=null
+ if(o===p&&strikeActive(s)){
+  pose(o,dt);posed=true
+  crossing=sweptContact(o,s,npcs,canSee,blocks)
+  if(crossing&&s.glassAim)s.glassAim=null
+ }
+ if(impactFrame){
+ if(!posed){pose(o,dt);posed=true}
  if(s.club&&o!==p)traceClub(o,s,[p],canSee,()=>damage(o,p,'골프채'))
  else if(s.club){
   const a=o.root.rotation.y
@@ -2638,14 +2649,23 @@ function update(dt,moreSteps=false){
  let landed=s.hardSlap?rearContact(o,blocks,canSee):!s.club&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&
   (s.book?bookGap(o):s.bag?caseGap(o,s):contactGap(o,s))<=(s.book?.125:.065)
  if(landed)damage(o,s.target,s.type)
- else if(s.book&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&bookGap(o)<.34){
+ else if(crossing){
+  s.target=crossing
+  landed=true
+  damage(o,crossing,s.type,null,crossing.down?{grounded:true}:null)
+ }else if(s.book&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&bookGap(o)<.34){
+  landed=true
   damage(o,s.target,s.type,null,{grounded:false})
  }else if(o===p&&!s.hardSlap&&!s.sweeping&&!(s.club&&traceWeapon(s.weapon))){
   const follow=followHit(o,s,npcs,canSee,blocks)
   if(follow){damage(o,follow.target,s.type,null,follow);landed=true}
  }
- if(runPunch||s.flyingSide)s.landed=!!landed
+ if(o===p&&!s.club)s.landed=!!landed
  if(s.dive)landDive(o,!!landed)
+ }else if(crossing){
+  s.target=crossing
+  s.landed=true
+  damage(o,crossing,s.type,null,crossing.down?{grounded:true}:null)
  }
  if(s.club&&traceWeapon(s.weapon)&&!posed&&s.t>=.268&&s.t<=.63){
   pose(o,dt);posed=true
