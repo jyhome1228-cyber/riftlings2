@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=39.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=40.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -545,7 +545,7 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  <div class="script"><time datetime="17:59">PM 05:59</time><p aria-live="polite"></p></div>
  <div class="firstTips" aria-label="게임 팁">
   <div><b>체력 회복</b><span>커피 한 잔으로 최대 25 HP</span><em>H</em><i>커피</i></div>
-  <div><b>물건 던지기</b><span>책 · 화분 · 의자를 집어서 던지기</span><em>F → 좌클릭</em><i>집기 → 던지기</i></div>
+  <div><b>물건 던지기</b><span>의자 · 모니터를 집어서 던지기</span><em>F → 좌클릭</em><i>집기 → 던지기</i></div>
   <div><b>앞구르기</b><span>전진 중 빠르게 두 번 누르기</span><em>W + Space 두 번</em><i>스틱 앞으로 + 점프 두 번</i></div>
  </div>
  <button type="button" disabled><span class="loadingStep" aria-live="polite">게임 파일 불러오는 중</span><output>0%</output><progress max="100" value="0" aria-label="게임 로딩 진행률"></progress></button>
@@ -745,8 +745,8 @@ header{justify-content:flex-end;gap:5px}
 <aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button></aside>
 <div id="officeArrival" hidden role="status"><small>서울</small>샘숭숭전자 <b>3층 디자인팀</b></div>
 <div id="fieldGuide" hidden>
- <div class="keys"><span>커피 회복 <b>+25</b> <kbd>H</kbd></span><span>책 · 화분 집기 <kbd>F</kbd></span><span>던지기 <kbd>좌클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
- <div class="taps"><span>커피 <b>+25 HP</b></span><span>책 · 화분 집기 → 던지기</span></div>
+ <div class="keys"><span>커피 회복 <b>+25</b> <kbd>H</kbd></span><span>의자 · 모니터 집기 <kbd>F</kbd></span><span>던지기 <kbd>좌클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
+ <div class="taps"><span>커피 <b>+25 HP</b></span><span>의자 · 모니터 집기 → 던지기</span></div>
  <div id="playTip" hidden></div>
 </div>
 <dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
@@ -892,7 +892,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=39.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=40.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1245,6 +1245,7 @@ body:has(#floorMission:not([hidden])) #lobbyCue{top:calc(var(--top) + 67px)}
  body:has(#hit:not(:empty),#streak:not([hidden])) #actionProgress{display:none}
 }
 /* Keep the landing and local dialogue clear of the desktop key strip. */
+body.furnitureShot #floorMission{visibility:hidden}
 body.kickShot :is(#fieldGuide,#shortcuts){display:none}
 @media(orientation:landscape){
  body.kickShot .notices:has(#notification:not([data-remote=yes]):not([hidden])){bottom:var(--bottom)}

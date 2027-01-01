@@ -12,13 +12,17 @@ export function catchImpact(k,angle,type,style,now){
  const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
  const desk=type==='책상'&&style==='collision'
  const surface=style==='collision'&&(type==='벽'||type==='유리')
+ const projectile=type==='던지기'&&(style==='chair'||style==='monitor')
+ const propCollision=(desk||surface)&&k.flight?.stroke==='projectile'
  const side=desk||surface?strikes.get(k)?.side||(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
+  projectile?(Math.abs(turn)>.04?Math.sign(turn):k.i%2?1:-1):
   type==='왼훅'?-1:type==='오른훅'?1:Math.sign(turn)||1
  const fold=style==='overhead'||type==='니킥'
  const cast=type==='메치기'||type==='내동댕이'
  const time=cast?(type==='메치기'?.127:.091):surface?.118:desk?(k.flight?.tool?.108:k.flight?.cast?.101:.065):k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
- if(surface)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
- strikes.set(k,{now,desk,surface,cast,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
+ if(surface||propCollision)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
+ if(desk)k.projectileDeskSide=propCollision?side:0
+ strikes.set(k,{now,desk,surface,cast,projectile,propCollision,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
 }
 
 const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
@@ -85,6 +89,14 @@ function catchDesk(k,r,t){
  k.torso.rotation.z+=side*.13*stop
  k.head.rotation.x+=-.167*stop+.272*rebound
  k.head.rotation.y+=side*.177*rebound
+ if(r.propCollision){
+  // A tipped seat lifts the pelvis higher than a glancing screen. Let
+  // the opposite shoulder roll over as the top panel splits.
+  const roll=pulse(t,.025,.104,.16)
+  k.body.position.y+=(k.flight.tool==='chair'?.084:.047)*stop
+  k.torso.rotation.y+=side*.24*roll
+  k.head.rotation.z-=side*.16*rebound
+ }
  for(const l of k.limbs){
   const flinch=pulse(t,.008,l.j===side?.052:.076,.156)
   l.arm.rotation.z+=l.j*.35*flinch
@@ -105,7 +117,8 @@ export function impactPose(k,now){
  }
  // Keep facing the incoming strike during the first hit frame. Carry
  // the turn through the pelvis once the torso has started recoiling.
- if(t<.21&&!r.desk&&!r.surface)k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
+ if(t<.21&&(r.propCollision||!r.desk&&!r.surface))k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
+ if(r.projectile)k.impactSide=r.side
  const from=1-ss(t,0,r.time)
  if(from>0){
   const {hip,shoulders,rotations}=r.base
@@ -166,6 +179,25 @@ export function impactPose(k,now){
   k.head.rotation.x+=force*(r.fold?.11:-.164)*neck
   k.torso.rotation.y+=force*r.side*(r.fold?.055:.123)*shoulder
   k.head.rotation.y+=force*r.side*.157*neck
+ }
+ if(r.projectile){
+  // A seat catches the ribs squarely. The corner of a monitor peels
+  // one shoulder away first, then pulls the head around with it.
+  const seat=r.style==='chair'
+  const pull=pulse(t,.019,.084,.193)
+  k.body.position.z-=(seat?.088:.058)*shoulder
+  k.torso.rotation.x-=(seat?.209:.108)*shoulder
+  k.torso.rotation.y+=r.side*(seat?.074:.196)*pull
+  k.head.rotation.x-=(seat?.213:.152)*neck
+  k.head.rotation.y+=r.side*(seat?.081:.201)*pull
+  for(const l of k.limbs){
+   const check=l.j===r.side?shoulder:pull
+   l.socketRest??=l.arm.position.clone()
+   l.arm.position.z-=(seat?.041:.032)*check
+   l.arm.rotation.z+=l.j*(seat?.19:.11)*check
+   l.hand.rotation.x+=.19*check
+   l.fingers.rotation.z*=1-.7*pull
+  }
  }
  if(r.head){
   const catchUp=ss(t,.038,.083)*(1-ss(t,.091,.192))

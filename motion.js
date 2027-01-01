@@ -1,4 +1,4 @@
-import {driveHeel,resetShoulders,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride,takeWeight,braceHit} from './kinetics.js'
+import {driveHeel,resetShoulders,clavicle,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride,takeWeight,braceHit} from './kinetics.js'
 import {pace,runTorso,runArms,recovery} from './stride.js'
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
@@ -28,8 +28,8 @@ function load(o,item,reach,t,walk){
  if(!f||f.item!==item||f.origin!==item.start){
   const start=item.start||item.node.position,rot=item.rot||item.node.quaternion
   const bearing=Math.atan2(start.x-o.pos.x,start.z-o.pos.z)
-  const reverse=a.copy(right).applyQuaternion(rot).dot(b.set(C(bearing),0,-S(bearing)))<0
-  f=o.haul={item,origin:item.start,start:start.clone(),rot:rot.clone(),position:new V(),quaternion:new Q(),grip:new V(),dir:reverse?-1:1}
+  const facing=a.copy(right).applyQuaternion(rot).dot(b.set(C(bearing),0,-S(bearing)))
+  f=o.haul={item,origin:item.start,start:start.clone(),rot:rot.clone(),position:new V(),quaternion:new Q(),grip:new V(),dir:facing<0?-1:1,sideOn:1-abs(facing)}
  }
  const monitor=item.kind==='monitor',chair=item.kind==='chair',laptop=item.kind==='laptop',s=item.size||1
  const wind=bell(t,.005,.146,.282),drive=ss(t,.139,.355)
@@ -46,34 +46,38 @@ function load(o,item,reach,t,walk){
   const high=ss(raise,reverse?.818:laptop?.642:.51,1),send=ss(t,.132,.329)
   const up=chair?2.12:1.955,base=chair?.635:.519
   const y=lerp(mid,up,raise)+.013*abs(walk)-.041*wind+.04*arc
-    -(chair?.643:.504)*ss(t,.217,.357)
+    -(chair?.643:.504)*ss(t,chair?.211:.217,.357)
   const z=lerp(base,chair?.106:.042,high)+.085*S(PI*raise)
-    -(chair?.198:.224)*wind+(chair?.754:.744)*send
+    -(chair?.226:.224)*wind+(chair?1.015*ss(t,.156,.361):.744*send)
   a.set(0,y,z)
-  pitch=chair?-PI*.5*ss(raise,reverse?.45:.245,reverse?.996:.796)-.114*wind+.986*drive:
+  pitch=chair?-PI*.5*ss(raise,reverse?.45:.245,reverse?.996:.796)-.134*wind+.986*ss(t,.184,.365):
    -.088*raise-.166*wind+.492*drive
  }else{
   const height=monitor?1.968:1.148+s*.22,depth=monitor?-.025:.354+s*.125
   const y=height+.013*abs(walk)-(monitor?.487*ss(t,.188,.348):.21*drive)-(monitor?.048:.07)*wind+(monitor?.039:.084)*arc
-  const z=depth+(monitor?.785:.302)*drive-(monitor?.218:.111)*wind
+  const z=depth+(monitor?1.079*ss(t,.132,.349):.302*drive)-(monitor?.251:.111)*wind
   pitch=(monitor?-1.465-.147*wind+.765*drive:-.09*wind+.32*drive)*raise
   a.set(0,lerp(mid,y,raise),lerp(.465,z,raise)+(monitor?.192:0)*S(PI*raise))
  }
  // Offset the heavy implement with the support leg. The hands accelerate
  // past the head after the pelvis has already started the forward drive.
- a.x+=walk*.02-.041*wind+.031*drive
+ const furniture=chair||monitor
+ const haul=furniture?bell(t,.009,chair?.156:.14,.292):0
+ const sweep=furniture?ss(t,chair?.174:.145,.336):0
+ a.x+=walk*.02-.041*wind+.031*drive-(chair?.083:.104)*haul+.03*sweep
  f.toss=t
  root.localToWorld(a)
  f.position.lerpVectors(f.start,a,pick)
- q1.copy(root.quaternion).multiply(q2.setFromAxisAngle(right,pitch))
+ q1.copy(root.quaternion)
+ if(furniture)q1.multiply(q2.setFromAxisAngle(up,-.226*haul+.218*sweep))
+ q1.multiply(q2.setFromAxisAngle(right,pitch))
  if(f.dir<0)q1.multiply(q2.setFromAxisAngle(up,PI))
  q1.multiply(q2.setFromAxisAngle(forward,.02*walk+.043*wind))
- f.quaternion.slerpQuaternions(f.rot,q1,chair?ss(reach,.148,.306):pick)
+ f.quaternion.slerpQuaternions(f.rot,q1,furniture?ss(reach,.112,.28):pick)
  if(monitor)f.grip.set(.395,.049,0)
  else if(chair)f.grip.set(.279,.116,-.12*f.dir)
  else if(laptop)f.grip.set(.238,0,.013*f.dir)
  else f.grip.set(max(.055,.209*s),-.271*s,0)
- f.lifting=reach<.376
  f.amount=ss(reach,.005,.215)
  f.clamp=ss(reach,.171,.291)
  return f
@@ -133,13 +137,13 @@ function fit(o,f){
    const d=delta.length()
    // Retain elbow travel as a heavy load passes the crown. A hard
    // extension limit straightens an elbow and snaps it back on release.
-   if(!f.item.bulky||f.item.kind==='chair'&&f.lifting){
+   if(!f.item.bulky){
     // The light throw straightens rapidly. A hard stop at maximum reach
     // snaps the elbow into extension; ease it into a shallow bend instead.
-    if(!f.item.bulky&&d>.601){
+    if(d>.601){
      const end=.601+.05*Math.tanh((d-.601)/.05)
      f.position.addScaledVector(delta,end/d-1)
-    }else if(d>.649){f.position.addScaledVector(delta,.649/d-1);solved=false}
+    }
    }else if(d>.569){
     const end=.569+.069*Math.tanh((d-.569)/.069)
     f.position.addScaledVector(delta,end/d-1);solved=false
@@ -159,6 +163,76 @@ function palm(o,limb,pt,weight,sideSpread=1,under=-1,lead=0,soft=0){
  }
  pole.set(j*sideSpread,under+.49*lead,-.41+.89*lead)
  bend(arm,elbow,local,pole,.31,.29+palmLength,-1,weight)
+}
+
+// An uneven load shifts over the rear instep before the ribs unwind.
+// Keep the head on the target while each shoulder travels on its own arc.
+function furnitureChain(o,f,reach,t,dip){
+ const chair=f.item.kind==='chair'
+ const {body,torso,head}=o
+ const hoist=bell(reach,.23,.479,.736)
+ const squat=bell(reach,.026,.243,.486)
+ const coil=bell(t,0,chair?.145:.128,.265)
+ const turn=bell(t,chair?.181:.163,chair?.321:.298,.508)
+ const brake=bell(t,.292,.382,.54)
+ const settle=bell(reach,.572,.712,.78)
+ const hips=-.092*squat+.067*hoist-.088*coil+.073*turn
+ const chest=.14*squat-.112*hoist-(chair?.148:.215)*coil+(chair?.161:.241)*turn+.064*brake
+ // Make room for the near edge of a sideways display or backrest.
+ // Sit back into the knees while the hands bring its far side around.
+ if(squat){
+  const d=hypot(f.start.x-o.pos.x,f.start.z-o.pos.z)
+  const close=chair?1-ss(d,.55,.8):1-ss(d,.692,.989)
+  const room=squat*f.sideOn*(.28+.72*close)
+  body.position.z-=.079*room
+  torso.rotation.x-=(chair?.057:.276)*room
+ }
+ body.position.x+=-.021*dip+.017*hoist-.031*coil+.014*turn
+ body.position.y-=(chair?.019:.012)*settle+.012*brake
+ body.rotation.y+=hips
+ torso.rotation.y+=chest
+ torso.rotation.z+=.052*coil-.055*turn+.026*hoist
+ head.rotation.y-=.84*(hips+chest)
+ head.rotation.z+=.033*turn-.046*coil
+ head.rotation.x+=.129*dip-.063*hoist-.093*brake
+ for(const l of o.limbs){
+  const forward=l.arm.position.z,up=l.arm.position.y-(l.socketRest||l.arm.position).y
+  const lead=l.j>0
+  const pull=bell(t,.032,lead?.148:.162,.247)
+  const push=bell(t,.177,lead?.268:.299,.436)
+  clavicle(l,up+.018*hoist+.012*pull-.011*brake+l.j*(.008*dip-.009*turn),
+   forward+.015*dip-.012*hoist-.019*pull+(lead?.019:.037)*push)
+ }
+}
+
+// Solve from shoulder to palm, including the flexed wrist. The forearm
+// and palm form two segments. Undo their offset at the elbow so the
+// two grips remain fixed to the same rigid object even during wrist roll.
+function furnitureHand(o,l,f,weight,reach,t,follow){
+ const {arm,elbow,hand,fingers,j}=l
+ const chair=f.item.kind==='chair'
+ const grasp=ss(reach,.103,.26)
+ const lift=bell(reach,.202,.475,.731)
+ const brace=bell(t,.012,chair?.174:.146,.284)
+ const snap=bell(t,.224,chair?.346:.327,.474)
+ const open=ss(t,.291,.381)
+ const flex=weight*(-.081*grasp-.179*lift-(chair?.211:.284)*brace+(chair?.318:.39)*snap)
+ const down=.29+palmLength*C(flex),inset=palmLength*S(flex)
+ const spread=(chair?.77:.91)+.19*lift+.17*brace-.21*snap+.16*open
+ const close=ss(reach,.347,.695)
+ pole.set(j*spread,-.87+.62*close-.47*snap,.026-.44*lift+.31*brace-.49*snap)
+ pole.applyQuaternion(q1.identity().slerp(q2.copy(o.body.quaternion).multiply(o.torso.quaternion).invert(),ss(reach,.385,.698)))
+ o.torso.worldToLocal(local.copy(goal))
+ const d=local.distanceTo(arm.position)
+ const soften=max(1-f.clamp,follow)
+ if(d>.558&&soften)local.lerp(arm.position,soften*(1-(.558+.075*Math.tanh((d-.558)/.075))/d))
+ bend(arm,elbow,local,pole,.31,hypot(down,inset),-1,weight)
+ elbow.rotation.x-=Math.atan2(inset,down)*weight
+ hand.rotation.x=flex
+ a.set(f.dir,0,0).applyQuaternion(f.quaternion).applyQuaternion(elbow.getWorldQuaternion(q1).invert())
+ const align=Math.atan2(-a.z,max(.49,a.x))
+ hand.rotation.y=weight*(.69*align+j*(.179*grasp+.124*lift+.117*brace-.144*snap-.175*open))
+ fingers.rotation.z=-j*(.17+(chair?1.61:1.28)*grasp*(1-open))
 }
 
 // The ceramic rim pivots around the moving lips. In the working frame the
@@ -366,6 +440,7 @@ export function createPose({p,dist,state}){
  const pushOff=pitch?bell(toss,.119,.272,.54):0
  const loadThrow=brace?bell(toss,0,.129,.288):0
  const carried=brace&&(frame||finish)?.item.kind
+ const furniture=carried==='chair'||carried==='monitor'
  const loadMass=carried==='chair'?1:carried==='monitor'?.86:carried==='pot'?.74:.65
  const heave=brace?bell(toss,.086,.254,.488):0
  const cast=brace?bell(toss,.152,.316,.51):0
@@ -578,6 +653,7 @@ export function createPose({p,dist,state}){
   body.position.z-=.103*squat
   body.position.y-=.108*squat
  }
+ if(furniture&&!down&&!seat)furnitureChain(o,frame||finish,reach,toss,dip)
  if(frame)fit(o,frame)
  if(!me&&seat){
   torso.rotation.x+=.122*seat+.34*S(PI*seat)
@@ -1015,6 +1091,9 @@ export function createPose({p,dist,state}){
    root.localToWorld(goal)
    palm(o,l,goal,seat,.45,-1)
    fingers.rotation.z=-j*(.27+.14*S(tap))
+  }else if(frame&&furniture){
+   gripPoint(frame,j,goal)
+   furnitureHand(o,l,frame,frame.amount,reach,toss,0)
   }else if(frame&&(item.bulky||j===-1)){
    gripPoint(frame,j,goal)
    palm(o,l,goal,frame.amount,heavy?.93:.74,-.62,leadElbow,1-frame.clamp)
@@ -1045,9 +1124,12 @@ export function createPose({p,dist,state}){
     goal.addScaledVector(a.copy(forward).applyQuaternion(root.quaternion),.126*drive+1.65*follow)
     goal.addScaledVector(a.copy(right).applyQuaternion(root.quaternion),j*.085*drive)
    }
-   palm(o,l,goal,back,finish.item.bulky?.93:.74,-.62,leadElbow,drive)
-   hand.rotation.y=((l.releaseRoll||0)-(pitch?.497*drive:j*.275*drive))*back
-   fingers.rotation.z=-j*(.17+1.53*ss(tail,pitch?.18:.133,.231))
+   if(furniture)furnitureHand(o,l,finish,back,reach,toss,drive)
+   else{
+    palm(o,l,goal,back,finish.item.bulky?.93:.74,-.62,leadElbow,drive)
+    hand.rotation.y=((l.releaseRoll||0)-(pitch?.497*drive:j*.275*drive))*back
+    fingers.rotation.z=-j*(.17+1.53*ss(tail,pitch?.18:.133,.231))
+   }
   }
   if(pitch&&j>0){
    // Point the free hand forward, then pull the elbow into the ribs.

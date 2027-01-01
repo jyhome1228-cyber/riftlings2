@@ -22,6 +22,8 @@ const profiles={
  wall:   [.075,.96, 62,13,1.07,.02],
  glass:  [.048,.76, 97,19,.94,.14],
  chair:  [.068,.84, 77,16,.71,.19],
+ seatHit:[.086,.98, 65,13,.76,.12],
+ screenHit:[.076,.89,87,16,1.12,.03],
  floor:  [.087,1,66,12,.62,0],
  slam:   [.087,.98, 72,13,.97,.34],
  throw:  [.045,.54,140,31,.62,0],
@@ -47,7 +49,10 @@ function kindOf(type,options){
   case '날아차기': return options.dive?'dive':'spin'
   case '되돌려차기': case '뒤돌려차기': return 'spin'
   case '골프채': return ['umbrella','mop','bat'].includes(options.tool)?options.tool:options.style==='overhead'?'slam':'club'
-  case '던지기': return options.bulky?'kick':'throw'
+  case '던지기':
+   if(options.projectile==='chair')return 'seatHit'
+   if(options.projectile==='monitor')return 'screenHit'
+   return options.bulky?'kick':'throw'
   case '구르기': return 'roll'
   default:return 'hook'
  }
@@ -118,6 +123,17 @@ function bake(ctx,kind){
    material=attack*Math.exp(-(mop?31:bat?59:39)*t)
    if(thump>0)material+=(1-Math.exp(-410*thump))*Math.exp(-23*thump)*
     (.75*Math.sin(tau*(bat?146:114)*thump)+(mop?1.4:.71)*low)
+  }else if(kind==='seatHit'||kind==='screenHit'){
+   // The seat lands flat, then the loose casters chatter. The screen
+   // has a short plastic crack followed by the duller stand contact.
+   const seat=kind==='seatHit',delay=seat?.018:.031
+   const rattle=Math.exp(-167*Math.abs(t-(seat?.044:.014)))+
+    .56*Math.exp(-141*Math.abs(t-(seat?.079:.037)))+
+    (seat?.39*Math.exp(-113*Math.abs(t-.115)):0)
+   const d=Math.max(0,t-delay)
+   material=(.74*Math.sin(tau*(seat?178:419)*t)+.84*(mid-low))*Math.exp(-(seat?33:66)*t)+
+    rattle*(seat?.37*Math.sin(tau*762*t)+.81*mid:1.12*(noise-mid))+
+    (1-Math.exp(-320*d))*Math.exp(-21*d)*(.82*Math.sin(tau*(seat?123:163)*d)+.64*low)
   }else if(body){
    // Shoulder, then jacket and heels. The low thump has a narrow middle
    // band so the two contacts also separate on a phone speaker.

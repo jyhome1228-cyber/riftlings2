@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3} from 'three'
-import {tumblePose} from './tumble.js'
+import {tumblePose,knockdown} from './tumble.js'
+import {launch,propImpulse} from './impulse.js'
 import {catchImpact,impactPose} from './impact-pose.js'
 import {createPose} from './motion.js'
 
@@ -129,7 +130,6 @@ test('A kick carries both heels into contact, then hands brace against a wall or
 })
 
 test('A descending blow folds the knees, a running kick lifts both shoes, a sweep twists to the struck side',async()=>{
- const {knockdown}=await import('./tumble.js')
  const fresh={hp:82,maxHP:120}
  assert.equal(knockdown(fresh,'골프채','sweep'),null)
  assert.equal(knockdown({...fresh,hp:36},'골프채','sweep'),'sweep')
@@ -221,5 +221,67 @@ test('Tool sweeps lift both heels and keep joint motion continuous through the s
    }
   }
   assert.ok(o.body.position.y<.2)
+ }
+})
+
+test('A broad seat lifts both heels, while a monitor turns the shoulder further',()=>{
+ const samples=[]
+ for(const kind of ['chair','monitor']){
+  const o=dummy(knockdown({},'던지기',kind,true),'던지기')
+  assert.equal(o.tumble,'projectile')
+  o.frame(0)
+  catchImpact(o,0,'던지기',kind,0)
+  propImpulse(launch(o,'던지기',0,true),kind)
+  for(let i=0;i<=18;i++){o.frame(i/120);impactPose(o,i/120)}
+  o.root.updateMatrixWorld(true)
+  assert.ok(o.limbs.every(l=>y(l.shoe)>.36))
+  samples.push([o.body.position.y,Math.abs(o.torso.rotation.y)])
+ }
+ assert.ok(samples[0][0]>samples[1][0]+.05)
+ assert.ok(samples[1][1]>samples[0][1]+.2)
+ assert.equal(knockdown({},'던지기','laptop',true),'launch')
+ assert.equal(knockdown({seatBlend:1},'던지기','chair',true),null)
+})
+
+test('Thrown prop recoil blends into glass, desk or floor without swapping the bracing arm',()=>{
+ for(const kind of ['chair','monitor'])for(const target of ['desk','glass',null])for(const turn of [-.45,.48]){
+  const a=-1.39,o=dummy('projectile','던지기',a)
+  o.root.rotation.y-=turn
+  o.frame(0)
+  catchImpact(o,a,'던지기',kind,0)
+  propImpulse(launch(o,'던지기',a,true),kind)
+  const nodes=[o.root,o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.shoe])]
+  const prev=nodes.map(n=>n.quaternion.clone())
+  for(let i=0;i<103;i++){
+   const collision=target&&i>=14
+   if(target&&i===14){
+    catchImpact(o,a,target==='desk'?'책상':'유리','collision',i/120)
+    o.tumble=target
+    o.root.rotation.y=a+Math.PI
+    if(target==='desk')o.flight.deskImpact={}
+    else o.flight.surface='glass'
+   }
+   const t=(collision?i-14:i)/120
+   if(t>=(target==='desk'?.432:target==='glass'?.325:.407))o.flight=null
+   o.frame(t)
+   impactPose(o,i/120)
+   o.root.updateMatrixWorld(true)
+   for(const [k,n] of nodes.entries()){
+    assert.ok(n.quaternion.angleTo(prev[k])<.35,kind+' into '+target+' at '+i+' joint '+k)
+    prev[k].copy(n.quaternion)
+   }
+   for(const l of o.limbs){
+    assert.ok(y(l.elbow)>.052&&y(l.hand)>.04&&y(l.fingers,-.074)>0)
+    assert.ok(y(l.shoe,-.056,.179)>-.01&&y(l.shoe,-.056,-.048)>-.01)
+   }
+   if(collision&&i===32){
+    if(target==='desk')assert.ok(o.torso.rotation.x<-.87)
+    else{
+     const head=o.head.getWorldPosition(new Vector3())
+     assert.ok(o.limbs.every(l=>l.hand.getWorldPosition(new Vector3()).distanceTo(head)<.44))
+    }
+   }
+  }
+  assert.ok(o.body.position.y<.22)
  }
 })

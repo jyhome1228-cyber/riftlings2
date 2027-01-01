@@ -282,6 +282,7 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
   if(d.lines.visible)tear(d)
  }
  function spill(d,dx,dz){
+  const furniture=d.wound.tool==='chair'||d.wound.tool==='monitor'
   for(const it of items){
    const v=it.node.position
    if(it.absent||it.kind==='chair'||it.owner||it.b||it.broken&&it.kind==='pot'||v.y<(d.topY??.755)||!over(d,v))continue
@@ -291,7 +292,20 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
    const lift=d.wound.tool?1.51:d.wound.cast?1.38:1
    const speed=new T.Vector3(dx*.92*lift+1.6*(v.x-d.x),(.63+Math.random()*.81)*lift,dz*.85*lift+1.86*(v.z-d.z))
    Object.assign(it,{live:true,debris:true,contacts:[],thrower:null,elapsed:0,dropped:false,velocity:speed,impactPlayed:true})
+   const kicked=it.kind==='monitor'&&!it.broken&&furniture
+   if(kicked){
+    // Lift the foot over the moving tabletop. The off-centre collision
+    // twists the stand towards the unharmed side while the panel tumbles.
+    speed.set(1.84*dx+.49*d.side*dz,2.41,1.84*dz-.49*d.side*dx)
+   }
    it.b=toss(it.node,speed,it)
+   if(kicked){
+    // Small books and cups share this initial volume. They must not trip
+    // the display's impact callback as soon as the desk releases them.
+    it.b.collisionFilterMask=~4
+    it.b.dislodged=true
+    it.b.angularVelocity.set(5.33*dz,1.82*d.side,-5.33*dx)
+   }else if(furniture)it.b.collisionFilterGroup=4
   }
  }
  function hit(aim,heavy,audio){

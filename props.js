@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {fractureWeb} from './glass.js'
 import {chipShadows,supported} from './debris.js'
+import {furnitureParts} from './furniture-parts.js'
 
 const {sin,cos,PI}=Math
 const V=T.Vector3,clamp=T.MathUtils.clamp
@@ -171,9 +172,9 @@ function damagePanel(item,local){
 // One short impact sample per material, with delayed granular clinks and
 // a lower plastic snap under the sharp panel crack. No external sound files.
 const sounds=new Map()
-function impact(audio,monitor){
+function impact(audio,monitor,chair=false){
  if(audio?.state!=='running')return
- const rate=audio.sampleRate,key=rate+'-'+monitor
+ const rate=audio.sampleRate,key=rate+'-'+(chair?'chair':monitor)
  let buffer=sounds.get(key)
  if(!buffer){
   buffer=audio.createBuffer(1,Math.ceil(rate*.86),rate)
@@ -187,10 +188,18 @@ function impact(audio,monitor){
     prev=n
    }
   }
-  sound(0,.51,monitor?114:212,28,.68)
-  sound(.018,.23,monitor?332:811,34,.63)
-  for(let i=0;i<28;i++)sound(rand(.01,.75)**1.6,rand(.028,.11),monitor?rand(750,4160):rand(980,2740),rand(21,92),monitor?.75:.35)
-  if(monitor)for(let i=0;i<9;i++)sound(.037+rand(0,.185),.093,rand(110,442),106,1.3)
+  if(chair){
+   // The seat bracket snaps before the column rattles against the casters.
+   sound(0,.65,78,24,.36)
+   sound(.016,.38,194,33,.75)
+   sound(.051,.19,487,16,.23)
+   for(let j=0;j<8;j++)sound(.073+j*.057,.15-j*.012,rand(166,691),56,.63)
+  }else{
+   sound(0,.51,monitor?114:212,28,.68)
+   sound(.018,.23,monitor?332:811,34,.63)
+   for(let i=0;i<28;i++)sound(rand(.01,.75)**1.6,rand(.028,.11),monitor?rand(750,4160):rand(980,2740),rand(21,92),monitor?.75:.35)
+   if(monitor)for(let i=0;i<9;i++)sound(.037+rand(0,.185),.093,rand(110,442),106,1.3)
+  }
   for(let i=0;i<data.length;i++)data[i]=Math.tanh(data[i])*.61
   sounds.set(key,buffer)
  }
@@ -212,7 +221,7 @@ function ceramicChip(){
 }
 
 export function createPropFX(scene,hideSlot,desks=[]){
- const scraps=[],flicker=[]
+ const scraps=[],flicker=[],parts=furnitureParts(scene,desks)
  const capacity=340,matrix=new T.Matrix4(),scaleBuffer=new T.Vector3()
  const pieces=new T.InstancedMesh(new T.DodecahedronGeometry(.5,0),
   new T.MeshPhongMaterial({specular:0x8d969a,shininess:35}),capacity)
@@ -230,14 +239,25 @@ export function createPropFX(scene,hideSlot,desks=[]){
   scene.add(m)
  }
  function breakProp(item,point,velocity,audio){
-  if(!item||item.broken||!['monitor','pot','laptop'].includes(item.kind))return false
-  const monitor=item.kind==='monitor'||item.kind==='laptop'
+  if(!item||item.broken||item.absent||item.owner)return false
+  const chair=item.kind==='chair',monitor=item.kind==='monitor'||item.kind==='laptop'
+  // Only the launched object comes apart. A parked chair may still be
+  // occupied, and an anchored display retains its damaged LCD and stand.
+  const split=(chair||item.kind==='monitor')&&item.b&&!item.dropped&&velocity&&
+   (item.b.dislodged||item.thrower&&!item.debris&&Math.hypot(velocity.x,velocity.y,velocity.z)>3.1)
+  if(!split&&!monitor&&item.kind!=='pot')return false
   hideSlot(item)
   item.broken=true
   const node=item.node,center=node.getWorldPosition(new V())
   const local=node.worldToLocal((point||center).clone())
   const v=velocity||new V()
-  if(item.kind==='laptop'){
+  if(split){
+   parts.scatter(item,v)
+   item.absent=true
+   node.visible=false
+   if(item.shadow)item.shadow.visible=false
+   local.clampScalar(-.29,.29)
+  }else if(item.kind==='laptop'){
    local.set(clamp(local.x,-.22,.22),clamp(local.y,.018,.25),-.155)
    restoreScreen(item,local)
   }else if(monitor){
@@ -249,23 +269,23 @@ export function createPropFX(scene,hideSlot,desks=[]){
   }
   const origin=node.localToWorld(local.clone())
   const speed=clamp(Math.hypot(v.x,v.y,v.z)*.098,.7,1.56)
-  const size=monitor?1:clamp(item.size*1.5,.42,1.3)
+  const size=monitor||chair?1:clamp(item.size*1.5,.42,1.3)
   // Laptop origins are at their hinges, monitor origins are at the stand.
   // Use the real support for both instead of guessing the top from the pivot.
   const desk=!item.b&&desks.find(d=>supported(d,center.x,center.z))
   const top=desk?(desk.topY??.755)+.026:center.y-item.halfHeight
   const surface=!item.b&&top>.68?{x:center.x,y:top,z:center.z,desk}:null
-  for(let j=0;j<(monitor?72:88);j++){
-   const spark=monitor&&j<27,leaf=!monitor&&j<14,grit=!monitor&&j>=39
-   const shard=!monitor&&!leaf&&!grit
+  for(let j=0;j<(chair?28:monitor?72:88);j++){
+   const spark=monitor&&j<27,leaf=!monitor&&!chair&&j<14,grit=!monitor&&!chair&&j>=39
+   const shard=!monitor&&!chair&&!leaf&&!grit
    const a=rand(0,2*PI),r=rand(.24,spark?4.4:grit?1.5:2.19)*speed
    const color=spark?0xfffbc3:leaf?[0x437847,0x264d33,0x67834b][j%3]:
-    grit?[0x44372a,0x724a35,0x917455][j%3]:monitor?
+    grit?[0x44372a,0x724a35,0x917455][j%3]:chair?[0x1e2631,0x354553,0x8f989c][j%3]:monitor?
      [0x0e1a25,0x32404d,0x232a32,0x090f16,0xacc6cc,0xc68f64][j%6]:
      [0xd1b38a,0xd4cec1,0xb39873,0xf0e7d4][j%4]
    const k=rand(.5,1.45)*size
    const scale=spark?new V(.004,.004,.068):leaf?new V(.076,.013,.164):
-    grit?new V(.023,.019,.029):monitor?new V(.023,.013,j%4?.059:.162):new V(.079,.028,.136)
+    grit?new V(.023,.019,.029):chair?new V(.026,.015,.073):monitor?new V(.023,.013,j%4?.059:.162):new V(.079,.028,.136)
    scale.multiplyScalar(k)
    const pos=origin.clone()
    if(leaf)pos.y+=rand(.14,.62)*size
@@ -283,12 +303,13 @@ export function createPropFX(scene,hideSlot,desks=[]){
     restitution:leaf?.04:grit?.12:shard?.36:.24,age:0,life:spark?rand(.09,.33):rand(3.5,7),bounces:0})
   }
   if(scraps.length>capacity)scraps.splice(0,scraps.length-capacity)
-  impact(audio,monitor)
+  impact(audio,monitor,chair)
   update(0)
   return true
  }
  const stepSpin=new T.Quaternion(),rest=new T.Quaternion(),forward=new V(0,0,1),direction=new V()
  function update(dt){
+  parts.update(dt)
   if(!scraps.length&&!flicker.length)return
   for(let i=flicker.length-1;i>=0;i--){
    const a=flicker[i]
@@ -354,6 +375,7 @@ export function createPropFX(scene,hideSlot,desks=[]){
   }
  }
  return {breakProp,update,clear(){
+  parts.clear()
   scraps.length=flicker.length=0
   for(const mesh of pools){mesh.count=0;mesh.visible=false}
   shadows.flush()

@@ -27,6 +27,20 @@ export function swingImpulse(f,tool,stroke){
  return f
 }
 
+// Use the projectile's incoming bearing from launch(), even if the thrower
+// has since turned. The broad seat carries the centre of mass further while
+// a lighter display loses more momentum as the casing comes apart.
+export function propImpulse(f,kind){
+ if(kind!=='chair'&&kind!=='monitor')return f
+ const chair=kind==='chair'
+ f.tool=kind;f.stroke='projectile'
+ f.lift=chair?.225:.148
+ f.range=chair?3.9:3.38
+ f.drag=chair?.27:.39
+ f.duration=.407
+ return f
+}
+
 // Keep normal combo spacing on open carpet. A table in the line of
 // travel catches the next backward step. Never steer the victim to it.
 export function staggerToDesk(f,edge){
@@ -39,7 +53,8 @@ export function staggerToDesk(f,edge){
 // The collision absorbs most of the horizontal momentum. Shift the hips
 // over the failing edge, then let friction on the fragments stop the slide.
 export function spillOver(f,desk){
- const remaining=f.range*(1-f.t/f.duration)**2
+ const left=1-f.t/f.duration
+ const remaining=f.range*left*(f.drag?1-f.drag+f.drag*left:left)
  f.deskImpact=desk
  f.range=f.tool?Math.min(1.48,.82+remaining*.52):f.cast?Math.min(1.34,.74+remaining*.44):Math.min(1.18,.58+remaining*.37)
  // Let the desk finish collapsing (.39 s) before a KO skeleton is
@@ -95,7 +110,7 @@ export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
  f.t=Math.min(f.duration,f.t+dt)
  const left=1-f.t/f.duration
  const airborne=(f.cast||f.tool)&&!f.deskImpact&&!f.surface
- const drag=f.tool?.37:.23
+ const drag=f.drag??(f.tool?.37:.23)
  const distance=airborne?(old-left)*(1-drag+drag*(old+left)):old*old-left*left
  let remaining=f.stopped?0:f.range*distance,stalled=false
  // Sweep the torso, not the fists. Near a mullion a body can hit a pane

@@ -86,3 +86,59 @@ for(const npc of [false,true]){
   }
  })
 }
+
+for(const kind of ['chair','monitor']){
+ test(kind+' clears the head when turned sideways and stays attached to both flexed wrists',()=>{
+  const p=rig(0),chair=kind==='chair'
+  const state={air:0,rise:0,look:0,tilt:0,elapsed:0}
+  const pose=createPose({p,state:()=>state,dist:()=>3})
+  for(const yaw of [1.572,-1.572]){
+   const item=state.holding={kind,bulky:true,node:new Group(),
+    start:new V(0,chair?.558:1.114,chair?.67:.78),
+    rot:new Quaternion().setFromAxisAngle(new V(0,1,0),yaw)}
+   for(let i=0;i<=195;i++){
+    state.elapsed=i*.004
+    state.reachTime=.78-state.elapsed
+    pose(p,.004)
+    const f=carryFrame(p,item)
+    // Measure against the upholstered backrest or the LCD bezel.
+    const h=p.head.localToWorld(new V(0,.096,0)).sub(f.position).applyQuaternion(f.quaternion.clone().invert())
+    const gap=Math.hypot(Math.max(0,Math.abs(h.x)-(chair?.245:.404)),
+     Math.max(0,Math.abs(h.y-(chair?.26:.091))-(chair?.293:.24)),
+     Math.max(0,Math.abs(h.z-(chair?.232:0))-(chair?.034:.022)))
+    assert.ok(gap>.147,'head clearance '+gap+' at '+i)
+    if(i<74)continue
+    for(const l of p.limbs){
+     const spot=f.grip.clone()
+     spot.x*=l.j*f.dir
+     assert.ok(palm(l).distanceTo(spot.applyQuaternion(f.quaternion).add(f.position))<.002)
+     if(i===118)assert.ok(l.hand.rotation.x<-.2)
+    }
+   }
+  }
+ })
+
+ test(kind+' leads with the hips, extends through release and uncurls without joint flips',()=>{
+  const {actor,tick}=fixture(kind,false)
+  const joints=actor.limbs.flatMap(l=>[l.arm,l.elbow,l.hand])
+  let previous,hip=0,ribs=0,hipPeak=0,ribPeak=0
+  for(let i=0;i<=270;i++){
+   tick(i)
+   if(actor.body.rotation.y>hip){hip=actor.body.rotation.y;hipPeak=i}
+   if(actor.torso.rotation.y>ribs){ribs=actor.torso.rotation.y;ribPeak=i}
+   if(previous)for(const [n,node] of joints.entries())
+    assert.ok(node.quaternion.angleTo(previous[n])<.06,'joint '+n+' at '+i)
+   previous=joints.map(node=>node.quaternion.clone())
+   for(const l of actor.limbs){
+    assert.ok(Math.abs(l.arm.position.distanceTo(new V(0,.505,0))-.218)<1e-6)
+    if(i===77)assert.ok(l.hand.rotation.x<-.26)
+    if(i===155){
+     assert.ok(l.arm.position.z>.033&&l.hand.rotation.x>.15)
+     assert.ok(l.elbow.rotation.x> -1.15&&l.elbow.rotation.x<-.37)
+    }
+    if(i===191)assert.ok(Math.abs(l.fingers.rotation.z)<.22)
+   }
+  }
+  assert.ok(hip>.36&&ribs>.25&&hipPeak+20<ribPeak)
+ })
+}

@@ -159,3 +159,26 @@ test('A wall stops harder and rings lower than a shattered pane, with headroom f
  }
  assert.ok(brightness(pane)>brightness(hard)*2)
 })
+
+test('Chair frame and display casing have different transients, each separate from furniture failure',()=>{
+ const {ctx,sources}=recorder()
+ const hit=projectile=>{
+  ctx.currentTime+=.25
+  return strikeFeedback(ctx,'던지기',{bulky:true,projectile})
+ }
+ const chair=hit('chair'),monitor=hit('monitor'),laptop=hit('laptop')
+ assert.equal(laptop.kind,'kick')
+ assert.ok(chair.stop>monitor.stop&&monitor.stop>laptop.stop)
+ assert.ok(chair.weight>monitor.weight&&monitor.weight>laptop.weight)
+ assert.equal(strikeFeedback(null,'던지기',{projectile:'monitor',blocked:true}).kind,'guard')
+ ctx.currentTime+=.19
+ const desk=strikeFeedback(ctx,'책상',{drive:'monitor',collision:true})
+ assert.ok(desk.stop>monitor.stop)
+ assert.equal(new Set(sources.map(s=>s.buffer)).size,4)
+ for(const src of sources){
+  const data=src.buffer.getChannelData(0)
+  assert.ok(data.every(v=>Math.abs(v)<.81))
+  assert.ok(data.slice(0,400).some(v=>Math.abs(v)>.33))
+  assert.ok(Math.abs(data[0])===0&&Math.abs(data.at(-1))===0)
+ }
+})
