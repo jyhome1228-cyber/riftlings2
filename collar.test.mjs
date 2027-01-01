@@ -20,7 +20,7 @@ test('A collar grip is limited to the visible standing adult in front, clear of 
  assert.equal(choose([person,near],[],true,true),near)
  assert.equal(choose([dummy(-.51,-.12),dummy(0,.51),dummy(.62,-.18),dummy(0,-.88)]),null)
  for(const flags of [{role:'clean'},{role:'date'},{role:'seat'},{seatBlend:.34},{riseAt:.21},{down:1.5},
-   {hp:0},{gun:{}},{flight:{}},{swing:{airborne:true}},{holding:{}}]){
+   {hp:0},{club:{}},{flight:{}},{swing:{airborne:true}},{holding:{}}]){
   assert.equal(choose([dummy(0,-.58,flags)]),null)
  }
 })

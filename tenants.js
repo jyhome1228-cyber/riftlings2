@@ -148,7 +148,7 @@ export function roster(floor){
 }
 
 // These are distinct people from the regular 2F staff. They only appear
-// in the 3F incident and never enter the lobby's armed security roster.
+// in the 3F incident and never enter the lobby's security roster.
 export function liftReinforcements(){
  const team=[
   ['보안 조 반장',-.52,-23.71,60,0x182d42,'여기서 멈추세요!',true],

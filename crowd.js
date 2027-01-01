@@ -48,19 +48,14 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy(),defer=false)
     r.last=o.pos.clone();r.facing=o.root.rotation.y
    }else r.last=null
    o.root.visible=o.floor.visible=false;o.tag.hidden=true
-   if(o.gun)o.gun.removeFromParent()
   }
   npcs.length=staff.length=guards.length=0;all.length=1
   current=floor
   if(!records.has(floor))records.set(floor,plan.get(floor).map(r=>({...r,maxHP:r.hp})))
   for(const r of records.get(floor))add(r)
  }
- function add(r){return install(r,npcs.length)}
- function replaceOfficer(r,old){
-  if(!r.police||!old.police||old.hp||npcs[old.i-1]!==old)throw Error('Invalid patrol slot')
-  return install(r,old.i-1)
- }
- function install(r,i){
+ function add(r){
+   const i=npcs.length
    const {base,nodes,bind}=model(i,r)
    const o={...base,...r,i:i+1,record:r,home:r.z}
    apply(nodes,r.rest||bind)
@@ -70,10 +65,8 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy(),defer=false)
     o.root.rotation.y=o.seatBlend?(o.role==='seat'?Math.PI/2:Math.PI):r.last?r.facing:0
    }else o.fall=1
    o.homePos.set(r.x,0,r.z)
-   if(o.police&&!base.policeBadge)base.policeBadge=uniform(o)
-   if(base.policeBadge)base.policeBadge.visible=!!o.police
-   if(!o.police&&(o.security||o.unarmedGuard)&&!base.badge)base.badge=uniform(o)
-   if(base.badge)base.badge.visible=!o.police&&!!(o.security||o.unarmedGuard)
+   if((o.security||o.unarmedGuard)&&!base.badge)base.badge=uniform(o)
+   if(base.badge)base.badge.visible=!!(o.security||o.unarmedGuard)
    style(base,o)
    if(o.role&&!r.last&&!r.rest)o.root.rotation.y=o.role==='seat'?Math.PI/2:o.role==='partner'?0:o.role==='date'?Math.PI:0
    o.suit.color.set(r.coat)
@@ -83,7 +76,7 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy(),defer=false)
    o.tag.className='tag'+(r.security||r.unarmedGuard?' security':r.client?' client':'')
    o.root.visible=o.floor.visible=true
    o.floor.position.set(o.pos.x,.009,o.pos.z)
-   if(!r.role&&!r.police)(r.security?guards:staff).push(o)
+   if(!r.role)(r.security?guards:staff).push(o)
    npcs[i]=o;all[i+1]=o
    return o
  }
@@ -92,5 +85,5 @@ export function crowd(actor,p,uniform,style=()=>{},plan=occupancy(),defer=false)
   const list=n===current?npcs:records.get(n)||plan.get(n)
   return list.reduce((sum,o)=>sum+Number(o.hp>0),0)
  }
- return {npcs,guards,staff,all,enter,add,replaceOfficer,population,prepareOne}
+ return {npcs,guards,staff,all,enter,add,population,prepareOne}
 }

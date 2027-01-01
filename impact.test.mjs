@@ -59,7 +59,7 @@ test('A three-target sweep plays one transient. Repeat blows reuse buffers with 
 
 test('Strike transients are stereo, bounded, fade out and leave no constant or clipped signal',()=>{
  const {ctx,sources}=recorder()
- for(const type of ['오른훅','왼훅','구르기','니킥','발차기','날아차기','뒤돌려차기','되돌려차기','골프채','던지기','사격']){
+ for(const type of ['오른훅','왼훅','구르기','니킥','발차기','날아차기','뒤돌려차기','되돌려차기','골프채','던지기']){
   ctx.currentTime+=1
   strikeFeedback(ctx,type)
  }
@@ -99,4 +99,20 @@ test('Airborne and sprinting dropkicks share one hit stop, separate from one-foo
  assert.deepEqual(air,sprint)
  assert.ok(air.stop>strikeFeedback(null,'날아차기').stop)
  assert.ok(air.stop>strikeFeedback(null,'뒤돌려차기').stop)
+})
+
+test('Linked punches use distinct baked transients, with guard and rear contact taking precedence',()=>{
+ const {ctx,sources}=recorder(),buffers=new Set()
+ for(const [type,style,kind] of [['오른훅','','hook'],['왼훅','어퍼컷','upper'],['오른훅','오버핸드','over'],['왼훅','스트레이트','direct']]){
+  ctx.currentTime+=.5
+  const feel=strikeFeedback(ctx,type,{style})
+  assert.equal(feel.kind,kind)
+  assert.ok(feel.stop<.09&&feel.weight>=.6)
+  assert.equal(strikeFeedback(null,type,{style,blocked:true}).kind,'guard')
+  assert.equal(strikeFeedback(null,'뒤통수',{style}).kind,'palm')
+  const src=sources.at(-1)
+  buffers.add(src.buffer)
+  for(let i=0;i<2;i++)assert.ok(src.buffer.getChannelData(i).every(x=>Math.abs(x)<.81))
+ }
+ assert.equal(buffers.size,4)
 })

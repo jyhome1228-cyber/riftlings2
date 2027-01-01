@@ -5,7 +5,7 @@ export function contextHUD($,body,again){
  button.onclick=again
  function label(id,text){const n=$(id);if(n.textContent!==text)n.textContent=text}
  function show({player,level,camera,touch,held,releasing,slamming,opening,ready,falling,ended,fell,busy}){
-  toggle('hurt',player.hp<=32)
+  toggle('hurt',player.hp<=Math.round((player.maxHP||100)*.32))
   toggle('falling',falling)
   toggle('finished',ended)
   toggle('gripping',held&&!busy)

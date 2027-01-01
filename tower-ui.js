@@ -1,9 +1,13 @@
 import {departments,roster} from './tenants.js'
 const $=s=>document.getElementById(s)
-export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,restricted=()=>false,population=n=>roster(n).length}) {
- const panel=$('liftPanel'),choice=$('gunChoice'),car=$('rideReadout')
+export function towerUI(floors,{travel,reset,orient,chime,route,population=n=>roster(n).length}) {
+ const panel=$('liftPanel'),car=$('rideReadout')
  const buttons=[]
- const heading=()=>restricted()?(floors.floor===2?'문 부장을 처치하세요':'2층 영업지원팀으로 이동'):'목적층 선택'
+ const heading=()=>{
+  const next=route.current
+  if(!next)return '목적층 선택'
+  return next.floor===floors.floor?next.target+' 제압 후 이동':next.floor+'층 '+next.department+' 호출'
+ }
  // Rows are paired in the same order as the illuminated keys in the car.
  for(const n of [7,5,6,3,4,1,2]){
   const b=document.createElement('button')
@@ -25,24 +29,29 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,re
   if(document.pointerLockElement)document.exitPointerLock()
   for(const b of buttons){
    const n=Number(b.dataset.level)
-   b.disabled=n===floors.floor||restricted()&&n!==2
-   b.dataset.locked=restricted()&&n!==2&&n!==floors.floor?'yes':'no'
+   b.disabled=n===floors.floor||!route.permits(n)
+   b.dataset.locked=!route.permits(n)&&n!==floors.floor?'yes':'no'
    b.classList?.remove('selected')
    const count=population(n)
-   const detail=n===floors.floor?'현재 층':restricted()?n===2?'필수':'잠김':!count?'완료':n===1?'출구':''
+   const next=route.current?.floor===n
+   b.dataset.next=next?'yes':'no'
+   const detail=n===floors.floor?'현재 층':next?'호출':b.disabled?'잠김':n===1?'출구':''
    b.lastChild.textContent=count+'명'+(detail?' · '+detail:'')
-   if(n===7)b.dataset.equipment=restricted()?'':!hasKit(7)?'책상 아래 · 기관총':''
-   b.title=b.dataset.equipment||departments[n]
+   b.title=departments[n]+(detail?' · '+detail:'')
   }
   const assignment=$('assignment')
-  if(assignment)assignment.hidden=!restricted()
+  if(assignment){
+   assignment.hidden=route.done
+   assignment.textContent=route.done?'':route.current.floor===floors.floor?
+    '닫기를 눌러 미션으로 돌아가세요':route.current.target+' 제압  ·  '+(route.index+1)+' / '+route.total
+  }
   $('levelReadout').textContent=floors.level
   $('liftTitle').textContent=heading()
   panel.hidden=false
   $('liftTitle').focus?.({preventScroll:true})
  }
  function press(n){
-  if(!floors.choosing||n===floors.floor||restricted()&&n!==2)return
+  if(!floors.choosing||n===floors.floor||!route.permits(n))return
   travel(n)
   if(!floors.riding)return
   chime?.('select')
@@ -55,9 +64,6 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,re
   floors.dismiss();panel.hidden=true;reset();orient()
  }
  $('closeLift').onclick=close
- $('draw').onclick=draw
- $('unarmed').onclick=decline
- $('sidearm').onclick=draw
  function key(e){
   if(!floors.choosing)return false
   if(!e.repeat){
@@ -74,7 +80,7 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,re
   e.preventDefault();return true
  }
  let last=''
- function update(offer,canDraw,gunMode) {
+ function update() {
   const busy=floors.riding,inLift=busy||floors.choosing
   if(floors.choosing)show()
   else if(!panel.hidden&&(!busy||floors.focus<1))panel.hidden=true
@@ -90,9 +96,6 @@ export function towerUI(floors,{travel,reset,orient,draw,decline,hasKit,chime,re
     car.dataset.dir=floors.direction>0?'up':'down'
    }
   }
-  choice.hidden=!offer||inLift
-  $('sidearm').hidden=!canDraw||!choice.hidden||inLift
-  $('sidearm').textContent=gunMode?'총 넣기':'총 꺼내기'
   document.body.classList.toggle('inLift',inLift)
  }
  return {update,key}

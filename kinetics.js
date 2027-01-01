@@ -1,6 +1,7 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
 import {bend} from './combat.js'
 import {fistLength} from './contact.js'
+import {punchStyle} from './punch-style.js'
 
 const {smoothstep:ss}=MathUtils
 const {max,min,sin,sqrt}=Math
@@ -59,6 +60,32 @@ export function hookChain(o,t,j,goal){
  body.rotation.y+=j*.087*crowd
  torso.rotation.x-=.154*crowd+.164*clinch
  torso.rotation.y+=j*.331*crowd
+ // A queued strike draws its power from the floor. Flex the knees to
+ // wind up the uppercut, tip over the front leg on the overhand, and
+ // advance a single shoulder on the straight. Decay before the .72 link.
+ const style=punchStyle(o.swing)
+ if(style==='어퍼컷'){
+  const dip=pulse(t,.012,.219,.431),rise=pulse(t,.308,.484,.693)
+  body.position.y+=.019*rise-.091*dip
+  body.position.x+=j*.032*dip
+  torso.rotation.x+=.124*dip-.092*rise
+  torso.rotation.z+=j*(.131*rise-.209*dip)
+ }else if(style==='오버핸드'){
+  const high=pulse(t,.022,.212,.43),drop=pulse(t,.332,.525,.718)
+  body.position.x-=j*.058*drop
+  body.position.y-=.052*drop
+  torso.rotation.z+=j*(.179*high+.119*drop)
+  torso.rotation.x+=.164*drop-.095*high
+ }else if(style==='스트레이트'){
+  const reach=pulse(t,.193,.437,.681)
+  // Leave room to unfold the elbow at the standard step-in distance.
+  // Stay above the lead foot rather than retreating into a close guard.
+  const line=reach*ss(depth,.33,.51)*(1-ss(depth,.63,.81))
+  body.position.z-=.043*reach+.029*line
+  body.rotation.y+=j*.193*line
+  torso.rotation.x-=.061*reach+.122*line
+  torso.rotation.y+=j*(.187*reach+.094*line)
+ }
  const reach=pulse(t,.188,.43,.714)
  for(const l of o.limbs){
   const active=l.j===j
@@ -110,12 +137,18 @@ export function arcHook(o,l,t,point){
  const retract=ss(t,.457,.607)
  const foldBack=pulse(t,.474,.595,.72)
  const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
+ const style=punchStyle(o.swing)
+ const up=style==='어퍼컷',over=style==='오버핸드',straight=style==='스트레이트'
  // Lift the fist outside its shoulder and swing inwards. The opponent
  // moves between wind-up and contact, so sample their face every frame.
  aim.copy(jaw)
  aim.x+=j*(.178+.151*load)
  aim.y-=.064+.022*load-.035*foldBack
  aim.z+=.251-.061*load-.031*foldBack+.018*pulse(t,.465,.603,.70)
+ if(style){
+  aim.x-=j*(over?.035:.148)*load
+  aim.y+=(up?-.158:over?.123:0)*load
+ }
  if(strike){
   o.root.worldToLocal(pole.copy(point))
   // Narrow acceleration around the contact plane. A longer wind-up
@@ -125,15 +158,32 @@ export function arcHook(o,l,t,point){
   // knuckles still travel inward, then the elbow folds under the fist.
   const sweep=(.43-t)*(2.14+.59*snap)*ss(t,.135,.285)*(1-ss(t,.445,.623))
   const wrap=pulse(t,.43,.535,.663)*ss(pole.z,.375,.585)
-  pole.x+=j*(sweep-.048*wrap)
-  pole.z-=.72*sweep*sweep+.072*retract+.028*wrap
-  pole.y-=.028*retract-.031*wrap
+  // All trajectories cross the same contact point at .43. Redirect
+  // velocity in the fighter frame so facing never changes the result.
+  if(up){
+   pole.x+=j*.29*sweep
+   pole.y-=.91*sweep+.055*retract
+   pole.z-=.58*sweep*sweep+.095*retract
+  }else if(over){
+   pole.x+=j*(.74*sweep-.037*wrap)
+   pole.y+=.83*sweep-.025*retract
+   pole.z-=.68*sweep*sweep+.079*retract
+  }else if(straight){
+   pole.x+=j*.14*sweep
+   pole.y-=.069*sweep+.011*retract
+   pole.z-=(.74-.31*ss(t,.39,.49))*sweep+.126*retract
+  }else{
+   pole.x+=j*(sweep-.048*wrap)
+   pole.z-=.72*sweep*sweep+.072*retract+.028*wrap
+   pole.y-=.028*retract-.031*wrap
+  }
   aim.lerp(pole,strike)
  }
  aim.sub(o.body.position).applyQuaternion(armSpace)
- pole.set(j*(.38+.86*rotate),-.999+.984*rotate,-.191+.099*rotate+.046*pulse(t,.46,.575,.70)).applyQuaternion(armSpace)
+ const flare=rotate*(up?.09:straight?.32:1)
+ pole.set(j*(.38+.86*flare),-.999+.984*flare,-.191+.099*rotate+.046*pulse(t,.46,.575,.70)).applyQuaternion(armSpace)
  bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,engage)
- hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*(.57*rotate-.13*foldBack),engage)
+ hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*((up?-.49:straight?.98:.57)*rotate-.13*foldBack),engage)
  fingers.rotation.z=MathUtils.lerp(fingers.rotation.z,-j*2.25,engage)
 }
 

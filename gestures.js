@@ -26,7 +26,7 @@ export function inLane(start,other,dx,dz,step){
 }
 
 export function evading(p,type){
- if(type==='사격'||type==='던지기')return false
+ if(type==='던지기')return false
  const action=p.dodge||p.roll
  return !!action&&action.t>=.06&&action.t<=(p.roll?.77:.72)
 }

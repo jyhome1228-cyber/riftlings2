@@ -33,7 +33,7 @@ test('Manual look survives wall clipping, shoulders, other screen aspects and cl
   const camera=new PerspectiveCamera(60,a,.045,100)
   const expected=new Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   for(const block of [1,.45,.09])for(const near of [0,1]){
-   frameShoulder(camera,new Vector3(),yaw,pitch,0,near,0,false,false,()=>block,()=>1)
+   frameShoulder(camera,new Vector3(),yaw,pitch,0,near,0,false,()=>block,()=>1)
    assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(expected)<1e-6)
   }
  }
@@ -57,7 +57,7 @@ test('Orbit remains below the office pendants and room headers at all headings',
   player.set(3.21,0,z)
   for(let i=0;i<32;i++)for(const pitch of [.58,.6,-.57]){
    const yaw=2*Math.PI*i/32
-   frameShoulder(camera,player,yaw,pitch,0,0,z+10,false,false,()=>1,()=>1)
+   frameShoulder(camera,player,yaw,pitch,0,0,z+10,false,()=>1,()=>1)
    assert.ok(camera.position.y<=(z< -7.4&&z> -23?2.32:2.74))
    assert.ok(camera.position.y>=.23)
    assert.ok(Math.abs(camera.getWorldDirection(new Vector3()).y+Math.sin(pitch))<1e-6)

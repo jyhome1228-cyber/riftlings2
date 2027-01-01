@@ -146,7 +146,7 @@ export function meleeRack(scene,club,clubSpot){
  }
  function enter(floor,staff=[]){
   for(const o of staff){
-   if(!o.staffWeapon||!o.hp||o.record.disarmed||o.club||o.gun)continue
+   if(!o.staffWeapon||!o.hp||o.record.disarmed||o.club)continue
    let r=records.find(r=>r.carrier===o.record)
    if(!r){
     const model=staffModels[o.staffWeapon]??=createTool(o.staffWeapon)

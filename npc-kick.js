@@ -25,7 +25,7 @@ export function tryFlyingKick(o,p,elapsed,dist,runUp=false){
  // Stable subset across visits, with a per-character override for variants.
  const id=o.i??0
  const skilled=o.flying??(id%5===4||o.mz&&id===2||o.responder&&id===7||o.join&&id%5===3)
- if(!skilled||o.client||o.security||o.unarmedGuard||o.golf||o.gun||o.club)return false
+ if(!skilled||o.client||o.security||o.unarmedGuard||o.golf||o.club)return false
  if(!o.count||!o.hp||!p.hp||p.down||o.lost||o.seatBlend||o.riseAt||o.down||o.flight||
     o.holding||o.throwTime||o.swing||o.hit>.08||o.cd>0||elapsed<o.quietUntil||
     elapsed<o.nextFlyingKick||!(dist>=1.54&&dist<=(runUp?2.65:2.16)))return false

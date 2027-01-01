@@ -20,7 +20,7 @@ function seatedPlayer(){
   return {arm,elbow,hand,fingers,thigh,knee,shoe,j}
  })
  const p={root,pos:root.position,head,body,torso,limbs,hit:0,expression(){},i:0,floor:new Group()}
- const state={seated:true,seatX:-2.17,elapsed:.45,rise:0,crouch:false,air:0,gunMode:false,guarded:false,look:0,tilt:0,reachTime:0,throwTime:0}
+ const state={seated:true,seatX:-2.17,elapsed:.45,rise:0,crouch:false,air:0,guarded:false,look:0,tilt:0,reachTime:0,throwTime:0}
  const pose=createPose({p,dist:()=>0,state:()=>state})
  return {p,state,pose}
 }

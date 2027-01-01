@@ -9,6 +9,7 @@ import {occupancy} from './occupancy.js'
 import {crowd} from './crowd.js'
 import {liftReinforcements,roster} from './tenants.js'
 import {towerUI} from './tower-ui.js'
+import {campaign} from './missions.js'
 
 function cast(){
  function actor(i,name,x,z){
@@ -56,12 +57,22 @@ test('7F shows current count, zero and a direct control for touch and keyboard',
  const prev=globalThis.document
  t.after(()=>{globalThis.document=prev})
  globalThis.document={getElementById:id=>nodes[id]??={},body:{classList:{toggle(){}}},createElement:()=>({dataset:{},lastChild:{}})}
- const team=cast(),requests=[]
+ const team=cast(),requests=[],route=campaign()
  const car={floor:3,choosing:true}
- const ui=towerUI(car,{reset(){},travel:n=>requests.push(n),hasKit:()=>false,population:team.population})
+ const ui=towerUI(car,{reset(){},travel:n=>requests.push(n),route,population:team.population})
  ui.update()
  assert.equal(buttons.length,7)
- assert.equal(buttons[0].lastChild.textContent,'11명')
+ assert.ok(buttons[0].disabled)
+ ui.key({code:'Digit7',preventDefault(){}})
+ assert.deepEqual(requests,[])
+ for(const floor of [3,2,4,5,6]){
+  const boss=roster(floor).find(o=>o.boss)
+  assert.ok(route.clear(floor,{...boss,hp:0}))
+ }
+ car.choosing=false;ui.update()
+ car.floor=6;car.choosing=true;ui.update()
+ assert.deepEqual(buttons.filter(b=>!b.disabled).map(b=>b.dataset.level),[7])
+ assert.equal(buttons[0].lastChild.textContent,'11명 · 호출')
  buttons[0].onclick()
  for(const code of ['Digit7','Numpad7','Digit8'])ui.key({code,preventDefault(){}})
  assert.deepEqual(requests,[7,7,7])
@@ -74,7 +85,7 @@ test('7F shows current count, zero and a direct control for touch and keyboard',
  assert.match(buttons[0].lastChild.textContent,/0명.*현재/)
 })
 
-test('Executive suite swaps physical desks and glazing, starts a staggered encounter and exposes the front of the desk',t=>{
+test('Executive suite swaps physical desks and glazing, keeps a clear melee route to the desk',t=>{
  const prev=globalThis.document
  t.after(()=>{globalThis.document=prev})
  globalThis.document={createElement:()=>({getContext:()=>({fillText(){},fillRect(){}})})}
@@ -94,13 +105,14 @@ test('Executive suite swaps physical desks and glazing, starts a staggered encou
  const blocks=[station.rect]
  prepare(blocks,[],[])
  const world=station.collider.world,initial=world.bodies.length
- const board=executiveSuite({scene,mesh,group,batch:createBatcher(new T.MeshLambertMaterial({vertexColors:true})),
+ let desk
+ const board=executiveSuite({scene,onDesk:d=>desk=d,mesh,group,batch:createBatcher(new T.MeshLambertMaterial({vertexColors:true})),
   blocks,stations:[station],oak,steel:0x345678,white:0xffffff,windows:[{anchor}]})
- const team=cast(),staff=team.staff,p={pos:new T.Vector3(0,0,-8.3),hp:100}
+ const team=cast(),staff=team.staff
  for(const n of [7,2,7,1,7,3]){
   team.enter(n);board.enter(n,staff)
   if(n!==7){
-   assert.ok(!board.root.visible&&!board.near({x:0,z:3.77}))
+   assert.ok(!board.root.visible)
    assert.ok(world.bodies.length===initial&&station.collider.world===world)
    assert.equal(anchor.parent,scene)
    assert.equal(blocks.length,1)
@@ -115,18 +127,7 @@ test('Executive suite swaps physical desks and glazing, starts a staggered encou
    assert.ok(!blocks.some(([x,z,w,d])=>Math.abs(o.pos.x-x)<w+.28&&Math.abs(o.pos.z-z)<d+.28))
   }
   assert.ok(!blocks.some(([x,z,w,d])=>Math.abs(x)<w+.28&&z-d<4))
-  p.pos.z=-8.3
-  board.update(staff,p,1,()=>true,false)
-  assert.ok(staff.every(o=>!o.count))
-  p.pos.z=-7.31
-  board.update(staff,p,2,()=>true,false)
-  assert.equal(staff[0].msg,'소식 들었다. 덤벼라!')
-  assert.ok(staff.every(o=>o.count&&o.join&&o.quietUntil>2))
-  assert.ok(staff[1].quietUntil<staff[0].quietUntil)
-  assert.ok(staff[0].quietUntil<staff[10].quietUntil)
-  p.pos.z=3.75
-  assert.ok(board.near(p.pos)&&board.weapon.visible)
-  board.update(staff,p,3,()=>true,true)
-  assert.ok(!board.weapon.visible)
+  assert.ok(blocks.includes(desk.rect))
+  assert.equal(deskAhead([desk],{x:0,z:3.65},0,1,1.55,()=>true).desk,desk)
  }
 })

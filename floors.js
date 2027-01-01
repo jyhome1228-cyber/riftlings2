@@ -1,5 +1,4 @@
 import {buildStreet} from './street.js'
-import {lobbyBreach} from './lobby-breach.js'
 import {commute,entrance,apartment} from './commute.js'
 import {pane,castGlass} from './glass.js'
 import {glazing} from './surfaces.js'
@@ -12,14 +11,9 @@ import {departments} from './tenants.js'
 // Keep the car and ground floor in one local frame. The extension from
 // the office threshold to the lift changes their world offset only.
 export const liftZ=-10
-export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,texture){
+export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,texture,exitClear){
  const group=()=>{let g=new T.Group;scene.add(g);return g}
- const route=commute(function*(){
-  const street=yield* buildStreet({scene,mesh,batch,city,oak,oval,group:groupAt})
-  yield
-  breach.prepare()
-  return street
- })
+ const route=commute(()=>buildStreet({scene,mesh,batch,city,oak,oval,group:groupAt}),exitClear)
  const hall=group(),lobby=group(),cab=group(),doors=[],solids=[]
  lobby.visible=false
  const l=(...a)=>mesh(lobby,...a),c=(...a)=>mesh(cab,...a)
@@ -58,10 +52,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   l(steel,i,.002,-24,.012,.004,15.2)
   l(steel,0,.002,-24+i,15,.004,.012)
  }
- const frames=new T.Group()
- lobby.add(frames)
- for(let i=-7;i<=7;i++)if(i!==4)mesh(i===1||i===2?frames:lobby,0x192634,i,.36,-31.5,.057,6.8,.1)
- batch(frames)
+ for(let i=-7;i<=7;i++)if(i!==4)l(0x192634,i,.36,-31.5,.057,6.8,.1)
  for(let x=-6;x<=6;x+=2)l(light,x,3.72,-24,.064,.05,14)
  sign(lobby,'SECURITY   DESK',0,2.86,-30,4.6,.78)
  l(steel,0,.68,-29,4.1,1.36,.8);solids.push([0,-29,2.05,.4,1.43])
@@ -95,11 +86,10 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   ]),[-2.25,entrance,5.25,.05,3.75],[6.25,entrance,1.25,.05,3.75]
  ]
  const cabinDoors=doors.map(({door})=>[door.position.x,door.position.z,.74,.06,3.11])
- const breach=lobbyBreach({lobby,mesh,batch,panes,frames})
- const moving=[...panels,...cabinDoors,breach.hull]
+ const moving=[...panels,...cabinDoors]
  const stationary=[...solids,...fixtures,...walls,...shell]
  const barriers=[...walls,...shell,...moving]
- const lobbyBarriers=[...solids,...shell,...cabinDoors,breach.hull]
+ const lobbyBarriers=[...solids,...shell,...cabinDoors]
  const blockers=[...barriers,...fixtures,...solids]
  // Pathfinding can plan through an openable door regardless of its current
  // position. Runtime movement always obeys the animated collision boxes.
@@ -123,10 +113,9 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
    cabinDoors[idx][0]=door.position.x
   }
   updateLift(car.level,car.direction,car.waiting?1:car.destination,car.choosing||car.boarding)
-  route.animate(car.arrived,dt,p,sound,crowd.some(o=>o.police&&o.hp&&o.entering))
+  route.animate(car.arrived,dt,p,sound)
   const sealed=car.riding&&car.gap(true)===0&&car.gap(false)===0
   lobby.visible=!sealed&&car.arrived
-  breach.sync(lobby.visible)
   hall.visible=!sealed&&!car.arrived
  }
  function valid(x,z,planning=false){
@@ -140,9 +129,9 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
  }
  function clear(a,b){
   if(a.z<entrance||b.z<entrance)return false
-  const lobbyShot=car.arrived&&a.z<liftZ-12&&b.z<liftZ-12
-  if(!lobbyShot&&a.z> -7.7&&b.z> -7.7)return true
-  const tests=nearSegment(lobbyShot?lobbyBarriers:barriers,inPath,a,b,.015)
+  const inLobby=car.arrived&&a.z<liftZ-12&&b.z<liftZ-12
+  if(!inLobby&&a.z> -7.7&&b.z> -7.7)return true
+  const tests=nearSegment(inLobby?lobbyBarriers:barriers,inPath,a,b,.015)
   if(!tests.length)return true
   const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.082)
   for(let i=1;i<n;i++){
@@ -175,7 +164,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   }
   return 1
  }
- // Reject shots and strikes through masonry, signage, and furniture. The
+ // Reject strikes through masonry, signage, and furniture. The
  // last few centimetres belong to the window reveal or a moving door seal.
  function glassAt(start,dx,dz,reach,y,margin=.07,vertical=0){
   const hit=castGlass(panes,start,dx,dz,reach,y,margin,vertical)
@@ -199,7 +188,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(p.x< -2.06)return '탕비실'
   return '복도'
  }
- return Object.assign(car,{interiors,route,breach,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
+ return Object.assign(car,{interiors,route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
 }
 
 // Read the current bounds on every query. Sliding panels and displaced

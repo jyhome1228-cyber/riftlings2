@@ -2,7 +2,7 @@ import {makeBabble} from './babble.js'
 
 const $=id=>document.getElementById(id)
 const palettes=['#eed5ae','#bbd9df','#b9ceec','#c2dcd0','#e8c5bf','#d5c8e3']
-const summons='박 대리, 이걸 시안이라고 보냈어? 지금 당장 내 자리로 와.'
+const summons='박 대리, 창가로 좀 와.'
 
 // One active line, one voice. During simultaneous reactions, the victim's
 // reaction wins over nearby exclamations. Don't build a backlog of old lines.
@@ -78,16 +78,19 @@ export function conversation(){
    if(phase==='message'){
     p.time=0
     if(!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'팀 메시지  ·  지금',5,true)
-   }else if(['confront','strike','stung','reflection','counter','brawl'].includes(phase)){
+   }else if(['confront','counter','brawl'].includes(phase)){
     if(active)stop()
     next=now;p.time=0
    }
   }
   if(phase==='message'&&!active&&!document.querySelector?.('#phoneScene'))show(kim,summons,now,Infinity,'팀 메시지  ·  지금',5,true)
   if(active&&now>=active.end)stop()
-  // A player can leave Kim's office without throwing a punch. In that case
-  // the counter objective still belongs to 3F, not every subsequent floor.
-  if(['message','thought','stung','reflection'].includes(phase)||phase==='counter'&&floor===3)return
+  if(phase==='confront'){
+   const cue=story.line
+   if(cue&&active?.text!==cue.text)show(cue.self?p:kim,cue.text,now,cue.duration,'3F · 디자인팀',4)
+   return
+  }
+  if(phase==='message'||phase==='thought'||phase==='counter'&&floor===3)return
   let best=null
   for(const o of npcs){
    const prev=seen.get(o)
@@ -105,11 +108,6 @@ export function conversation(){
   // E / touch explicitly advances the exchange. Accept the response even
   // during the greeting's hold time, while preserving emergency priority.
   const {o,rank,reply}=best
-  // Both scripted lines must finish before the punch, even when normal speech is on cooldown.
-  if(o===kim&&phase==='confront'){
-   show(o,o.msg,now,o.time,'3F',4)
-   return
-  }
   if(active&&!(reply&&active.rank<=2)&&now<next&&(rank<=active.rank||rank<5&&active.end-now>2.25))return
   if(active&&rank<active.rank&&(now<spokenUntil||now<active.end-.25))return
   show(o,o.msg,now,Math.max(3.25,Math.min(5.8,Math.max(o.time,2.05+o.msg.length*.109))),o.street?'퇴근길  ·  지금':floor+'F  ·  지금',rank)

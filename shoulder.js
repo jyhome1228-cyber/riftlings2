@@ -3,10 +3,10 @@ const {sin,cos,tan}=Math
 // The camera knows about the controls and obstructions, never the opponent,
 // striking hand, animation progress or impulse. Heading remains independent
 // of where the character aims his hands, even very close to a wall.
-export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, gun, clip, cabinetClip, motion, heavy=false){
+export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, riding, clip, cabinetClip, motion){
  const portrait=camera.aspect<.8
- const ordinary=!riding&&!gun&&!seat&&(carZ> -12.4||carZ< -17.4)&&motion
- const side=(riding?0:heavy?(portrait?.39:.57):MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat))+(ordinary?motion.side*(portrait?.62:1):0)
+ const ordinary=!riding&&!seat&&(carZ> -12.4||carZ< -17.4)&&motion
+ const side=(riding?0:MathUtils.lerp(portrait?.22:.4,portrait?.26:.587,seat))+(ordinary?motion.side*(portrait?.62:1):0)
  const anchor=player.clone().setY(1.31-.105*seat+(ordinary?motion.up:0))
  const shoulder=anchor.clone()
  shoulder.x+=cos(yaw)*side
@@ -20,7 +20,6 @@ export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, rid
   anchor.y=1.63
   if(portrait)anchor.x*=.36
  }
- if(gun&&carZ< -16.7)anchor.y=1.42
  // The pendants hang below the ceiling. Shorten the boom before the
  // near plane reaches the underside, preserving the player's aiming angle.
  const elevation=riding?.01:pitch
@@ -36,7 +35,7 @@ export function frameShoulder(camera, player, yaw, pitch, seat, close, carZ, rid
  else{
   camera.position.addScaledVector(back,range)
   const lift=.28*(1-MathUtils.smoothstep(range,.72,1.29))
-  camera.position.y=MathUtils.clamp(anchor.y+lift+range*slope,.23,gun?2.03:ceiling)
+  camera.position.y=MathUtils.clamp(anchor.y+lift+range*slope,.23,ceiling)
  }
  camera.rotation.set(-elevation,-yaw,0,'YXZ')
  camera.updateMatrixWorld()

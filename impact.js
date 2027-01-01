@@ -3,10 +3,13 @@
 const profiles={
  //        seconds, weight, body Hz, decay, snap, shaft
  guard:  [.018,.16,172,38,.44,0],
- hook:   [.041,.52,126,25,.79,0],
- cross:  [.052,.65,110,21,.83,0],
- knee:   [.057,.69, 93,19,.46,0],
- kick:   [.064,.76, 97,18,.72,0],
+ hook:   [.046,.64,121,24,.91,0],
+ cross:  [.054,.74,104,20,.96,0],
+ upper:  [.062,.81, 79,17,.89,0],
+ over:   [.066,.85, 92,19,1.09,0],
+ direct: [.051,.72,133,23,1.16,0],
+ knee:   [.06, .76, 90,18,.56,0],
+ kick:   [.067,.84, 94,17,.86,0],
  spin:   [.074,.88, 84,16,.90,0],
  dive:   [.104,1.0, 72,12,.99,0],
  umbrella:[.052,.64,142,23,.98,.18],
@@ -19,11 +22,15 @@ const profiles={
  floor:  [.087,1,66,12,.62,0],
  slam:   [.087,.98, 72,13,.97,.34],
  throw:  [.045,.54,140,31,.62,0],
- roll:   [.032,.41, 89,20,.19,0],
- shot:   [.019,.26,154,28,.34,0]
+ roll:   [.032,.41, 89,20,.19,0]
 }
 function kindOf(type,options){
  if(options.blocked)return 'guard'
+ if(type==='오른훅'||type==='왼훅'){
+  if(options.style==='어퍼컷')return 'upper'
+  if(options.style==='오버핸드')return 'over'
+  if(options.style==='스트레이트')return 'direct'
+ }
  switch(type){
   case '내동댕이':return 'floor'
   case '뒤통수': return 'palm'
@@ -37,7 +44,6 @@ function kindOf(type,options){
   case '골프채': return ['umbrella','mop','bat'].includes(options.tool)?options.tool:options.style==='overhead'?'slam':'club'
   case '던지기': return options.bulky?'kick':'throw'
   case '구르기': return 'roll'
-  case '사격': return 'shot'
   default:return 'hook'
  }
 }
@@ -48,7 +54,10 @@ const rate=24000, tau=2*Math.PI
 // add two inharmonic modes of the metal shaft. No samples or oscillator nodes.
 function bake(ctx,kind){
  const [,,pitch,decay,snap,ring]=profiles[kind]
- const solid=!['guard','shot','roll'].includes(kind)
+ const solid=kind!=='guard'&&kind!=='roll'
+ const hand=['hook','cross','upper','over','direct'].includes(kind)
+ const body=kind==='floor',deep=kind==='upper'||kind==='over'
+ const slapTime=kind==='direct'?.002:deep?.008:.005
  const n=6864,buffer=ctx.createBuffer(2,n,rate)
  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
  let seed=pitch*307,phase=0,low=0,mid=0,previous=0
@@ -73,11 +82,13 @@ function bake(ctx,kind){
   const knock=solid?(1-Math.exp(-350*u))*Math.exp(-27*u)*
    (.44*Math.sin(tau*(70+pitch*.32)*u)+.24*Math.sin(tau*(165+pitch*.5)*u)):0
   // The high, dry glove slap leads the chest thump and a softer jacket tail.
-  const body=kind==='floor',hand=kind==='hook'||kind==='cross'
   const v=Math.max(0,t-(body?.042:.021))
   const tail=solid?(1-Math.exp(-390*v))*Math.exp(-(body?17:33)*v)*
-   ((body?.78:.33)*Math.sin(tau*(body?58:113)*v)+low*.86):0
-  const slap=hand?(mid-low)*Math.exp(-102*Math.abs(t-.006))*1.36:0
+   ((body?.78:deep?.6:.33)*Math.sin(tau*(body?58:deep?87:113)*v)+low*.86):0
+  // A very short, brighter seam ahead of the jacket crumple separates
+  // individual punches even when two voices overlap on a phone.
+  const slap=hand?((mid-low)*1.55+.34*Math.sin(tau*(330+pitch)*t))*
+   Math.exp(-130*Math.abs(t-slapTime)):0
   const s=attack*(solid?1.36:1)+(solid?.84:.62)*shell+.52*cloth+metallic+knock+tail+slap
   left[i]=.63*Math.tanh(s)*Math.min(1,i/10,(n-1-i)/480)
   phase+=tau*pitch*(.65+1.25*sweep)/rate
@@ -119,7 +130,7 @@ function play(ctx,kind,weight,received){
 export function strikeFeedback(audio,type,options={}){
  const kind=kindOf(type,options)
  const [pause,force]=profiles[kind]
- const extra=options.blocked||kind==='shot'?0:(options.running?.08:0)+(options.finisher?.16:0)
+ const extra=options.blocked?0:(options.running?.08:0)+(options.finisher?.16:0)
  const weight=Math.min(1,force+extra)
  const stop=kind==='dive'?pause:Math.min(.088,pause+extra*.075)
  play(audio,kind,weight,options.received)

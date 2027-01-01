@@ -146,7 +146,7 @@ export function golfFrame(o,t,elapsed,walk,leg,seat,stagger,player){
  rollR=.51*relative+.193*(tilt-1.66)+.155+.09*cock-.74*release
  rollL=PI+.687*relative+.15+.57*cock-.19*release
  fitGrip(o)
- club.visible=!o.down&&!stagger&&!o.gun
+ club.visible=!o.down&&!stagger
 }
 
 // The grip follows the shoulders, the head trails the wrists. Values in the
@@ -503,7 +503,7 @@ function swingFrame(o,t,walk,leg,seat,stagger){
   current.right=rollR
   current.left=rollL
  }
- club.visible=!o.down&&!stagger&&!o.gun
+ club.visible=!o.down&&!stagger
 }
 
 // Side steps and turning kicks replace the torso pose. Attach both wrists

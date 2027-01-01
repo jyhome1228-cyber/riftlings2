@@ -6,7 +6,7 @@ import {createBatcher} from './gpu.js'
 import {homeWalk} from './home-walk.js'
 import {streetBounds,streetClip,arrival} from './street-scene.js'
 
-function game(){
+function game(exitClear){
  const scene=new T.Scene(),sun=new T.DirectionalLight()
  scene.add(sun,new T.HemisphereLight())
  scene.background=new T.Color()
@@ -35,7 +35,7 @@ function game(){
  const p=actor(0,'박 대리',0,-40,69)
  const occupants=crowd(actor,p,o=>group(o.torso))
  occupants.enter(1)
- const walk=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval})
+ const walk=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval,exitClear})
  return {walk,p,occupants,scene}
 }
 
@@ -51,14 +51,17 @@ for(const talk of [true,false])test('Walking home '+(talk?'with':'without')+' op
  const doc=globalThis.document
  t.after(()=>{globalThis.document=doc})
  globalThis.document={createElement:()=>({getContext:()=>({fillText(){},fillRect(){}})})}
- const {walk,p,occupants,scene}=game()
+ let cleared=false
+ const {walk,p,occupants,scene}=game(()=>cleared)
  const {guards,staff,npcs,all}=occupants
  const initial=scene.children.length
  assert.ok(guards.length>0)
- assert.equal(walk.byExit(),true)
+ assert.equal(walk.byExit(),false)
+ assert.equal(walk.start(),false)
  walk.update(.01)
  assert.equal(initial,scene.children.length)
- for(const o of guards)o.hp=0
+ cleared=true
+ assert.equal(walk.byExit(),true)
  walk.update(.01)
  assert.equal(scene.children.length,initial+1)
  assert.ok(walk.start())

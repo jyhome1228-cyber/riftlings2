@@ -37,7 +37,6 @@ test('Evasion protects the middle of a move from melee only',()=>{
   assert.ok(!evading(p,'오른훅'))
   p[key].t=.4
   assert.ok(evading(p,'니킥'))
-  assert.ok(!evading(p,'사격'))
   assert.ok(!evading(p,'던지기'))
   p[key].t=.81
   assert.ok(!evading(p,'왼훅'))

@@ -17,10 +17,9 @@ test('Thumb drift stays put, full diagonal speed is capped, sprint has hysteresi
   assert.ok(diag.travel<=.31*size)
  }
 })
-test('A turn fits on a phone, without changing weapon aim or tablet sensitivity',()=>{
+test('A turn fits on a phone, without changing tablet sensitivity',()=>{
  for(const width of [320,377,430,568,640])assert.ok(lookRate(width)*width*.71>=Math.PI)
  assert.equal(lookRate(820),.007)
- assert.equal(lookRate(377,true),.007)
 })
 test('Action buttons follow the active layout without duplicating handlers',()=>{
  let change

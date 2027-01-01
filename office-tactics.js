@@ -32,8 +32,8 @@ export function officeTactics(){
   const team=[],reserved=new Set(),kinds=new Set()
   let ranged=0
   for(const o of staff){
-   const active=o.hp&&o.count&&!o.lost&&!o.role&&!o.client&&!o.onWatch&&!o.security&&
-    !o.reinforcement&&!o.gun&&o!==restrained&&distance(o.pos,p.pos)<11
+   const active=o.hp&&o.count&&!o.lost&&!o.role&&!o.client&&!o.security&&
+    !o.reinforcement&&o!==restrained&&distance(o.pos,p.pos)<11
    if(o.fetchItem&&(!active||busy(o)||o.waveCoffee==='seek'||now>o.fetchUntil||
       distance(o.pos,p.pos)<1.24||!fetchable(o.fetchItem,unoccupied)))cancel(o,now)
    if(!active)continue

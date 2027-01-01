@@ -215,3 +215,47 @@ test('A point-blank block clears the attacking shoulder without flipping the elb
   }
  }
 })
+
+test('Linked punches drive up, down and forward, retaining knuckle contact and a planted foot',()=>{
+ for(const mode of ['open','guard','seat','close']){
+  const {p,target,start,step}=setup(mode==='close'?.41:.695)
+  if(mode==='guard'||mode==='close'){target.count=1;target.cd=1.3;target.stance=1;target.block=1}
+  if(mode==='seat')target.seatBlend=1
+  for(let beat=1;beat<=3;beat++){
+   const s=start(beat%2?'왼훅':'오른훅')
+   s.beat=beat
+   const check=monitor(p,.20)
+   const foot=p.limbs.find(l=>l.j===s.side).shoe
+   const pivot=()=>foot.localToWorld(new V(0,-.061,.19))
+   let before,anchor
+   for(let i=0;i<=200;i++){
+    s.t=i/200;step(s.duration/200);check()
+    if(!i)anchor=pivot()
+    assert.ok(pivot().distanceTo(anchor)<.004,'foot slid for '+mode+' at '+s.t)
+    if(i===84)before=strikePoint(p)
+    if(i===86)assert.ok(contactGap(p)<.002,'missed '+mode+' on beat '+beat)
+    if(i===88){
+     const through=strikePoint(p).sub(before)
+     if(beat===1)assert.ok(through.y>.04)
+     if(beat===2)assert.ok(through.y<-.03)
+     if(beat===3)assert.ok(through.z>.028)
+    }
+   }
+  }
+ }
+})
+
+test('Uppercuts lift the chin, overhands tip it down and straights drive the shoulders straight back',()=>{
+ function response(style){
+  const k=actor(1)
+  k.hit=.34;k.body.position.y=.92
+  catchImpact(k,0,'왼훅',style,1)
+  impactPose(k,1.053)
+  assert.equal(k.pos.lengthSq(),0)
+  return [k.head.rotation.x,k.torso.rotation.x,k.torso.rotation.y]
+ }
+ const upper=response('어퍼컷'),over=response('오버핸드'),straight=response('스트레이트')
+ assert.ok(upper[0]<-.29&&upper[1]<-.12)
+ assert.ok(over[0]>.25&&over[1]>.17)
+ assert.ok(straight[1]<-.16&&Math.abs(straight[2])<.05)
+})

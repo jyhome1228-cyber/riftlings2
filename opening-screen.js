@@ -3,7 +3,7 @@
 export function titles(root,unlock,go){
  const button=root.querySelector('button'),copy=root.querySelector('p')
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
- const lines=['나, 박 대리.','오늘도 시안을 고치다 보니\n하루가 다 갔다.','퇴근까지 딱 1분.\n제발 아무도 날 부르지 마라.']
+ const lines=['퇴근 1분 전.\n제발 아무도 날 부르지 마라.']
  let step=-1,timer,skipped=false
  function advance(){
   clearTimeout(timer)
@@ -25,13 +25,13 @@ export function titles(root,unlock,go){
     if(skipped){go();return}
     const place=document.getElementById('officeArrival')
     place.hidden=false
-    setTimeout(()=>{place.hidden=true;go()},2240)
+    setTimeout(()=>{place.hidden=true;go()},1180)
    },reduced?0:460)
    return
   }
   copy.textContent=lines[step]
   if(!reduced)copy.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'})
-  timer=setTimeout(advance,[1350,2440,2580][step])
+  timer=setTimeout(advance,1620)
  }
  function press(){
   if(button.disabled)return

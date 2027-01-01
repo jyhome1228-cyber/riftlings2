@@ -12,7 +12,7 @@ export function collarTarget(p,people,yaw,blocks,clear,priority=false,follow=fal
  const dx=sin(yaw),dz=-cos(yaw)
  for(const o of people){
   if(!o.hp||o.role||o.seatBlend||o.riseAt||o.down||o.flight||o.holding||o.throwTime||
-    o.gun||o.club||o.pocket||o.swing?.airborne||o.recoil>0||o.practice)continue
+    o.club||o.pocket||o.swing?.airborne||o.recoil>0||o.practice)continue
   const x=o.pos.x-p.pos.x,z=o.pos.z-p.pos.z,d=Math.hypot(x,z)
   if(d<.436||d>limit||x*dx+z*dz<d*(follow?.72:priority?.95:.86)||!clear(p.pos,o.pos))continue
   // Chairs and desks are not part of the opaque-wall visibility test.

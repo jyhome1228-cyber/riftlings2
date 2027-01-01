@@ -1,116 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {buildSync} from 'esbuild'
-import {readFileSync} from 'node:fs'
+import {session} from './tower-session.mjs'
 
-
-// Run the real scene graph, physics, inputs, and animation tick. The test
-// renderer only propagates world transforms; no frame is sent to a GPU.
-const bundles=new Map()
-// Existing free-travel scenarios start with the 2F assignment completed.
-// The story route below exercises the real gate from a fresh save.
-function session(mobile,fullFourth=false,storyRoute=false){
- const image=(w,h)=>({data:new Uint8ClampedArray(w*h*4)})
- const ctx=new Proxy({
-  measureText:t=>({width:t.length*15}),createImageData:image,
-  getImageData:(x,y,w,h)=>image(w,h),
-  createLinearGradient:()=>ctx,createRadialGradient:()=>ctx,
- },{get:(target,key)=>key in target?target[key]:()=>{}})
- const elements={}
- function element(){
-  return {style:{},childNodes:[{}, {}, {}],children:[],dataset:{},classList:{toggle(){},remove(){},add(){}},
-   firstChild:{style:{}},lastChild:{firstChild:{style:{}}},getContext:()=>ctx,
-   append(x){this.children.push(x)},prepend(){},addEventListener(){},removeEventListener(){},
-   focus(){document.activeElement=this},click(){this.onclick?.()},
-   showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
-   setPointerCapture(j){this.pointer=j},hasPointerCapture(j){return this.pointer===j},
-   releasePointerCapture(){this.pointer=null;this.onlostpointercapture?.()},
-   getBoundingClientRect:()=>({left:24,top:280}),requestPointerLock(){}
-  }
- }
- const byId=id=>elements[id]??=element()
- byId('liftPanel').hidden=true
- const events={}
- const document={createElement:element,createElementNS:element,body:element(),getElementById:byId,addEventListener(type,fn){(events[type]??=[]).push(fn)}}
- function visibility(hidden){document.hidden=hidden;for(const fn of events.visibilitychange??[])fn()}
- const scope={console,document,Image:class{},devicePixelRatio:1,innerWidth:mobile?820:1280,
-  innerHeight:mobile?450:720,performance:{now:()=>0},addEventListener(){},matchMedia:()=>({matches:mobile}),
-  setTimeout(){},requestAnimationFrame(fn){scope.raf=fn},onblur:null,onkeydown:null,onkeyup:null,onresize:null,
-  Renderer:class{shadowMap={};domElement=element();setSize(){} setPixelRatio(){} render(scene){scene.updateMatrixWorld()}}
- }
- scope.window=scope
- const code=readFileSync('main.js','utf8')
-  .replace('let secretCleared=false',storyRoute?'let secretCleared=false':'let secretCleared=true')
-  .replace('const occupants=crowd(',fullFourth?"const occupants=((a,b,c,d)=>crowd(a,b,c,d,occupancy(()=>.999),true))(":'const occupants=crowd(')
-  .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
-  .replace('new T.WebGLRenderer(', 'new Renderer(')
-  .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({reserve,slung,tables,receptionFight,secretCleared,automatic,patrol,reload,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,waves,guards,staff,seated,crouch,story,kim,squad,club,floors,lobby,elapsed,rounds,clubSpot,clubFloor,holding,air,yaw,action:interaction(),nearKit:nearKit(),gunMode,ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
- const bundle=bundles.get(fullFourth+":"+storyRoute)||buildSync({stdin:{contents:code.replace("// End of game setup",probe),resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
- bundles.set(fullFourth+":"+storyRoute,bundle)
- const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
- Object.assign(scope,run(...Object.values(scope)))
- let t=0
- const step=(n=1)=>{for(let i=0;i<n;i++)scope.raf(t+=33)}
- const state=scope.testState
- function until(fn,max=340){
-  for(let n=0;n<max&&!fn(state());n++)step()
-  const {p,floors}=state()
-  assert.ok(fn(state()),fn.toString()+' at '+p.pos.toArray()+' '+floors.level+' '+byId('tip').textContent)
- }
- function key(code){scope.onkeydown({code,preventDefault(){}})}
- function up(code){scope.onkeyup({code})}
- function tap(code){key(code);up(code)}
- function walk(forward){
-  if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:333+(forward?-44:44)})
-  else key(forward?'KeyW':'KeyS')
- }
- function stop(){
-  if(mobile)byId('stick').releasePointerCapture()
-  else{up('KeyW');up('KeyS')}
- }
- const use=()=>mobile?byId('sit').onpointerdown({preventDefault(){}}):tap(state().seated?'KeyC':'KeyE')
- // Pointer lock is unavailable in this headless renderer. Complete the tap.
- function click(button){
-  const e={pointerType:'mouse',button,pointerId:1,clientX:400,clientY:260}
-  state().canvas.onpointerdown(e)
-  state().canvas.onpointerup(e)
- }
- const hit=()=>mobile?byId('jab').onpointerdown():click(0)
- const kick=()=>mobile?byId('special').onpointerdown():click(2)
- const jump=()=>mobile?byId('jump').onpointerdown():tap('Space')
- function counter(){
-  use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
-  until(s=>s.story.phase==='counter');step(8)
- }
- function ride(n){
-  assert.ok(state().floors.choosing)
-  assert.ok(!byId('liftPanel').hidden)
-  for(const button of byId('landings').children){
-   const level=Number(button.dataset.level)
-   const text=button.lastChild.textContent
-   assert.match(text,/^\d+명/)
-   if(level===state().floors.floor)assert.equal(parseInt(text),state().npcs.filter(o=>o.hp>0).length)
-  }
-  if(mobile)byId('landings').children.find(b=>b.dataset.level===n).click()
-  else tap('Digit'+n)
-  assert.ok(state().floors.riding)
-  until(({floors})=>!floors.riding&&floors.floor===n)
-  assert.ok(byId('liftPanel').hidden)
- }
- function headForLift(){
-  use();step(37);walk(true)
-  until(({story})=>story.phase==='counter',360);stop()
-  // Turn from the window into the central aisle before walking to the lift.
-  key('ArrowRight');step(46);up('ArrowRight');walk(true)
-  until(({p,floors})=>floors.near(p.pos));use()
-  until(({floors})=>floors.choosing,260);stop()
- }
- step(4)
- return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift,visibility}
-}
-
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Sales support hall has no sidearm, marker or leftover obstacle',()=>{
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Sales support has a clear hall and the lobby uses only melee',()=>{
  const {byId,state,step,until,walk,stop,tap,use,hit,ride,headForLift}=session(mobile)
  headForLift()
  const two=byId('landings').children.find(b=>b.dataset.level===2)
@@ -122,10 +14,9 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Sales support ha
  walk(true)
  until(s=>s.p.pos.z>=-19.82,45);stop()
  assert.ok(Math.abs(p.pos.x-1.24)<.08)
- assert.ok(!state().nearKit&&state().action!=='kit')
- assert.doesNotMatch(byId('tip').textContent,/장비함|권총/)
+ assert.notEqual(state().action,'kit')
  use();step(26)
- assert.ok(!p.gun&&!state().lobby.found&&!state().gunMode)
+ assert.equal(p.hp,p.maxHP)
  state().lookDownAisle(Math.PI/2)
  walk(false);until(s=>p.pos.x<.16);stop()
  state().lookDownAisle(Math.PI)
@@ -134,17 +25,14 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Sales support ha
  walk(true);until(s=>s.staff[0].pos.distanceTo(s.p.pos)<1.12);stop()
  step(24)
  assert.ok(state().staff[0].msg)
- assert.ok(state().guards.every(g=>!g.gun&&!g.swing))
+ assert.ok(state().guards.every(g=>!g.swing))
  assert.equal(state().lobby.active,false)
- assert.equal(p.hp,94)
+ assert.equal(p.hp,180)
  hit();until(s=>s.lobby.active)
- assert.ok(byId('gunChoice').hidden)
- tap('KeyG');step()
- assert.ok(!p.gun&&!state().gunMode)
  until(s=>s.guards.some(g=>g.swing))
- assert.ok(state().guards.every(g=>!g.gun))
+ assert.equal(state().guards.find(g=>g.boss).swing.type,'발차기')
 })
-test('Touch controls: all 6 floors, retake the lift, skip weapon and stay in melee',()=>{
+test('Touch controls: revisit the staff floors and retake the lift after a lobby scuffle',()=>{
  const {byId,state,step,until,walk,stop,hit,ride,use,headForLift}=session(true)
  headForLift()
  for(const n of [6,4,5,2,3]){
@@ -154,9 +42,7 @@ test('Touch controls: all 6 floors, retake the lift, skip weapon and stay in mel
  }
  ride(1);walk(true);until(s=>s.staff[0].pos.distanceTo(s.p.pos)<1.13);stop()
  hit();until(s=>s.lobby.active)
- assert.ok(byId('gunChoice').hidden)
- until(s=>s.p.hp<94)
- assert.ok(state().guards.every(g=>!g.gun))
+ until(s=>s.p.hp<180)
  walk(false);until(s=>s.floors.choosing);stop()
  ride(3);use();step(2);ride(6)
  assert.equal(state().staff.length,11)
@@ -171,28 +57,22 @@ test('First hook: staff speaks before following and retaliating',()=>{
  assert.ok(!byId('notification').hidden)
  use();step(40);walk(true)
  until(s=>s.story.phase==='confront');stop()
- assert.match(byId('words').textContent,/최종/)
- until(()=>byId('words').textContent.includes('로고'),100)
- assert.equal(state().p.hp,100)
- until(s=>s.story.phase==='stung')
- assert.equal(state().p.hp,94)
- assert.equal(byId('innerThought').hidden,true)
+ assert.match(byId('words').textContent,/맨 처음 걸로/)
+ until(()=>byId('words').textContent.includes('언제까지요?'),100)
+ assert.equal(state().chat.current.who,state().p)
  hit();assert.ok(!state().p.swing)
- const struckAt=state().elapsed
- until(s=>s.story.phase==='reflection')
- assert.ok(state().elapsed-struckAt>=1.96)
- assert.equal(byId('innerThought').hidden,false)
+ until(()=>byId('words').textContent.includes('월요일'),100)
+ assert.equal(state().chat.current.who,state().kim)
  until(s=>s.story.phase==='counter')
- assert.equal(byId('innerThought').hidden,true)
  assert.equal(byId('counterKeys').hidden,false)
  assert.equal(state().kim.club,null)
- assert.equal(state().p.hp,94)
+ assert.equal(state().p.hp,180)
  step(9)
  hit();until(s=>s.staff[0].count===1)
  const boss=state().staff[0]
  assert.equal(state().story.phase,'brawl')
- assert.equal(state().staff.filter(o=>o.riseAt>0).length,2)
- assert.ok(state().floors.waiting)
+ assert.ok(state().staff.every(o=>o===boss||!o.count))
+ assert.equal(state().staff.filter(o=>o.riseAt>0).length,0)
  assert.ok(boss.msg&&boss.time>1)
  // An active subtitle suppresses the matching overhead bubble.
  assert.ok(state().chat.current?.who===boss)
@@ -200,132 +80,34 @@ test('First hook: staff speaks before following and retaliating',()=>{
  assert.equal(byId('words').textContent,boss.msg)
  assert.equal(byId('notification').hidden,false)
  until(s=>s.elapsed>boss.quietUntil-.1)
- assert.equal(state().p.hp,94)
+ assert.equal(state().p.hp,180)
  assert.equal(!!boss.swing,false)
- until(s=>s.p.hp<94)
+ until(s=>s.p.hp<180)
  assert.ok(state().elapsed>boss.quietUntil)
 })
-test('Touch minigun is on the seventh floor, can be stowed and used again in the lobby',()=>{
- const {step,state,until,ride,headForLift,byId,hit,use}=session(true)
- headForLift();ride(7)
- const {p,board}=state()
- p.pos.set(0,0,board.weapon.position.z-.94);step(2)
- use();step(22)
- assert.ok(state().automatic&&p.gun.visible)
- byId('sidearm').click();step()
- assert.ok(!p.gun)
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing);ride(1)
- assert.ok(byId('gunChoice').hidden)
- assert.ok(!p.gun&&state().rounds===80)
- byId('sidearm').click();step(19)
- assert.ok(p.gun.visible)
- assert.equal(byId('jab').textContent,'사격')
- hit();step(1);assert.equal(state().rounds,79)
- byId('sidearm').click();step()
- assert.ok(!p.gun)
- assert.equal(byId('jab').textContent,'훅')
-})
-test('Golf: counter Kim, repel first wave, escape the next wave through the corridor and clear the unarmed lift team',()=>{
- const {byId,state,step,until,walk,stop,key,up,tap,hit,ride,use}=session(false)
- use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
- until(s=>s.story.phase==='counter');step(8)
- tap('KeyE');step(2)
- assert.equal(!!state().p.club,true)
- hit();until(s=>s.story.phase==='brawl')
- assert.equal(state().kim.hp,82)
- const responders=state().staff.filter(o=>o.responder)
- assert.equal(responders.length,4)
- assert.equal(responders.filter(o=>o.riseAt&&o.time>0&&o.msg).length,2)
- step(57)
- assert.equal(responders.filter(o=>!o.seatBlend).length,2)
- function fight(team){
-  for(let i=0;i<140&&team.some(o=>o.hp>0);i++){
-   if(!state().p.hp)break
-   if(team.some(o=>o.hp>0&&o.pos.distanceTo(state().p.pos)<1.96))hit()
-   step(6)
-  }
-  const at=o=>[o.name,o.hp,o.pos.x.toFixed(2),o.pos.z.toFixed(2)]
-  assert.ok(!team.some(o=>o.hp>0),JSON.stringify([at(state().p),...team.map(at)]))
- }
- function centre(){
-  state().lookDownAisle()
-  const x=state().p.pos.x
-  if(Math.abs(x)<.24)return
-  // Do not steer straight through a desk after a knockback into the
-  // outer aisle. Cross the free strip between the two workstation rows.
-  if(Math.abs(x)>3.32&&state().p.pos.z>4.28){
-   key('ShiftLeft');walk(true);until(s=>s.p.pos.z<4.09,85);stop();up('ShiftLeft')
-  }
-  const k=state().p.pos.x<0?'KeyD':'KeyA'
-  key('ShiftLeft');key(k);until(s=>Math.abs(s.p.pos.x)<.24,100);up(k);up('ShiftLeft')
- }
- fight([...responders.slice(0,2),state().kim])
- // Escaping is a valid route; the independent staged-wave scenario
- // checks the coffee and corridor response if the player stays.
- until(s=>!s.p.swing);step(6);centre()
- key('ShiftLeft');walk(true)
- until(s=>s.floors.near(s.p.pos),185);use()
- until(s=>s.floors.ascending);stop();up('ShiftLeft')
- assert.equal(state().squad.length,5)
- assert.equal(state().squad.filter(o=>o.unarmedGuard).length,2)
- assert.ok(state().squad.every(o=>!o.gun&&o.pos.z< -23))
- until(s=>!s.floors.ascending)
- assert.equal(state().floors.locked,true)
- fight(state().squad);until(s=>!s.floors.locked);until(s=>!s.p.swing);centre()
- assert.ok(state().p.hp>0)
- // A passerby caught in the sweep can still be guarding the corridor
- // after the five passengers have been defeated. Roll past that person.
- walk(true)
- until(s=>s.floors.choosing||s.staff.some(o=>o.hp&&!o.down&&o.pos.z<s.p.pos.z&&
-   Math.abs(o.pos.x-s.p.pos.x)<.6&&o.pos.distanceTo(s.p.pos)<1.55))
- if(!state().floors.choosing){
-  tap('Space');step(3);tap('Space')
-  assert.ok(state().p.roll)
-  until(s=>s.floors.choosing)
- }
- stop();ride(2)
- assert.equal(state().staff.length,15)
- assert.ok(state().p.club)
- walk(true);until(s=>s.p.pos.z>=-19.85);stop()
- assert.equal(state().action,'putClub')
- assert.ok(!state().nearKit&&!state().lobby.found)
- tap('KeyE');step()
- assert.ok(!state().p.club&&!state().lobby.found)
- assert.equal(state().clubFloor,2)
- assert.ok(state().club.visible)
- assert.ok(state().p.pos.distanceTo(state().clubSpot)<1.1)
- step(24);walk(false);until(s=>s.floors.choosing);stop();ride(1)
- assert.ok(!state().club.visible)
- assert.ok(state().guards.every(o=>!o.gun))
- walk(true);until(s=>s.staff[0].pos.distanceTo(s.p.pos)<1.15);stop()
- hit();until(s=>s.lobby.active)
- assert.ok(byId('gunChoice').hidden)
- tap('KeyG');step(19)
- assert.ok(!state().p.gun)
- assert.ok(state().p.hp>0)
-
-})
-
 test('E handles a floor drop, re-grip, both door directions and ordinary objects',()=>{
  const {state,byId,counter,use,step,walk,stop,until,tap,hit}=session(false)
  counter()
  const {p,club}=state()
  assert.equal(state().action,'club')
  use();step()
- assert.equal(p.club,club)
+ assert.ok(p.club===club)
  assert.match(byId('tip').textContent,/E 골프채 놓기/)
+ // Face the aisle before dropping so the nearby bat is not closer.
+ state().lookDownAisle()
+ p.pos.x=-.63
+ walk(true);until(s=>s.p.pos.z<4);stop()
  use();step()
  assert.ok(!p.club&&club.visible&&club.position.y<.1)
  assert.ok(p.pos.distanceTo(state().clubSpot)<1)
  use();step()
- assert.equal(p.club,club)
- state().lookDownAisle()
+ assert.ok(p.club===club)
  walk(true);until(s=>s.floors.near(s.p.pos));stop()
  const door=state().floors.near(p.pos)
  assert.equal(state().action,'door')
  use();step(27);assert.ok(door.open)
  use();step(27);assert.ok(!door.open)
- assert.equal(p.club,club)
+ assert.ok(p.club===club)
  walk(false);until(s=>!s.floors.near(p.pos)&&!s.floors.inCab&&s.p.pos.z> -6.45);stop()
  use();step()
  assert.ok(!p.club)
@@ -438,22 +220,23 @@ test('Touch actions: club drop and pickup, grounded spin, airborne kick, dodge a
 
 
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through Kim’s hit and two hooks, drink and consume a single cup',()=>{
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through the opening conversation and two hooks, drink and consume a single cup',()=>{
  const {byId,state,step,until,walk,stop,use,hit,tap,key,up}=session(mobile)
  const drink=()=>mobile?byId('drink').onpointerdown({preventDefault(){}}):tap('KeyH')
  assert.equal(state().chat.current,null)
  use();step(39)
  walk(true);until(s=>s.story.phase==='message')
- // Allow a slight off-centre input just before Kim's first swing.
+ // Allow a slight off-centre input before Kim speaks.
  key('ArrowRight');step(2);up('ArrowRight')
  const start=state().camera.quaternion.clone(),look=state().yaw
  until(s=>s.story.phase==='confront');stop()
  assert.equal(state().chat.current.who,state().kim)
- assert.equal(state().chat.current.text,state().kim.msg)
+ assert.equal(state().chat.current.text,state().story.line.text)
  until(s=>s.story.phase==='counter')
- assert.equal(state().p.hp,94)
+ assert.equal(state().p.hp,180)
+ assert.equal(byId('drink').hidden,true)
+ state().p.hp-=6;step()
  assert.equal(byId('drink').hidden,false)
- assert.equal(byId('innerThought').hidden,true)
  assert.equal(byId('notification').hidden,true)
  assert.equal(byId('counterKeys').hidden,false)
  assert.equal(byId('counterKeys').dataset.input,mobile?'touch':'keys')
@@ -464,9 +247,9 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  const cup=state().holding
  assert.equal(cup.kind,'coffee')
  step(25)
- assert.equal(state().p.hp,94)
+ assert.equal(state().p.hp,174)
  assert.ok(cup.full)
- until(s=>s.p.hp===100)
+ until(s=>s.p.hp===180)
  assert.equal(cup.full,false)
  assert.ok(cup.surface.length>=2&&cup.surface.every(part=>!part.visible))
  until(s=>!s.holding)
@@ -475,7 +258,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  drink()
  assert.equal(state().items.filter(it=>it.full).length,15)
  assert.ok(!state().holding)
- // Kim steps away after his attack. Walk toward him before retaliating.
+ // Approach before throwing the first two punches.
  walk(true);until(s=>s.p.pos.distanceTo(s.kim.pos)<1.04);stop()
  hit();step(4);hit()
  const moves=new Set()
@@ -561,9 +344,10 @@ test('Full touch sprint still drops to the floor on a miss, recovers without tur
 test('E selects named coffee, drinks once and removes the cup',()=>{
  const {counter,state,walk,stop,use,step,until,tap,byId}=session(false)
  counter();state().lookDownAisle()
+ state().p.pos.x=-.63
  walk(true)
  until(s=>s.p.pos.z<-.78);stop()
- assert.equal(state().p.hp,94)
+ state().p.hp-=6
  for(let i=0;i<8&&!byId('tip').textContent.includes('커피');i++){
   tap('KeyR');step()
  }
@@ -573,7 +357,7 @@ test('E selects named coffee, drinks once and removes the cup',()=>{
  assert.ok(cup.coffee)
  assert.equal(state().action,'sip')
  use();step(31)
- assert.equal(state().p.hp,100)
+ assert.equal(state().p.hp,180)
  assert.ok(cup.empty)
  assert.ok(!state().holding&&!cup.owner&&cup.absent&&!cup.node.visible)
 })
@@ -596,6 +380,7 @@ test('A late second kick follows contact, and a single airborne right click neve
 test('A roll stops against a closed glass door without tripping its far-side occupant',()=>{
  const {counter,state,walk,stop,jump,step,until}=session(false)
  counter();state().lookDownAisle()
+ state().p.pos.x=-.63
  walk(true)
  until(s=>s.floors.near(s.p.pos))
  const {p,staff,floors}=state()
@@ -679,19 +464,20 @@ test('A passerby who lingers attracts a provocation and a jump kick can land aft
  p.pos.set(.62,0,-3.68)
  until(()=>bully.count>0,510)
  assert.ok(bully.msg&&bully.riseAt&&!bully.swing)
- assert.equal(p.hp,94)
+ assert.equal(p.hp,180)
  until(()=>!bully.riseAt)
  const flyer=staff.find(o=>o.i===9)
  p.pos.set(0,0,5.54)
  flyer.pos.set(0,0,3.69)
  flyer.seatBlend=0;flyer.riseAt=0;flyer.count=1;flyer.cd=0;flyer.quietUntil=state().elapsed-.01
+ flyer.nextThrow=Infinity
  step()
  assert.equal(flyer.swing?.type,'날아차기')
  assert.ok(flyer.time>0&&flyer.msg)
- assert.equal(p.hp,94)
+ assert.equal(p.hp,180)
  until(()=>flyer.swing?.done,21)
  assert.ok(flyer.body.position.y>1.1)
- assert.ok(p.hp<94)
+ assert.ok(p.hp<180)
 })
 
 test('Running through a counter drops the guard, reaches 6.65 m/s and does not move into a closed door',()=>{
@@ -701,6 +487,7 @@ test('Running through a counter drops the guard, reaches 6.65 m/s and does not m
  key('KeyQ');step(8)
  assert.ok(state().p.block>.75)
  state().lookDownAisle()
+ state().p.pos.x=-.63
  key('ShiftLeft');walk(true);step(7)
  const z=state().p.pos.z
  step(6)
@@ -838,6 +625,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | coffee restores 
  const quick=()=>button('KeyF','quickItem')
  counter()
  const {p,club,kim,floors,items}=state()
+ p.hp-=6
  use();step()
  assert.ok(p.club===club)
  button('KeyH','drink')
@@ -956,7 +744,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+' | uninterrup
  assert.equal(floors.route.complete,true)
  assert.equal(byId('dayEnd').hidden,true)
  assert.equal(byId('where').textContent,'우리 집')
- assert.equal(p.hp,94)
+ assert.equal(p.hp,180)
  assert.equal(floors.valid(20,-71.24),false)
  assert.equal(floors.valid(17,-65),false)
 })
@@ -1053,12 +841,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit,
  walk(true);until(()=>p.pos.z< -35.8);stop()
  rightTo(3.59)
  walk(true);until(()=>p.pos.z< -39.8);stop()
- assert.notEqual(state().action,'street')
- // Stage the final blows through the normal damage and ragdoll handlers.
- for(const guard of guards){
-  guard.hp=1
-  damage(p,guard,'사격')
- }
+ assert.ok(guards.every(g=>g.hp))
  step(12)
  const hp=p.hp
  assert.equal(state().action,'street')
@@ -1104,8 +887,8 @@ for(const mobile of [false,true])test((mobile?'Touch':'Keyboard')+': lobby exit,
  assert.equal(p.hp,hp)
 })
 
-for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge and collect automatic',()=>{
- const {byId,state,step,until,walk,stop,use,ride,headForLift,key,jump}=session(mobile)
+for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' executive suite stays in melee and swaps back to desks',()=>{
+ const {byId,state,step,until,walk,stop,ride,headForLift}=session(mobile)
  headForLift()
  const panel=n=>byId('landings').children.find(b=>b.dataset.level===n).lastChild.textContent
  assert.equal(panel(7),'11명')
@@ -1114,39 +897,18 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' challenge an
  assert.ok(state().board.root.visible)
  assert.equal(state().items.length,0)
  assert.ok(!state().blocks.some(b=>b.station||b.item))
- walk(true);until(s=>s.floors.near(s.p.pos));use()
- until(s=>s.staff[0].count>0)
- assert.match(state().staff[0].msg,/소식 들었다/)
- assert.ok(state().staff.every(o=>o.count))
- // Sprint into the opening and roll through the director blocking the aisle.
- stop()
- if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:275})
- else {key('ShiftLeft');walk(true)}
- until(s=>s.p.pos.z> -3.69)
- jump();step(2);jump()
- assert.ok(state().p.roll)
- until(s=>s.nearKit);stop()
- until(s=>!s.p.roll);assert.equal(state().action,'kit')
- use();step(26)
- assert.ok(state().lobby.found&&state().gunMode&&!state().board.weapon.visible)
- assert.ok(state().automatic&&state().rounds===80)
- assert.ok(state().board.weapon.position.y<.7)
- const canvas=state().canvas,e={pointerId:3,pointerType:mobile?'touch':'mouse',clientX:90,clientY:212}
- canvas.onpointerdown(e)
- canvas.onpointermove({...e,clientX:90+Math.PI/.007})
- canvas.onpointerup(e)
- if(mobile)byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:275})
- else {key('ShiftLeft');walk(true)}
- jump();step(2);jump();step(24)
- until(s=>s.floors.choosing||!s.p.hp,180);stop()
- assert.ok(state().p.hp,'health '+state().p.pos.toArray())
+ const {staff}=state()
+ assert.ok(staff[0].ceo&&staff[0].club)
+ assert.ok(staff.slice(1).every(o=>!o.club&&!o.count))
+ walk(true);until(s=>s.p.pos.z> -21.95);stop()
+ walk(false);until(s=>s.floors.choosing);stop()
  ride(2)
  assert.equal(state().staff.length,15)
  assert.ok(state().items.length>20)
  assert.ok(state().blocks.some(b=>b.station))
  walk(true);until(s=>s.p.pos.z> -21.95);stop()
  walk(false);until(s=>s.floors.choosing);stop()
- ride(1);assert.ok(state().lobby.found)
+ ride(1);assert.equal(state().guards.length,3)
 })
 
 for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(input+' traces three distinct forward contacts and misses a distant and rear opponent',()=>{
@@ -1375,48 +1137,6 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | A group receives
  assert.ok(angles.some(a=>angles.some(b=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))>1.1)), 'separate actual attack bearings '+angles)
 })
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | delayed reflection, two staff first, coffee wave and corridor response',()=>{
- const {state,step,until,counter,hit,byId}=session(mobile)
- counter()
- const {p,kim,staff,waves,items}=state()
- assert.equal(byId('objective').dataset.mode,'counter')
- assert.match(byId('objectiveText').textContent,/한 대 쳐보세요/)
- assert.equal(byId('counterKeys').hidden,false)
- hit();until(()=>waves.stage===1)
- step(1);assert.equal(byId('objective').dataset.mode,'danger')
- assert.match(byId('objectiveText').textContent,/몰려옵니다/)
- const first=staff.filter(o=>waves.group(o)===1)
- const second=staff.filter(o=>waves.group(o)===2)
- const third=staff.filter(o=>waves.group(o)===3)
- const outside=staff.filter(o=>waves.group(o)===4)
- assert.equal(first.length,3)
- assert.equal(second.length,2)
- assert.equal(first.filter(o=>o.count>0).length,3)
- assert.ok([...second,...third,...outside].every(o=>!o.count))
- // Stage defeat state for deterministic coverage. Subsequent pickup,
- // throw, chair exit, nav & combat are the actual scene update loop.
- for(const o of first){o.hp=0;o.down=o.flight=0;o.swing=null}
- step(8);assert.equal(waves.stage,1)
- until(()=>waves.stage===2,60)
- assert.equal(second.filter(o=>o.join&&o.count).length,2)
- assert.ok(third.every(o=>!o.count)&&outside.every(o=>!o.count))
- const thrower=second.find(o=>o.waveCoffee)
- assert.ok(thrower?.waveCoffee==='seek')
- // Player waits in the aisle; the actor must get a real coffee cup and launch it.
- p.pos.set(0,0,4.72)
- until(()=>items.some(it=>it.kind==='coffee'&&it.thrower===thrower&&!it.dropped&&it.b),280)
- assert.ok(items.some(it=>it.kind==='coffee'&&it.thrower===thrower&&!it.full))
- for(const o of second){o.hp=0;o.down=o.flight=0;o.swing=null}
- until(()=>waves.stage===3,120)
- assert.ok(third.every(o=>o.join&&o.count)&&outside.every(o=>!o.count))
- for(const o of third){o.hp=0;o.down=o.flight=0;o.swing=null}
- until(()=>waves.stage===4,60)
- assert.ok(outside.every(o=>o.join&&o.count))
- const z=outside[0].pos.z
- step(85)
- assert.ok(outside.some(o=>o.pos.z>z+.4))
-})
-
 for(const mobile of [false,true])test((mobile?'Mobile':'PC')+' opening hook to collar slam',()=>{
  const {state,until,counter,hit,step,use}=session(mobile)
  counter()
@@ -1433,13 +1153,13 @@ for(const mobile of [false,true])test((mobile?'Mobile':'PC')+' opening hook to c
  assert.equal(kim.hp,hp-28)
  assert.equal(kim.react,'내동댕이')
  assert.notEqual(state().action,'letGo')
- until(s=>s.items.some(it=>it.kind==='coffee'&&it.thrower?.incidentGroup===1&&!it.dropped&&it.b),210)
 })
 
 for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | staff grab can be broken with the context action',()=>{
- const {counter,state,hit,until,step,use,byId}=session(mobile)
+ const {counter,state,hit,until,step,use,byId}=session(mobile,false,true)
  counter();hit();until(()=>state().story.phase==='brawl');step(22)
- const {p,staff,kim}=state(),o=staff.find(a=>a!==kim&&a.count&&a.hp&&!a.golf)
+ const {p,staff,kim}=state(),o=staff.find(a=>a.responder)
+ o.count=1;o.witness=null;o.flee=null
  p.pos.set(0,0,5.42);o.pos.set(0,0,4.79)
  Object.assign(o,{wantsGrip:true,gripTried:false,cd:0,quietUntil:0,riseAt:0,seatBlend:0,hit:0,swing:null,nextThrow:1e5})
  until(()=>o.grabbing,18);step(10)
@@ -1531,10 +1251,10 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | worker comeback 
  assert.ok(!p.hp&&!state().ended&&p.down>0)
  until(()=>card.dataset.stage==='rise')
  until(()=>p.hp>0)
- assert.equal(p.hp,50)
+ assert.equal(p.hp,90)
  assert.equal(card.dataset.stage,'safe')
  damage(kim,p,'발차기')
- assert.equal(p.hp,50)
+ assert.equal(p.hp,90)
  until(()=>card.hidden)
  p.hp=1
  damage(kim,p,'발차기')
@@ -1567,150 +1287,24 @@ test((mobile?'Touch':'PC')+' | comeback honors '+(released?'released':'held')+' 
  assert.equal(p.pos.z,z)
 })
 
-test('Reception recovery, pedestrian hit and courier bag throw',()=>{
- const {headForLift,ride,state,tap,use,hit,step,until,byId}=session(false)
+test('Reception recovery and courier bag throw',()=>{
+ const {headForLift,ride,state,tap,use,step,until,byId}=session(false)
  headForLift();ride(1)
- const {p,guards,damage,lobby,items}=state()
+ const {p,damage,items}=state()
  const cups=items.filter(o=>o.coffee)
  assert.equal(cups.length,2)
  p.pos.set(3.48,0,-30.81);p.hp=42
  step(3);tap('KeyH');until(()=>p.hp===67,90)
  assert.ok(cups[1].absent)
- for(const g of guards){g.hp=1;damage(p,g,'사격')}
  p.pos.set(4,0,-40);step(8)
  use();until(()=>byId('roadLoad').hidden)
- lobby.find()
  const crowd=state().staff
  assert.equal(crowd.filter(o=>o.street==='student').length,5)
- const first=crowd[0]
- p.pos.set(first.pos.x,0,first.pos.z+4)
- tap('KeyG');step(28)
- assert.ok(state().gunMode)
- // Align the offset shoulder camera with the pedestrian as in live play.
- // Standing on the same X no longer aims a shot after the manual sight update.
- state().lookDownAisle();step(3)
- const dx=first.pos.x-p.pos.x,dz=p.pos.z-first.pos.z
- const offset=state().camera.position.x-p.pos.x
- state().lookDownAisle(Math.atan2(dx,dz)-Math.asin(offset/Math.hypot(dx,dz)));step(4)
- const hp=first.hp
- hit();step(2)
- assert.equal(first.hp,hp-26)
  const rider=crowd.find(o=>o.street==='courier')
  p.pos.set(-1,0,-88)
  damage(p,rider,'오른훅')
  until(()=>rider.holding?.kind==='meal',150)
  until(()=>items.some(o=>o.kind==='meal'&&o.thrower===rider&&o.b&&!o.dropped),120)
-})
-
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | automatic hold, reload, stop after refill',()=>{
- const {state,step,headForLift,ride,use,until,tap,byId}=session(mobile)
- headForLift();ride(7)
- const {p,board}=state()
- state().lobby.find()
- p.pos.set(0,0,board.weapon.position.z-.94)
- step(2);use();step(25)
- assert.ok(state().automatic)
- assert.equal(state().gunMode,true);state().lookDownAisle();step(2)
- const button=mobile?byId('jab'):state().canvas
- const e={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button}
- button.onpointerdown(e)
- until(s=>s.reload>0,550)
- assert.equal(state().rounds,0)
- assert.ok(state().reload>2.96&&state().reload<=3)
- assert.equal(byId('refill').hidden,false)
- assert.match(byId('refillText').textContent,/재충전/)
- step(85)
- assert.equal(state().rounds,0)
- until(s=>s.rounds>0,120)
- assert.equal(byId('refill').hidden,true)
- button.onpointerup(e)
- const r=state().rounds
- assert.equal(r,79)
- step(12);assert.equal(state().rounds,r)
-})
-
-test('Police enter through the front and replace fallen officers without adding more rigs',()=>{
- const {state,step,until,headForLift,ride}=session(false)
- headForLift();ride(1)
- const {guards,patrol,p,damage,npcs}=state()
- const n=npcs.length
- for(const g of guards){g.hp=1;damage(p,g,'사격')}
- until(()=>patrol.length===1)
- assert.ok(patrol[0].pos.z< -41.5)
- until(()=>patrol.length===3&&patrol.every(o=>!o.entering),300)
- assert.ok(patrol.every(o=>o.pos.z> -41.5))
- for(let i=0;i<3;i++){
-  const first=patrol[i]
-  first.hp=1;damage(p,first,'사격')
-  until(()=>patrol[i]!==first,180)
-  assert.equal(npcs.length,n+3)
-  assert.equal(patrol[i].root,first.root)
- }
- assert.equal(guards.length,3)
-})
-
-for(const market of [false,true])test('Armed exit deploys a single pursuit team '+(market?'market':'crosswalk'),()=>{
- const {state,step,headForLift,ride,use,until,tap,byId,hit}=session(false)
- headForLift();ride(7)
- const {p,board}=state()
- p.pos.set(0,0,board.weapon.position.z-.94);step(2)
- use();step(24);assert.ok(state().automatic)
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
- ride(1)
- const {guards,damage}=state()
- assert.ok(state().gunMode&&p.gun,'equipped minigun stays out on arrival')
- step(19);hit();step(4)
- assert.equal(state().rounds,79)
- for(const g of guards){g.hp=1;damage(p,g,'사격')}
- p.pos.set(4,0,-40);step(18)
- if(market)use()
- else p.pos.set(4,0,-42)
- until(()=>byId('roadLoad').hidden===false)
- until(()=>byId('roadLoad').hidden)
- assert.ok(p.gun&&state().gunMode)
- assert.equal(state().rounds,79)
- const swat=()=>state().npcs.filter(o=>o.swat)
- until(()=>swat().length===3)
- assert.equal(state().guards.length,market?0:3)
- const before=p.hp
- until(()=>swat().some(o=>o.kickback>0),65)
- assert.equal(p.hp,before-4)
- assert.equal(swat().length,3)
- assert.ok(swat().every(o=>o.gun?.name==='특공대 카빈'&&o.muzzle))
- assert.match(byId('score').textContent,/특공대 50 \/ 50/)
- hit();assert.equal(state().rounds,78)
- if(market){
-  p.pos.set(0,0,-141);use();step()
-  assert.equal(state().ended,true)
-  assert.equal(byId('homeAddress').textContent,'솔빛아파트 101동')
-  assert.ok(byId('bossCount').textContent.includes('1 / 7'))
- }
-})
-
-for(const mobile of [false,true])test('Story mission gates lift, CEO club and immediate automatic '+mobile,()=>{
- const {state,step,headForLift,ride,use,until,tap,byId,hit,walk,stop}=session(mobile,false,true)
- headForLift()
- assert.equal(byId('assignment').hidden,false)
- tap('Digit7')
- assert.ok(state().floors.choosing)
- ride(2)
- const {p,staff,damage}=state()
- const moon=staff.find(o=>o.secret)
- assert.ok(moon&&moon.name==='문 부장'&&!moon.seat)
- walk(true);until(()=>p.pos.distanceTo(moon.pos)<1.1);stop()
- for(let i=0;moon.hp&&i<18;i++){hit();step(13)}
- assert.ok(!moon.hp&&state().secretCleared)
- walk(false);until(s=>s.floors.choosing);stop()
- assert.ok(byId('assignment').hidden)
- ride(7)
- const {board}=state()
- assert.equal(staff[0].club.userData.kind,'golf')
- p.pos.set(0,0,board.weapon.position.z-.94);step(2);use()
- assert.ok(state().gunMode&&state().rounds===80)
- assert.ok(staff.every(o=>o.ceo?o.club&&!o.gun:o.gun))
- hit()
- assert.equal(state().rounds,79)
- assert.match(byId('bossProgress').textContent,/전 직원/)
 })
 
 for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | golf prompt and pickup require the visible, grounded shaft within reach',()=>{
@@ -1742,13 +1336,13 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | golf prompt and 
  assert.equal(state().action,'club')
  assert.equal(byId('sit').textContent,'골프채 집기')
  use();step()
- assert.equal(p.club,club)
+ assert.ok(p.club===club)
  assert.equal(byId('sit').textContent,'골프채 놓기')
  assert.ok(byId('clubMarker').hidden)
  use();step()
  assert.equal(state().action,'club')
  use();step()
- assert.equal(p.club,club)
+ assert.ok(p.club===club)
 })
 
 test('A thrown book breaks its target workstation, but the adjoining desk stays intact',()=>{
@@ -1794,10 +1388,10 @@ test('A body launched into a desk collapses it and opens a path',()=>{
  assert.ok(side.collapsed&&!blocks.includes(side.rect))
 })
 
-test('A collapsed executive desk drops its pickup at the front and still permits collection',()=>{
- const {state,headForLift,ride,step,use,until}=session(true)
+test('A collapsed executive desk reopens its footprint',()=>{
+ const {state,headForLift,ride,step}=session(true)
  headForLift();ride(7)
- const {p,staff,damage,blocks,board}=state()
+ const {p,staff,damage,blocks,tables}=state()
  const desk=blocks.find(r=>r[1]===4.91)
  assert.ok(desk)
  const actor=staff[0]
@@ -1806,12 +1400,8 @@ test('A collapsed executive desk drops its pickup at the front and still permits
  damage(p,actor,'내동댕이')
  step(26)
  assert.ok(!blocks.includes(desk))
- assert.ok(board.weapon.visible&&board.weapon.position.z<4&&board.weapon.position.y<.38)
- p.pos.set(0,0,2.94);step(3)
- assert.equal(state().action,'kit')
- use()
- until(s=>s.automatic,40)
- assert.ok(!board.weapon.visible)
+ const fallen=tables.desks.find(d=>d.rect===desk)
+ assert.ok(fallen.collapsed&&!fallen.collider.world)
 })
 
 test('Meeting and lobby tables use their own footprints, spill drinks and reopen the walkway',()=>{
@@ -1857,11 +1447,12 @@ test('Meeting and lobby tables use their own footprints, spill drinks and reopen
 })
 
 for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | responders split, fetch separate desk objects and launch in turn',()=>{
- const {state,counter,step,hit,until}=session(mobile)
+ const {state,counter,step}=session(mobile)
  counter()
- const {kim,staff,waves,items}=state()
- hit();until(()=>waves.stage===1)
- const first=staff.filter(o=>o!==kim&&waves.group(o)===1)
+ const {staff,items}=state()
+ const first=staff.filter(o=>o.responder)
+ // In a free brawl only participants can seek throwable props from desks.
+ for(const o of first)Object.assign(o,{riseAt:1.07,count:1,nextThrow:0,quietUntil:0,cd:0,join:true})
  const trips=new Map(),throws=new Map()
  let close=false,walked=false
  for(let n=0;n<395;n++){
@@ -1883,7 +1474,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | responders split
 })
 
 test('A single track intern rushes in, hits, disengages and switches hands in the 3F corridor',()=>{
- const {state,counter,step,hit,until}=session(false)
+ const {state,counter,step,hit,until}=session(false,false,true)
  counter();hit();until(()=>state().story.phase==='brawl')
  const {staff,p}=state(),runners=staff.filter(o=>o.sprinter)
  assert.equal(runners.length,1)
@@ -1907,42 +1498,6 @@ test('A single track intern rushes in, hits, disengages and switches hands in th
  assert.equal(hands.size,2)
 })
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | equipped minigun, HUD, magazine and holster survive elevator trips',()=>{
- const {state,step,headForLift,ride,use,until,byId,tap}=session(mobile)
- headForLift();ride(7)
- const {p,board}=state()
- p.pos.set(0,0,board.weapon.position.z-.94);step(2)
- use();step(10);state().lookDownAisle();step(2)
- const model=p.gun
- assert.ok(model&&p.muzzle)
- const button=mobile?byId('jab'):state().canvas
- const e={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button}
- button.onpointerdown(e)
- step(20)
- const left=state().rounds
- assert.ok(left>=66&&left<=70,'rounds after .66s '+left)
- button.onpointerup(e)
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
- ride(5);step(6)
- const team=state().staff.filter(o=>o.staffWeapon||o.sprinter==='mz')
- assert.equal(team.length,3)
- assert.ok(team.every(o=>o.onWatch&&o.gun&&!o.club))
- assert.equal(state().rounds,left)
- assert.ok(state().gunMode&&p.gun===model&&p.gun.parent)
- assert.equal(byId('aim').hidden,false)
- button.onpointerdown(e);button.onpointerup(e);step(5)
- assert.equal(state().rounds,left-1)
- const toggle=()=>mobile?byId('sidearm').click():tap('KeyG')
- toggle();step(4)
- assert.ok(!state().gunMode&&!p.gun)
- p.pos.set(0,0,-21.46);step(5)
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
- ride(1);step(5)
- assert.ok(state().automatic&&!state().gunMode&&!p.gun)
- toggle();step(16)
- assert.ok(state().gunMode&&p.gun&&state().rounds===left-1)
-})
-
 test('Touch | resting the look thumb cannot punch, a lost look pointer frees the next drag',()=>{
  const {counter,state,step}=session(true)
  counter()
@@ -1963,166 +1518,6 @@ test('Touch | resting the look thumb cannot punch, a lost look pointer frees the
  assert.ok(!p.swing)
 })
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | minigun aim and desk coffee without a manual holster',()=>{
- const {state,step,headForLift,ride,use,until,byId,tap}=session(mobile)
- headForLift();ride(7)
- const {p,board,canvas}=state()
- p.pos.set(0,0,board.weapon.position.z-.94);step(2)
- use();step(24);state().lookDownAisle();step(2)
- assert.ok(state().automatic&&state().gunMode&&p.gun?.userData.rotor)
- const button=mobile?byId('jab'):canvas
- const fire={pointerId:3,button:0,pointerType:mobile?'touch':'mouse',currentTarget:button,clientX:640,clientY:335,preventDefault(){}}
- const move={...fire,clientX:708,clientY:303}
- if(!mobile){
-  const pre=state()
-  canvas.onpointermove({...fire,buttons:0})
-  canvas.onpointermove({...move,buttons:0})
-  assert.ok(state().yaw>pre.yaw+.1&&state().pitch<pre.pitch-.07)
-  assert.equal(state().rounds,pre.rounds)
-  canvas.onpointerleave()
-  canvas.onpointermove({...fire,buttons:0})
-  assert.equal(state().yaw,pre.yaw+.34)
- }
- const start=state()
- // No pointer lock in this renderer. The same pointer aims and fires.
- button.onpointerdown(fire)
- button.onpointermove(move);step(6)
- assert.ok(state().yaw>start.yaw+.05&&state().pitch<start.pitch-.03)
- assert.ok(state().rounds<start.rounds-1)
- button.onpointerup(move)
- const released=state()
- button.onpointermove({...move,clientX:758});step(6)
- assert.equal(state().rounds,released.rounds)
- assert.equal(state().yaw,released.yaw)
- if(mobile){
-  const look={...fire,currentTarget:canvas,pointerId:9,clientX:270,clientY:120}
-  canvas.onpointerdown(look)
-  button.onpointerdown(fire)
-  canvas.onpointermove({...look,clientX:200});step(4)
-  assert.ok(state().yaw<released.yaw-.05)
-  canvas.onpointerup(look)
-  const before=state().rounds
-  step(6);assert.ok(state().rounds<before,'lifting look thumb must not release fire')
-  button.onpointerup(fire);step(4)
- }
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
- ride(5)
- // Isolate healing from enemy damage while leaving the real desk and cup in place.
- for(const o of state().staff)o.cd=99
- p.pos.set(-.81,0,-1.12);p.hp=44;state().lookDownAisle();step(5)
- assert.equal(byId('drink').hidden,false)
- button.onpointerdown(fire);step(4)
- const left=state().rounds,weapon=p.gun
- if(mobile)byId('drink').onpointerdown({pointerId:7,preventDefault(){}})
- else tap('KeyH')
- const cup=state().holding
- assert.ok(state().drinking&&cup?.kind==='coffee')
- step(16)
- assert.ok(state().drinking)
- assert.ok(!state().gunMode&&!p.gun&&!p.muzzle)
- assert.ok(weapon.visible&&weapon.parent===p.torso)
- assert.ok(weapon.position.z<-.20)
- assert.ok(p.torso.getObjectByName('미니건 어깨끈')?.visible)
- assert.equal(state().rounds,left)
- until(s=>!s.drinking&&s.gunMode&&p.gun,110)
- assert.ok(state().automatic&&p.gun.userData.rotor&&cup.empty&&!state().holding)
- assert.equal(p.hp,69)
- // The original trigger is still physically down and must remain disarmed.
- step(20);assert.equal(state().rounds,left)
- assert.ok(weapon===p.gun&&p.gun.parent===p.root&&p.muzzle===p.gun.userData.muzzle)
- assert.ok(!p.torso.getObjectByName('미니건 어깨끈')?.visible)
- button.onpointerup(fire)
- button.onpointerdown(fire);button.onpointerup(fire);step(5)
- assert.equal(state().rounds,left-1)
-})
-
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | manual sight misses a nearby silhouette and hits only after turning',()=>{
- const {state,step,headForLift,ride,use,hit,byId}=session(mobile)
- headForLift();ride(7)
- const {p,board,camera}=state()
- p.pos.set(0,0,board.weapon.position.z-.94);step(2);use();step(24)
- const target=state().npcs.find(o=>o.hp&&!o.seatBlend)
- for(const o of state().npcs)o.cd=99
- p.pos.set(0,0,-12.9)
- state().lookDownAisle();step(4)
- // While the target is well inside the former assist radius, the
- // horizontal gap between its shoulder and the reticle is clear.
- const x=camera.position.x+.71,z=p.pos.z-3.25
- target.pos.set(x,0,z);step(2)
- const hp=target.hp,angle=p.root.rotation.y
- assert.equal(byId('aim').style.left,undefined)
- assert.equal(byId('aim').style.top,undefined)
- hit()
- assert.equal(state().rounds,79)
- assert.equal(target.hp,hp)
- assert.equal(state().yaw,0)
- assert.equal(p.root.rotation.y,angle)
- const dx=target.pos.x-p.pos.x,dz=p.pos.z-target.pos.z,offset=camera.position.x-p.pos.x
- const yaw=Math.atan2(dx,dz)-Math.asin(offset/Math.hypot(dx,dz))
- state().lookDownAisle(yaw);step(4)
- hit()
- assert.equal(state().yaw,yaw)
- assert.equal(state().rounds,78)
- assert.equal(target.hp,hp-26)
-})
-
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | patrol shield absorbs ten minigun rounds before health is exposed',()=>{
- const {state,step,headForLift,ride,use,hit,until,byId}=session(mobile)
- headForLift();ride(7)
- const {p,board,camera}=state()
- p.pos.set(0,0,board.weapon.position.z-.94);step(2);use();step(24)
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
- ride(1)
- const {guards,patrol,damage}=state()
- for(const g of guards){g.hp=1;damage(p,g,'사격')}
- until(()=>patrol.length&& !patrol[0].entering)
- const officer=patrol[0],hp=officer.hp
- assert.ok(officer.gun&&officer.shield.visible&&officer.shieldHP===10)
- // Isolate incoming fire while retaining patrol movement and hand animation.
- officer.cd=3
- p.pos.set(4,0,-34)
- officer.pos.set(4,0,-38)
- state().lookDownAisle();step(4)
- for(let i=1;i<=11;i++){
-  camera.position.set(4,1.22,-32)
-  camera.lookAt(4,1.22,-38)
-  hit()
-  assert.equal(state().rounds,80-i)
-  assert.equal(officer.shieldHP,Math.max(0,10-i))
-  assert.equal(officer.hp,i<=10?hp:hp-26)
-  if(i===10)assert.match(byId('hit').textContent,/방패 파손/)
-  step(3)
- }
- step(14)
- assert.equal(officer.shield.visible,false)
-})
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | scold, reach, reveal, lunge, dodge and reset',()=>{
- const {state,step,until,ride,headForLift}=session(mobile,true)
- headForLift();ride(mobile?1:4)
- const {p,npcs}=state()
- const worker=npcs.find(a=>a.role==='clean')
- p.pos.copy(worker.pos);p.pos.x+=1.55
- step(15)
- assert.ok(!worker.count&&worker.time>0&&!worker.knife.visible)
- p.combatUntil=state().elapsed+.4
- step(2)
- assert.ok(worker.count&&!worker.knife.visible)
- until(()=>worker.knife.visible,20);assert.ok(!worker.swing)
- until(()=>worker.swing?.knife,40);const before=p.hp
- until(()=>worker.swing?.done,18)
- assert.equal(p.hp,before-11)
- assert.ok(worker.openUntil>state().elapsed)
- until(()=>!worker.swing)
- until(()=>worker.swing?.knife,70)
- p.pos.z-=.75
- until(()=>worker.swing?.done)
- assert.equal(p.hp,before-11)
- p.pos.set(0,0,-24.7);until(s=>s.floors.choosing)
- ride(mobile?4:1)
- const second=state().npcs.find(a=>a.role==='clean')
- assert.equal(second.knife,worker.knife)
- assert.ok(!second.count&&!second.knife.visible)
-})
 for(const kind of ['bat','timber','rush'])test('Melee staff choreography and floor recovery '+kind,()=>{
  const {state,headForLift,ride,step,until,tap}=session(false)
  headForLift();ride(4)
@@ -2140,7 +1535,7 @@ for(const kind of ['bat','timber','rush'])test('Melee staff choreography and flo
   if(o.swing)styles.add(o.swing.style||o.swing.type)
   else peak=Math.max(peak,t.distanceTo(o.pos)/.033)
  }
- assert.ok(p.hp<94)
+ assert.ok(p.hp<180)
  if(kind==='rush'){assert.ok(peak>8.7);assert.ok(styles.has('발차기'));return}
  const node=o.club
  o.hp=1
@@ -2165,27 +1560,10 @@ for(const kind of ['bat','timber','rush'])test('Melee staff choreography and flo
  assert.equal(staff.find(o=>o.staffWeapon===kind).hp,0)
 })
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Sales rush also starts if the player left before countering Kim',()=>{
- const {state,step,headForLift,ride,until}=session(mobile,false,true)
- headForLift();ride(2)
- const {p,staff,story}=state()
- const moon=staff.find(o=>o.secret),runner=staff.find(o=>o.sprinter==='mz')
- assert.equal(story.phase,'counter')
- p.pos.set(0,0,-18.91);step(6)
- assert.ok(!runner.count)
- moon.hp=1;state().damage(p,moon,'오른훅')
- assert.ok(state().secretCleared)
- step(18);assert.ok(!runner.count)
- until(()=>runner.count,32)
- until(()=>runner.swing?.target===p,90)
- assert.equal(story.phase,'counter')
-})
-
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Skip Kim dialogue retains one hit and opens counter without attacking',()=>{
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Skip Kim dialogue keeps full health and waits for the first punch',()=>{
  const {step,state,byId,walk,stop,use,until,tap,hit}=session(mobile)
  const skip=()=>mobile?byId('skipKim').click():tap('Enter')
  use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
- if(mobile)until(s=>s.story.phase==='reflection')
  assert.equal(byId('skipKim').hidden,false)
  skip();skip();step()
  assert.ok(!state().chat.current)
@@ -2193,51 +1571,46 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Skip Kim dialogu
  until(s=>s.story.phase==='counter',36)
  const {p,kim}=state()
  assert.ok(!p.swing&&!kim.club&&!kim.practice)
- assert.equal(p.hp,94)
- assert.ok(byId('innerThought').hidden&&!byId('counterKeys').hidden)
+ assert.equal(p.hp,180)
+ assert.equal(byId('counterKeys').hidden,false)
  skip();step(2)
  assert.ok(!p.swing)
  hit();until(s=>s.story.phase==='brawl')
- assert.equal(p.hp,94)
+ assert.equal(p.hp,180)
  assert.equal(kim.count,1)
 })
 
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Three reserve coffees, sling, cancellation, cap, and no elevator refill',()=>{
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Three reserve coffees, cancellation, cap, and no elevator refill',()=>{
  const {state,step,headForLift,ride,use,until,byId,tap,hit}=session(mobile)
  const take=()=>mobile?byId('reserveCoffee').onpointerdown({preventDefault(){}}):tap('KeyT')
- const {reserve,p,board}=state()
+ const {reserve,p}=state()
  assert.ok(!reserve.issued)
- headForLift();ride(7)
- p.pos.set(0,0,board.weapon.position.z-.94);step(2);use();step(22)
- const gun=p.gun
- assert.ok(gun)
- p.pos.set(0,0,-24.72);until(s=>s.floors.choosing)
+ headForLift()
  ride(1);step(3)
  assert.equal(reserve.count,3)
  assert.equal(byId('reserveCount').textContent,'×3')
  assert.ok(!byId('reserveCoffee').hidden)
  assert.match(byId('lobbyDetail').textContent,/80%/)
  assert.match(byId('lobbyDetail').textContent,mobile?/버튼/:/T/)
- p.hp=89;take();step(3)
+ p.hp=145;take();step(3)
  assert.ok(!state().drinking)
  assert.equal(reserve.count,3)
  p.hp=9
  take();step(10)
- assert.ok(state().drinking?.reserve&&state().slung===gun&&gun.parent===p.torso)
+ assert.ok(state().drinking?.reserve)
  const node=state().holding.node
  assert.ok(node.visible)
  // Canceling the sip by attacking does not spend the charge.
  hit()
  step(15)
  assert.equal(p.hp,9)
- assert.ok(!node.visible&&!state().holding&&p.gun===gun)
+ assert.ok(!node.visible&&!state().holding)
  assert.equal(reserve.count,3)
  for(let n=2;n>=0;n--){
   p.hp=28+n;take();step(11);take();step(35)
   assert.equal(reserve.count,n)
-  assert.equal(p.hp,80)
-  assert.ok(p.gun===gun&&!state().holding&&!node.visible&&!state().drinking)
-  assert.equal(state().rounds,80)
+  assert.equal(p.hp,144)
+  assert.ok(!state().holding&&!node.visible&&!state().drinking)
  }
  p.hp=14;take();step(7)
  assert.equal(p.hp,14)
@@ -2247,31 +1620,4 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Three reserve co
  p.pos.set(0,0,-21.41);step(4);p.pos.set(0,0,-24.72)
  until(s=>s.floors.choosing);ride(1)
  assert.equal(reserve.count,0)
- assert.ok(p.gun===gun)
-})
-
-for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | Reception fight opens one breach, deploys four officers and leaves egress',()=>{
- const {state,step,headForLift,ride,until,byId}=session(mobile)
- headForLift();ride(1)
- const {p,floors,guards,damage,patrol,tables}=state()
- const {breach}=floors
- p.pos.set(3.46,0,-30.73)
- step(78)
- assert.ok(!breach.active)
- damage(p,guards[0],'오른훅')
- until(()=>breach.active,72)
- assert.ok(!breach.broken)
- assert.match(byId('lobbyCall').textContent,/전차/)
- until(()=>breach.broken,25)
- assert.equal(tables.desks.find(d=>!d.inactive&&d.x===0&&d.z===-39).level,2)
- assert.ok(state().staff.some(o=>o.client&&o.flee))
- until(()=>patrol.filter(o=>o.vehicleTeam).length===4,92)
- const squad=patrol.filter(o=>o.vehicleTeam)
- assert.deepEqual(squad.map(o=>o.unit).sort(),['gunner','gunner','heavy','shield'])
- assert.ok(squad.every(o=>o.hp&&o.gun&&o.police&&!o.entering&&o.pos.z> -41.5))
- assert.equal(new Set(squad.map(o=>o.root)).size,4)
- assert.equal(guards.length,3)
- assert.ok(floors.valid(4,-38))
- step(40)
- assert.equal(patrol.filter(o=>o.vehicleTeam).length,4)
 })

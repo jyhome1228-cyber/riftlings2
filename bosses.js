@@ -7,6 +7,7 @@ import {tryFlyingKick} from './npc-kick.js'
 // Separate patterns by range. The last hit in each sequence commits the
 // fighter to a recovery in which the player can punish with an open hook.
 const styles={
+ captain:{combos:['FR','KL','RLF'],speed:3.66,repeat:1.16,power:10,lines:['퇴근 전에 한 판 더!','출입증부터 반납하세요!']},
  gym:{combos:['RLK','LR','RLF'],speed:3.98,repeat:1.05,power:12,lines:['마지막 한 세트다!','속았지? 이쪽이야!']},
  ridge:{combos:['FK','RLF'],speed:3.14,repeat:1.29,power:8,lines:['북한산 세 바퀴는 더 돌겠다!','하산은 내가 먼저 한다!']},
  angler:{combos:['B','KB'],speed:3.24,repeat:1.18,power:9,lines:['입질 왔다!','월척이다!']},
@@ -77,6 +78,11 @@ export function duel(o,p,dt,now,d,visible,actors,face,move,navigate){
  }:{type:types[moveKey],side:leg?(combo.length%2?1:-1):moveKey==='L'?1:-1,
   t:0,contact:bag?.57:.43,target:p,duration,leg,bag,
   power:style.power+(bag?7:kick?3:leg?2:0)+(last?1:0)}
+ // Boxers mix straight punches with overhands and a rising finish.
+ if(!leg&&!stroke&&!bag){
+  if(kind==='boxer')o.swing.beat=o.sequence?(last?1:2):3
+  if(kind==='gym')o.swing.beat=o.sequence?1:2
+ }
  o.cd=duration+(last?style.repeat:.045)
  o.sequence=combo.slice(1)
  o.chainEnd=now+duration+.69
@@ -150,7 +156,7 @@ export function dressBoss(base,o,mesh,group,oval,batch){
 const hand=new Vector3(),target=new Vector3(),point=new Vector3(),axis=new Vector3()
 export function casePose(o){
  const bag=o.caseRig,s=o.swing,limb=o.limbs.find(l=>l.j===-1)
- bag.visible=!o.holding&&!o.gun
+ bag.visible=!o.holding
  if(!bag.visible)return
  limb.curl?.()
  limb.hand.localToWorld(hand.set(0,-.055,0))

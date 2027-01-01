@@ -8,7 +8,7 @@ export const furniture=[
  [19.92,-71.23,1.72,.58],[21.86,-69.12,.64,.43],
  [17.54,-70.6,.38,.4],[22.66,-70.75,.31,.33]
 ]
-export function commute(createStreet){
+export function commute(createStreet,exitClear=()=>true){
  let view=null,front=0,home=0,frontGoal=false,unlocked=false,inside=false,complete=false
  let welcome=0
  const {abs}=Math
@@ -21,20 +21,20 @@ export function commute(createStreet){
   if(part.done){view=part.value;construction=null}
   return part.done
  }
- function animate(visible,dt,p,sound,responding=false){
+ function animate(visible,dt,p,sound){
   if(!visible){
    if(view)view.root.visible=false
    front=0;frontGoal=false;return
   }
   while(!prepare()){ /* finish remaining work on arrival */ }
-  const near=responding||abs(p.x-4)<1.85&&abs(p.z-entrance)<(frontGoal?3.25:2.78)
+  const near=exitClear()&&abs(p.x-4)<1.85&&abs(p.z-entrance)<(frontGoal?3.25:2.78)
   if(near!==frontGoal){frontGoal=near;sound?.(near?'open':'close')}
   front=MathUtils.clamp(front+(near?1:-1)*dt*2.35,0,1)
   if(unlocked){
    if(home<1&&home+dt*1.72>=1)sound?.('latch')
    home=Math.min(1,home+dt*1.72)
   }
-  inside=p.z<apartment-.35
+  inside=unlocked&&p.z<apartment-.35
   if(!complete&&inside){complete=true;welcome=5;sound?.('stop')}
   welcome=Math.max(0,welcome-dt)
   if(view){
@@ -43,7 +43,7 @@ export function commute(createStreet){
   }
  }
  const besideDoor=p=>abs(p.x-20)<1.35&&abs(p.z-apartment)<1.78
- const atDoor=p=>!unlocked&&besideDoor(p)
+ const atDoor=p=>!unlocked&&besideDoor(p)&&exitClear()
  function unlock(p,sound){
   if(!atDoor(p))return false
   unlocked=true;sound?.('open')
@@ -52,6 +52,7 @@ export function commute(createStreet){
  // The width of each opening follows the actual animated door leaf.
  function valid(x,z,pad=.24,eye=false){
   if(z>=entrance+.34)return true
+  if(!exitClear())return false
   if(abs(z-entrance)<.09+pad)return abs(x-4)<MathUtils.smootherstep(front,0,1)-pad-.03
   if(z>entrance)return x> -7.1&&x<7.1
   if(abs(z-apartment)<.10+pad)return abs(x-20)<.91*MathUtils.smootherstep(home,0,1)-pad
@@ -84,6 +85,7 @@ export function commute(createStreet){
  }
  function prompt(p,touch){
   if(atDoor(p))return touch?'현관문 열기':'E  현관문 열기'
+  if(!exitClear())return '호출 미션을 마치고 퇴근하세요'
   if(p.z>entrance)return '퇴근길  ·  안내 데스크 오른쪽 정문'
   if(crossing(p))return '횡단보도를 건너세요'
   if(p.x<18.55)return '건너편 새봄빌라 101호로 가세요'

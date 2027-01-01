@@ -8,9 +8,9 @@ export function readStick(dx,dy,diameter=106,running=false){
 }
 
 // Portrait phones don't have room for the 449px mouse drag used on desktop.
-// Keep aim precise. A single horizontal swipe can turn away from a window.
-export function lookRate(width,aiming=false){
- return aiming?.007:Math.min(.014,Math.max(.007,Math.PI/(width*.65)))
+// A single horizontal swipe can turn away from a window.
+export function lookRate(width){
+ return Math.min(.014,Math.max(.007,Math.PI/(width*.65)))
 }
 
 // Reuse the actual action buttons, including existing press/cancel logic.
@@ -18,7 +18,7 @@ export function lookRate(width,aiming=false){
 export function fitActionRow($,query){
  const row=$('actionRow')
  if(!row?.ownerDocument)return
- const slots=['drink','healed','sidearm','quickItem','weaponAction'].map(id=>{
+ const slots=['drink','healed','quickItem','weaponAction'].map(id=>{
   const el=$(id),anchor=row.ownerDocument.createComment(id)
   el.before(anchor)
   return [el,anchor]

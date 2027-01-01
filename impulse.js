@@ -2,7 +2,7 @@ import {MathUtils} from 'three'
 
 // Travel in metres. Deceleration is integrated analytically before the
 // collision sweep so frame rate never sets the distance of a kick.
-const strength={'구르기':.65,'뒤돌려차기':3.21,'골프채':2.58,'오른훅':.54,'왼훅':.92,'발차기':2.72,'날아차기':3.66,'되돌려차기':3.44,'니킥':1.54,'사격':.12}
+const strength={'구르기':.65,'뒤돌려차기':3.21,'골프채':2.58,'오른훅':.54,'왼훅':.92,'발차기':2.72,'날아차기':3.66,'되돌려차기':3.44,'니킥':1.54}
 export function launch(actor,type,angle,bulk=false,blocked=false){
  const range=blocked?.07:type==='던지기'?(bulk?2.37:.92):(strength[type]||.55)
  const duration=.15+Math.sqrt(range)*.198
@@ -64,8 +64,7 @@ export function thud(audio,type,amount=1){
    tap:[158,28,.62,.28,.08],hook:[127,23,.83,.49,.18],
    leg:[89,17,.71,.65,.16],land:[65,13,.49,.58,.3],
    swish:[278,14,.04,.006,.4],metal:[348,27,.48,.4,.34],
-   burst:[154,29,.99,.48,.31],heavyShot:[87,18,.92,.57,.49],
-   shot:[109,15,.85,.49,.48],wood:[182,26,.45,.38,.22]
+   wood:[182,26,.45,.38,.22]
   })[type]||[110,22,.48,.49,.24]
   const rate=audio.sampleRate,length=type==='swish'?.19:.51
   const b=audio.createBuffer(1,Math.round(rate*length),rate)

@@ -4,7 +4,6 @@ import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
 import {timing,knuckles,support,bend} from './combat.js'
 import {kickHeight,compression} from './npc-kick.js'
 import {golfFrame,clubHand} from './golf.js'
-import {minigunPose} from './minigun.js'
 import {clubPhase} from './club-combat.js'
 import {contactPoint,soleY,soleZ,kneeZ,heelY,heelZ,palmLength,palmPad} from './contact.js'
 const {sin:S,cos:C,PI,abs,min,max,hypot}=Math
@@ -238,10 +237,10 @@ function rearStrike(o,l,t){
 
 export function createPose({p,dist,state}){
  return function pose(o,dt){
- const {seated,seating=0,rise,crouch,air,gunMode,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime}=state()
+ const {seated,seating=0,rise,crouch,air,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime}=state()
  const {root,body,head,torso,limbs}=o,me=o===p
  resetShoulders(o)
- const swing=o.swing?.dive||o.swing?.knife?null:o.swing
+ const swing=o.swing?.dive?null:o.swing
  const item=me?holding:o.holding,reach=.78-((me?reachTime:o.reachTime)||0)
  const tail=(me?throwTime:o.throwTime)||0,throwing=tail>0,toss=throwing?.54-tail:0
  const heavy=!!item?.bulky
@@ -257,7 +256,7 @@ export function createPose({p,dist,state}){
  o.squat=damp(o.squat||0,me&&crouch?1:0,16,dt)
  const squat=o.squat<.001?0:o.squat,down=o.down||0
  const loaded=item||throwing
- const club=!loaded&&!o.gun&&o.club,driving=club&&swing?.type==='골프채'
+ const club=!loaded&&o.club,driving=club&&swing?.type==='골프채'
  const spin=swing?.type==='되돌려차기',raw=driving?0:swing?.t||0,hitAt=swing?.contact||(spin?.58:.43)
  const t=raw<hitAt?.43*raw/hitAt:.43+.57*(raw-hitAt)/(1-hitAt),knee=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
  const hook=swing&&!leg&&!driving&&!swing.rear&&!club
@@ -285,7 +284,7 @@ export function createPose({p,dist,state}){
   else o.offset=0
   o.lastLift=lift
  }
- const freeRun=(me||o.sprinter&&!o.onWatch)&&!loaded&&!club&&!o.gun&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge
+ const freeRun=(me||o.sprinter)&&!loaded&&!club&&!seat&&!standing&&!squat&&!down&&!o.roll&&!o.dodge
  const w=pace(o,dt,freeRun&&!swing&&!air&&!(o.hit>0)&&!guarded)
  const coast=w.stop?w.stop.stride*(1-ss(w.stop.age,.018,.252)):0
  const gait=max(o.stride||0,coast)*(1-ss(down,0,.12))*(1-ss(lift,0,.29))
@@ -306,7 +305,7 @@ export function createPose({p,dist,state}){
  const response=down||!(o.hit>0)?1:clamp(1-o.hit/(blocked?.12:.34),0,1)
  const recoil=o.react==='왼훅'?-1:1
  const bodyBlow=o.react==='발차기'||o.react==='니킥'
- const catching=o.hit>0&&!blocked&&!seat&&!swing&&!o.swing&&!club&&!loaded&&!o.gun&&!down&&o.hp>0&&
+ const catching=o.hit>0&&!blocked&&!seat&&!swing&&!o.swing&&!club&&!loaded&&!down&&o.hp>0&&
   !o.roll&&!o.dodge&&!squat&&!standing&&!air&&(bodyBlow||o.react==='오른훅'||o.react==='왼훅')
  const flinch=o.react==='뒤통수'&&o.hit>0&&seat>0
  const absorb=blocked?bell(response,0,.29,.97):0
@@ -326,8 +325,8 @@ export function createPose({p,dist,state}){
  const relax=o.atEase*(1-gait),chat=relax*(o.time>0?1:0)
  const breathe=S(1.87*elapsed+.8*o.i),beat=S(3.05*elapsed+1.3*o.i)
  const sign=o.i%2===0?1:-1
- const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!o.gun&&!loaded&&!down&&(swing||o.director||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
- const guard=!running&&(me?guarded&&!p.swing&&!gunMode:o.count>0&&!(elapsed<o.quietUntil||elapsed<o.openUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
+ const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!loaded&&!down&&(swing||o.director||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
+ const guard=!running&&(me?guarded&&!p.swing:o.count>0&&!(elapsed<o.quietUntil||elapsed<o.openUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
  o.block=damp(o.block||0,guard?1:0,running?28:18,dt)
  o.stance=damp(o.stance||0,engaged?(lift?ss(t,.765,.975):1):0,running?28:13,dt)
  const sprint=swing?.running?bell(t,0,.43,hook?.759:.925):0
@@ -471,7 +470,7 @@ export function createPose({p,dist,state}){
  }
  // Drive the arm opposite the leading knee during a jump, even before
  // the attack button is pressed. Ease that pose out through the chamber.
- const jumping=me&&!loaded&&!club&&!o.gun&&!down&&air>0&&(!swing||fly||spin)?
+ const jumping=me&&!loaded&&!club&&!down&&air>0&&(!swing||fly||spin)?
   ss(lift,0,.394)*(1-ss(t,0,.23)):0
  if(jumping){
   torso.rotation.x+=.116*jumping
@@ -553,10 +552,6 @@ export function createPose({p,dist,state}){
   body.position.y-=.108*squat
  }
  if(frame)fit(o,frame)
- const draw=ss(.5-(o.drawTime||0),.11,.5)
- if(o.gun)o.gun.visible=!swing&&!down&&draw>.17
- if(o.drawTime)torso.rotation.y+=.22*(1-draw)
- o.kickback=max(0,(o.kickback||0)-dt)
  if(!me&&seat){
   torso.rotation.x+=.122*seat+.34*S(PI*seat)
   head.rotation.x+=seat*(.043+.067*S(elapsed*1.2+o.i))
@@ -849,7 +844,7 @@ export function createPose({p,dist,state}){
    hand.quaternion.slerp(relative.multiply(wrist),armWeight)
    fingers.rotation.z=-j*(mouse?.24:.29+tap*24)*seat
   }
-  if((o.block>.01||stance>.01)&&!o.gun&&!loaded){
+  if((o.block>.01||stance>.01)&&!loaded){
    const v=max(o.block,stance*.94)
    goal.set(j*(.145+.027*wind),.514+.124*o.block+.04*j,.28+.043*j)
    if(absorb){
@@ -928,13 +923,6 @@ export function createPose({p,dist,state}){
    arm.rotation.z+=j*.719*stagger
    elbow.rotation.x=lerp(elbow.rotation.x,-.49,stagger)
   }
-  if(o.gun&&!o.gun.userData?.rotor&&!swing){
-   const reach=j<0?draw:ss(draw,.25,1)
-   arm.rotation.x=lerp(-.28,-1.31-o.kickback*.84,reach);arm.rotation.z=-j*lerp(.08,.31,reach)
-   arm.rotation.y=-j*.37*(1-reach)
-   elbow.rotation.x=lerp(j<0?-2.31:-.64,-.34,reach)
-   hand.rotation.x=lerp(-.25,.07,reach);fingers.rotation.z=-j*1.76
-  }
   if(!me&&!swing&&!o.down&&elapsed<o.quietUntil&&j===1){
    const flinch=ss(o.quietUntil-elapsed,0,.32)*ss(1.32-(o.quietUntil-elapsed),0,.39)
    elbow.rotation.x=lerp(elbow.rotation.x,-1.93,flinch)
@@ -1011,7 +999,6 @@ export function createPose({p,dist,state}){
   }
   l.curl?.()
  }
- if(o.gun?.userData?.rotor)minigunPose(o,elapsed,dt,draw)
  if(down&&!o.tumble)knockdown(o,1.65-down)
  o.floor.position.set(o.pos.x,.009,o.pos.z)
  }

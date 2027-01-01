@@ -8,7 +8,7 @@ export function approachPlan(){
  const offsets=Array.from({length:12},(_,i)=>i*PI/6)
  function update(player,actors,elapsed,free){
   const active=actors.filter(o=>o.hp&&o.count&&!o.sprinter&&!o.down&&!o.flight&&!o.lost&&!o.seatBlend&&!o.riseAt&&
-    !o.holding&&!o.fetchItem&&o.waveCoffee!=='seek'&&!o.onWatch&&!o.security&&o.pos.distanceToSquared(player.pos)<90.25)
+    !o.holding&&!o.fetchItem&&o.waveCoffee!=='seek'&&!o.security&&o.pos.distanceToSquared(player.pos)<90.25)
   const key=active.map(o=>o.i).join(',')
   const moved=hypot(player.pos.x-lastX,player.pos.z-lastZ)
   if(key===signature&&elapsed-at<.42&&moved<.68)return

@@ -68,7 +68,7 @@ export function officeReactions(){
  // One line per incident. Up to two other employees may react silently.
  // A new hit, weapon or story event immediately preempts a spectator pose.
  function observer(o,now){
-  return free(o)&&!o.responder&&!o.hit&&!o.throwTime&&!o.gun&&!o.club&&!(now<o.quietUntil)
+  return free(o)&&!o.responder&&!o.hit&&!o.throwTime&&!o.club&&!(now<o.quietUntil)
  }
  function react(o,now,dt,move){
   if(!o.witness)return false

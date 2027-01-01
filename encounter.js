@@ -13,26 +13,15 @@ export function provoke(o, now, line) {
  }
 }
 export function lobbyEncounter(){
- let active=false,found=false,drawn=false,armedAt=Infinity,promptUntil=0
- const alert=(target,guards,player,clear,now)=>{
+ let active=false
+ const alert=(target,guards,player,clear)=>{
   if(active||!guards.some(g=>g.hp>0&&(g===target||clear(g.pos,target.pos)||clear(g.pos,player.pos))))return false
   active=true
-  promptUntil=now+3.3
   return true
  }
  return {
-  get active(){return active},get found(){return found},get drawn(){return drawn},
-  find(){found=true},
+  get active(){return active},
   alert,
-  offer(now){return found&&active&&!drawn&&now<promptUntil},
-  decline(){promptUntil=0},
-  toggle(now){
-   if(!active||!found)return false
-   drawn=!drawn;promptUntil=0
-   if(drawn)armedAt=Math.min(armedAt,now+.95)
-   return true
-  },
-  armed(now){return now>=armedAt},
-  leave(){active=drawn=false;armedAt=Infinity;promptUntil=0}
+  leave(){active=false}
  }
 }

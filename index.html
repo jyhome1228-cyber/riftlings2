@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#111b28">
-<link rel="preload" href="office.js?v=34.0.1" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=35.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 퇴근 1분 전</title>
 <style>
@@ -15,14 +15,14 @@
  --shadow:0 3px 12px #080e1b30
 }
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-[hidden],:is(#tip,#hit,#mission):empty{display:none!important}
+[hidden],:is(#tip,#hit):empty{display:none!important}
 body{margin:0;overflow:hidden;background:var(--ink);color:var(--paper);font:600 14px/1.35 Pretendard,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',Arial,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums;word-break:keep-all}
 canvas{display:block}
 button{appearance:none;cursor:pointer;color:inherit;border:1px solid var(--line);background:#253449;border-radius:0;font:inherit;letter-spacing:inherit;padding:0}
 button:disabled{cursor:default}
 button:focus-visible{outline:2px solid var(--paper);outline-offset:-4px}
 kbd{display:inline-grid;place-items:center;font:700 12px/1 Arial,sans-serif;letter-spacing:0;border:1px solid var(--line);background:#ffffff10;color:var(--paper);height:21px;min-width:21px;padding:0 4px;margin-right:6px}
-header,aside,footer,#clubMarker,#pick,#aim,#damage,#stick,.tag,#sidearm,nav{position:fixed;pointer-events:none}
+header,aside,footer,#clubMarker,#pick,#damage,#stick,.tag,nav{position:fixed;pointer-events:none}
 header,aside,footer,#tip{z-index:3;background:var(--panel);box-shadow:var(--shadow)}
 header,aside{top:var(--top);height:74px;display:flex;flex-direction:column;justify-content:space-between;padding:12px 15px}
 header{left:var(--left);width:196px}
@@ -39,16 +39,7 @@ aside{right:var(--right);text-align:right;justify-content:center;gap:5px;min-wid
 #where{font-size:16px;font-weight:750}
 #score{font-size:13px;color:var(--soft)}
 #damage{inset:0;box-shadow:inset 0 0 112px 12px #c2140fc9;opacity:0;transition:opacity .23s}
-#aim,#pick{left:50%;top:50%;transform:translate(-50%,-50%);text-shadow:0 1px 4px #000;z-index:1}
-#aim{width:38px;height:38px;z-index:7;color:#fff;filter:drop-shadow(0 1px 1px #06121c) drop-shadow(0 0 1px #06121c)}
-#aim svg{overflow:visible;display:block;width:100%;height:100%}
-#aim .sight{transform-origin:center;transition:transform .09s ease-out}
-#aim.firing .sight{transform:scale(1.2)}
-#refill{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);min-width:108px;background:#0b192ade;color:#ffe5a0;font-size:12px;font-weight:750;white-space:nowrap;text-align:center;padding:6px 9px;line-height:1.25;font-variant-numeric:tabular-nums}
-#refill i{display:block;height:3px;margin-top:4px;background:#fff3}
-#refillBar{display:block;height:100%;background:#ffce6a}
-#aim.reloading .sight{opacity:.38}
-@media (pointer:coarse){#aim{width:34px;height:34px}}
+#pick{left:50%;top:50%;transform:translate(-50%,-50%);text-shadow:0 1px 4px #000;z-index:1}
 #pick{width:8px;height:8px;border:1.5px solid #152339;background:var(--gold);box-shadow:0 0 0 1px #ffffffad;transform:translate(-50%,-50%) rotate(45deg)}
 footer{left:50%;transform:translateX(-50%);width:max-content;text-align:center}
 footer{bottom:var(--bottom);display:flex;align-items:center;gap:clamp(12px,1.25vw,25px);padding:10px 15px;background:#0e1827e0;font-size:13px;color:#dbe4ef}
@@ -68,8 +59,8 @@ footer .diveKey{color:var(--gold)}
 .tag.client em{background:#f5ce8b}
 /* Touch controls. The stick's first child is the moving thumb. */
 nav{display:none;right:var(--right);bottom:var(--bottom);grid-template-columns:repeat(3,72px);grid-template-rows:44px 44px 62px;gap:6px;z-index:4}
-nav button,#sidearm{pointer-events:auto;background:#0f1d30de;border:1px solid #e1edff47;box-shadow:0 2px 6px #040c1930;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;line-height:1.15;font-size:13px}
-nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);transform:scale(.96)}
+nav button{pointer-events:auto;background:#0f1d30de;border:1px solid #e1edff47;box-shadow:0 2px 6px #040c1930;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;line-height:1.15;font-size:13px}
+nav button:active{background:var(--paper);color:var(--ink);transform:scale(.96)}
 #next{grid-area:1/1}#evade{grid-area:1/2}#jump{grid-area:1/3}
 #crouch{grid-area:2/1;font-size:12px}#view{grid-area:2/2;font-size:12px}#sit{grid-area:2/3}
 #guard{grid-area:3/1}#jab{grid-area:3/2}#special{grid-area:3/3;background:var(--gold);color:var(--ink);font-weight:800}
@@ -78,7 +69,6 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #guard{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M12 2L4 5v7q1 6 8 10 7-4 8-10V5ZM12 7v10'/%3E%3C/svg%3E")}
 #jab{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M7 18l-3-4V6l4-1 4-2 4 1 4 1v9l-3 4v3H7Z M8 5v5m4-7v7m4-6v6m4 1h-7l-1 3h4M7 18h10'/%3E%3C/svg%3E")}
 #special{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M2 13l10-3 4-4 5 1 1 5-6 3-6 6-3-3 2-4-7 3ZM3 8l8-2'/%3E%3C/svg%3E")}
-#sidearm{right:var(--right);bottom:calc(var(--bottom) + 169px);width:108px;height:44px;color:var(--gold);z-index:4}
 #sit.interact{background:var(--paper);color:var(--ink)}
 #stick{left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:106px;height:106px;pointer-events:auto;display:grid;place-items:center;border:1px solid #fffc;background:#111c3080;border-radius:50%;box-shadow:0 2px 8px #0002}
 #stick div{width:42px;height:42px;border-radius:50%;background:var(--paper);box-shadow:0 2px 9px #0003;z-index:1}
@@ -87,7 +77,7 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #stick.running div{background:var(--gold)}
 #stick.running:before{content:'달리기';position:absolute;top:-31px;padding:3px 8px;color:var(--gold);background:var(--panel);font-size:12px}
 /* Cabin display. Its dimensions are registered against the 3D panel in lift-view.js. */
-.inLift :is(#actions,#help,#turn,nav,header,aside,footer,.tag,#tip,#hit,#pick,#aim,#mission,#clubMarker,#notification){display:none}
+.inLift :is(#actions,#help,#turn,nav,header,aside,footer,.tag,#tip,#hit,#pick,#clubMarker,#notification){display:none}
 #liftPanel{position:fixed;inset:0;z-index:9;overflow:hidden;background:radial-gradient(ellipse at 61% 50%,transparent 30%,#07121947 105%)}
 #console{position:absolute;left:50%;top:50%;width:360px;height:382px;margin:-191px 0 0 -180px;transform-origin:center;isolation:isolate;padding:13px 15px;color:#f6f7f6;background:linear-gradient(110deg,#2c373f,#151e26 37%,#121d24 67%,#202c35);box-shadow:0 0 0 1px #000,inset 0 1px 2px #ffffff36,inset 0 -2px 6px #040b12}
 #console:after{content:'';position:absolute;pointer-events:none;inset:0;background:linear-gradient(122deg,#f5fbff12,#f5fbff03 26%,transparent 27%,transparent 76%,#f5fbff08)}
@@ -97,17 +87,17 @@ nav button:active,#sidearm:active{background:var(--paper);color:var(--ink);trans
 #levelReadout{grid-row:1/3;font:700 37px/1 Arial;letter-spacing:-.045em;color:#ffca71;text-shadow:0 0 12px #ffb64159;margin-right:10px;text-align:center;padding-right:3px;border-right:1px solid #ffffff21}
 h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
 #liftTitle{outline:none;grid-column:2/4;margin:0;color:#f9fcfe;font-size:18px}
-#assignment{position:absolute;top:91px;left:15px;right:15px;padding:10px 12px;border-left:3px solid var(--gold);background:#0c1925;color:white;font-size:13px;line-height:1.47;pointer-events:none}
-#assignment b{display:block;color:var(--gold);font-size:14px;margin-bottom:3px}
-#console:has(#assignment:not([hidden])) #landings [data-level="7"]{visibility:hidden}
+#assignment{position:absolute;top:89px;left:15px;right:15px;height:27px;padding:4px 9px;background:#0c1925;color:var(--gold);font-size:14px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #console:has(#assignment:not([hidden])) #landings{padding-top:31px}
-#console:has(#assignment:not([hidden])) #landings button{height:54px}
-#landings button[data-locked=yes]{opacity:.28}
-#landings button[data-level="2"]:enabled{color:var(--gold)}
+#console:has(#assignment:not([hidden])) #landings button{height:53px}
+#landings button[data-locked=yes]{opacity:.48}
+#landings button[data-locked=yes]:disabled :is(small,strong){color:#f1f6ff;--lit:#abb6bf}
+#landings button[data-next=yes]:enabled{background:linear-gradient(90deg,#efb84d24,transparent)}
+#landings button[data-next=yes]:enabled :is(span,small){color:var(--gold)}
+#landings button[data-next=yes]:enabled strong{--lit:var(--gold);color:var(--gold)}
 #landings{padding-top:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px}
 #landings button{position:relative;display:grid;grid-template-columns:74px 1fr;text-align:left;align-items:center;border:0;height:60px;grid-template-rows:1fr 1fr;background:none}
-#landings button[data-level="7"]{grid-column:1/-1;grid-template-columns:74px 1fr auto}
-#landings button[data-level="7"]:after{content:attr(data-equipment);grid-column:3;grid-row:1/3;padding-right:14px;font-weight:600;font-size:13px;color:#e5c590;white-space:nowrap}
+#landings button[data-level="7"]{grid-column:1/-1}
 #landings button:nth-child(n+2){box-shadow:inset 0 1px #fbfffa14}
 #landings strong{--lit:#afb7bd;position:relative;grid-row:1/3;justify-self:center;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;font:700 22px/1 Arial;letter-spacing:-.035em;color:#eff4f4;background:linear-gradient(135deg,#f5f8fc,#667079 42%,#d0d4d6 61%,#707883);box-shadow:0 2px 5px #0009,0 0 0 2px #050e14,inset 0 1px #fff7;isolation:isolate;transition:transform .12s,box-shadow .15s,color .15s}
 #landings strong:after{content:'';position:absolute;inset:3px;z-index:-1;border-radius:inherit;background:linear-gradient(155deg,#343f47,#1b252e);border:2px solid var(--lit);box-shadow:0 0 0 1px #16232c,inset 0 2px 6px #0204088f;transition:border-color .15s}
@@ -138,13 +128,7 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  @keyframes liftLED{50%{opacity:.35}}
  #rideReadout[data-state=moving] #rideLevel:before{animation:liftLED .59s ease-in-out infinite}
 }
-#gunChoice{background:#101c2bf7;box-shadow:0 22px 65px #02081282;border:1px solid #f4f7ff32}
-#gunChoice{position:fixed;z-index:7;bottom:16%;left:50%;transform:translateX(-50%);width:min(365px,92vw);padding:20px;text-align:center}
-#gunChoice small{font-size:13px;color:var(--gold)}
-#gunChoice h2{margin:5px 0 16px}
-#gunChoice div{display:flex;gap:6px}#gunChoice button{flex:1;min-height:45px;padding:7px}
-#draw,#retry{color:var(--ink);background:var(--gold)}
-@media(hover:hover){#gunChoice button:hover{background:#46596d;color:white}}
+#retry{color:var(--ink);background:var(--gold)}
 .gpuUnavailable> :not(#webglNotice){display:none!important}
 #webglNotice{position:fixed;inset:0;padding:7vw;display:grid;place-content:center;background:var(--ink)}
 #webglNotice p{font-size:15px;font-weight:500;line-height:1.65;color:var(--soft);max-width:430px}
@@ -164,27 +148,19 @@ h2{margin:0 0 14px;font-size:18px;letter-spacing:-.05em}
  .identity,#hp,#score{font-size:12px}
  aside{min-width:108px;gap:1px}
  #where{font-size:14px}
- #gunChoice{bottom:42%}
 }
 @media(max-width:610px){
  aside{max-width:47vw}
  #score{font-size:11px;line-height:1.1}
- #sidearm{bottom:calc(var(--bottom) + 169px);left:var(--left);width:89px}
 }
 @media(max-width:390px){
  :root{--edge:9px}
  nav{grid-template-columns:repeat(3,clamp(52px,17vw,64px));gap:4px}
  nav button,#crouch{font-size:12px}
  #stick{left:10px;bottom:18px}
- #sidearm{bottom:calc(var(--bottom) + 161px)}
-}
-@media(max-height:500px){
- #gunChoice h2{font-size:16px;margin-bottom:9px}
- #gunChoice{padding:12px;bottom:30%;max-width:43vw}
 }
 @media(max-height:540px) and (min-width:530px) and (pointer:coarse),(max-height:540px) and (min-width:530px) and (max-width:720px){
  nav{grid-template-columns:repeat(3,clamp(59px,8.4vw,74px));gap:5px;grid-template-rows:42px 42px 58px}
- #sidearm{bottom:calc(var(--bottom) + 157px);left:auto}
 
  :root{--gameKeys:calc(3 * clamp(59px,8.4vw,74px) + 10px + var(--right) + 8px);--stickEdge:calc(max(24px,env(safe-area-inset-left)) + 114px)}
 }
@@ -213,7 +189,6 @@ aside{padding:0}
 /* Dialogue. Stack live messages and objectives in one lane. */
 .notices{z-index:3;pointer-events:none;position:fixed;top:var(--top);left:50%;transform:translateX(-50%);width:min(392px,calc(100vw - 2 * (var(--left) + 206px)));display:grid;gap:7px}
 #notification{position:relative;left:50%;transform:translateX(-50%);width:100%;display:flex;gap:12px;padding:11px 15px 12px 12px;background:#f9fbfffa;color:var(--ink);box-shadow:0 4px 16px #07192c36;border-radius:15px;line-height:1.38}
-#mission{width:fit-content;max-width:100%;justify-self:center;background:var(--panel);font-size:13px;padding:8px 14px;text-align:center;text-wrap:balance;box-shadow:var(--shadow);color:var(--gold)}
 .profile{display:block;flex:0 0 44px;width:44px;height:44px;border-radius:15px;align-self:flex-start}
 .words{flex:1;min-width:0}
 .words>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
@@ -271,7 +246,7 @@ aside{padding:0}
  .notices{width:min(355px,calc(100vw - 2 * max(var(--left),var(--right)) - 350px))}
  #notification{gap:9px;padding:9px 11px}
  .profile{width:36px;height:36px;flex-basis:36px;border-radius:12px}
- #words,#speaker,#mission{font-size:13px}
+ #words,#speaker{font-size:13px}
  #drink,#healed{top:calc(var(--top) + 68px);width:152px;font-size:12px;min-height:40px}
  #drink svg{width:16px}
  .tag[data-named=yes]{padding:4px 7px;font-size:12px}
@@ -282,7 +257,6 @@ aside{padding:0}
  .prompts{bottom:calc(var(--bottom) + 173px);max-width:92vw}
  #tip{font-size:13px;padding:8px 11px}
  #hit,#streak{font-size:14px;padding:6px 10px}
- #sidearm{bottom:calc(var(--bottom) + 218px)}
 }
 @media(max-width:720px) and (min-height:541px),(max-width:529px){
  .notices{width:min(372px,calc(100vw - var(--left) - var(--right)));top:calc(var(--top) + 69px)}
@@ -290,8 +264,6 @@ aside{padding:0}
  #drink svg{width:14px}
  #contacts small{font-size:11px}
  aside{max-width:calc(100vw - var(--left) - var(--right) - 160px)}
- #sidearm{left:var(--left);width:91px;bottom:calc(var(--bottom) + 174px)}
- body:has(#sidearm:not([hidden])) .prompts{bottom:calc(var(--bottom) + 224px)}
 }
 @media(max-width:420px){
  :root{--edge:9px}
@@ -309,9 +281,8 @@ aside{padding:0}
 }
 @media(max-height:540px) and (min-width:530px) and (pointer:coarse),(max-height:540px) and (min-width:530px) and (max-width:720px){
  .prompts{left:calc((100vw + var(--stickEdge) - var(--gameKeys)) / 2);max-width:calc(100vw - var(--stickEdge) - var(--gameKeys));bottom:var(--bottom);gap:5px}
- #sidearm{bottom:calc(var(--bottom) + 157px)}
  #tip,#hit,#streak{font-size:12px;padding:6px 9px}
- #speaker,#words,#mission{font-size:12px;line-height:1.3}
+ #speaker,#words{font-size:12px;line-height:1.3}
  #notification{border-radius:12px;padding:7px 10px}
  #channel{display:none}
  .notices{width:min(320px,calc(100vw - var(--left) - var(--right) - 326px))}
@@ -469,7 +440,7 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #endCard p{margin:0 0 23px;color:#d1dce9;font-size:14px;font-weight:500;line-height:1.55}
 #restart{background:var(--gold);color:var(--ink);width:100%;height:46px;font-weight:740;border:0}
 #restart kbd{background:#12223a;color:#fff;margin-right:8px}
-:is(.falling,.finished) :is(header,aside,nav,.tag,.notices,footer,.prompts,#actions,#sidearm,#drink,#help,#edgeHint,#clubMarker,#pick,#healed,#waypoint,#aim){display:none!important}
+:is(.falling,.finished) :is(header,aside,nav,.tag,.notices,footer,.prompts,#actions,#drink,#help,#edgeHint,#clubMarker,#pick,#healed,#waypoint){display:none!important}
 @media(pointer:coarse),(max-width:720px){
  #grip{font-size:12px;gap:7px;padding:7px 10px;min-height:35px}
  #grip span:last-child,#restart kbd{display:none}
@@ -489,22 +460,15 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #homecoming h2{margin:12px 0 6px;font:italic 1000 clamp(36px,7.5vh,54px)/1.17 Pretendard,'Noto Sans KR',sans-serif;letter-spacing:-.065em}
 #homecoming p{margin:0 0 17px;font-size:16px;letter-spacing:-.035em}
 #journey{color:#e6ebf3;font-size:14px;line-height:1.65;border-top:1px solid #ffffff32;padding-top:12px}
-#bossClear{position:fixed;z-index:8;top:23%;left:50%;transform:translateX(-50%);pointer-events:none;min-width:min(338px,90vw);padding:10px 21px 12px;background:linear-gradient(105deg,transparent,#101c2bfa 18%,#101c2bfa 82%,transparent);text-align:center;color:var(--gold);font-weight:800;font-size:14px}
-#bossClear strong{display:block;font-size:clamp(20px,4.8vh,32px);line-height:1.25;color:white;font-style:italic;letter-spacing:-.045em}
 @keyframes clockOut{from{opacity:.15;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
- #homecoming:not([hidden]) article,#bossClear:not([hidden]) strong{animation:clockOut .26s ease-out both}
+ #homecoming:not([hidden]) article{animation:clockOut .26s ease-out both}
 }
 #replay{display:block;margin-top:24px;width:100%;height:46px;background:var(--gold);color:#101c2b;font-weight:800;pointer-events:auto}
-#innerThought{position:fixed;z-index:5;pointer-events:none;left:50%;bottom:max(19%,116px);transform:translateX(-50%);width:min(90vw,520px);background:linear-gradient(90deg,#0e1825f5,#172639ef);border-left:3px solid #ffc773;padding:16px 22px;color:#fff;box-shadow:0 12px 40px #0009;animation:thoughtIn .32s ease both}
-#innerThought small{display:block;color:#e6b579;font-size:12px;font-weight:650;margin-bottom:8px}
-#innerThought p{font-size:clamp(16px,2vw,21px);line-height:1.55;margin:0;font-weight:630;word-break:keep-all}
-@keyframes thoughtIn{from{opacity:0;transform:translate(-50%,9px)}to{opacity:1;transform:translate(-50%,0)}}
 #notification[data-remote=yes]{background:#f5f6eafa;border-left:4px solid #f8d34a;box-shadow:0 4px 18px #07192c66}
 #counterKeys{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 13px;font-size:12px;font-weight:650;padding:8px 9px;background:var(--hud);color:var(--paper);border-bottom:2px solid var(--gold)}
 #counterKeys strong{width:100%;text-align:center;color:#fff;font-size:14px;letter-spacing:-.025em}
 #counterKeys span{white-space:nowrap}
-@media(pointer:coarse) and (orientation:landscape){#innerThought{bottom:17%;max-width:52vw;padding:11px 16px}#innerThought p{font-size:16px}}
 #counterKeys[data-input=keys] kbd{display:inline-grid;font:inherit;background:var(--gold);border:0;color:var(--ink);margin:0 4px 0 0;padding:1px 5px}
 #counterKeys[data-input=touch] span,#counterKeys[data-input=keys] b{display:none}
 #counterKeys b{color:var(--gold);font-weight:640}
@@ -532,12 +496,9 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #objective small{display:block;color:var(--signal);font-size:clamp(12px,2.35vh,18px);font-weight:800;margin-top:4px}
 #objective:before,#objective:after{content:"";position:absolute;width:73%;height:2px;left:13.5%;background:linear-gradient(90deg,transparent,var(--signal),transparent);top:0}
 #objective:after{top:auto;bottom:0}
-#objective[data-mode=danger]{--signal:#ff9c72;background:linear-gradient(90deg,transparent,#500e0eed 15%,#350908f0 50%,#500e0eed 85%,transparent);animation:cueEnter .25s ease-out,alarm .48s ease-in-out 3}
-#objective[data-mode=danger] strong:before{content:'⚠ ';color:var(--signal)}
 #objective[data-mode=counter] strong{color:#ffda70}
 #objective[data-mode=counter] small{color:white}
 @keyframes cueEnter{from{opacity:0;translate:0 -9px;scale:1.06}to{opacity:1;translate:0;scale:1}}
-@keyframes alarm{50%{filter:brightness(1.36)}}
 @media(max-height:540px){#objective{top:32%;padding-block:5px}}
 @media(prefers-reduced-motion:reduce){#objective[data-mode]{animation:none}}
 </style><body class="prologue">
@@ -611,24 +572,14 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
 #thread p:first-of-type{margin-top:23px}
 #thread p:last-of-type{margin-bottom:28px}
 body:has(#phoneScene[open]) :is(.notices,.tag,#tip,#markerKim,#actions,#grip,#seatAction,#stick,nav,header,aside,footer){visibility:hidden}
-body[data-call=seek] #mission{background:#ffcf70;color:#142236}
 body[data-call=counter] #jab{background:#ffcf70;color:#142236;box-shadow:0 0 0 2px #fff}
 body[data-call=seek] #markerKim{display:block}
 #objective[data-mode=seek],#objective[data-mode=counter]{top:20%}
-#objective[data-mode=danger]{top:24%;padding-block:6px}
-#objective[data-mode=danger] small{display:none}
 @media(max-height:540px){
- #objective[data-mode=danger]{top:25%;padding-block:4px}
  #objective[data-mode=counter],#objective[data-mode=seek]{top:19%}
 }
 @media(orientation:portrait){
- #objective[data-mode=danger]{top:26%}
  #objective[data-mode=counter]{top:24%}
-}
-@media(max-height:410px) and (orientation:landscape){
- body:has(#objective[data-mode=danger]:not([hidden])) #notification{padding-block:4px}
- body:has(#objective[data-mode=danger]:not([hidden])) #notification .words>div{display:none}
- #objective[data-mode=danger]{top:22%}
 }
 @media(max-width:540px) and (orientation:portrait){#objective[data-mode=seek]{top:26%}}
 #markerKim{display:none;position:fixed;z-index:4;pointer-events:none;background:#ffcf70;color:#142236;padding:6px 12px;transform:translate(-50%,-100%);font-weight:800}
@@ -678,8 +629,7 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
  <button id="phoneOpen"><strong>카톡!</strong><span>김 부장님이 메시지를 보냈습니다.</span><b>카톡 눌러 열기</b></button>
  <section id="thread" hidden>
   <div><b>김 부장</b><small>오후 5시 59분</small></div>
-  <p>박 대리, 이걸 시안이라고 보냈어?</p>
-  <p>네 자리 뒤 창가에 있다. 당장 와.</p>
+  <p>박 대리, 창가로 좀 와.</p>
   <button id="goKim">김 부장 찾아가기</button>
  </section>
  <button type="button" id="skipPhone" aria-keyshortcuts="Enter"><kbd>Enter</kbd>김 부장 대화 건너뛰기</button>
@@ -702,12 +652,16 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
  </svg>
  <div class="words"><div><strong id="speaker"></strong><small id="channel"></small></div><p id="words"></p></div>
 </section>
-<div id="counterKeys" hidden><strong>김 부장을 한 대 쳐보세요.</strong>
+<div id="counterKeys" hidden><strong>김 부장과 대결</strong>
  <span><kbd>좌클릭</kbd>훅</span><span><kbd>우클릭</kbd>발차기</span><span><kbd>Space</kbd> 후 <kbd>T</kbd>회전킥</span>
  <b>훅 · 발차기 · 점프 후 회전킥</b>
 </div>
-<div id="mission" hidden></div></div>
-<section id="innerThought" hidden role="status" aria-live="polite" aria-atomic="true"><small>박 대리 · 속마음</small><p>아… 개아프네.<br>회사 다니기 진짜 싫다. 그냥 다 부숴버릴까?</p></section>
+</div>
+<section id="floorMission" role="status" aria-atomic="true" hidden>
+ <span id="missionStep"></span>
+ <span id="missionPlace"></span>
+ <strong id="missionGoal"></strong>
+</section>
 <div id="clubMarker" hidden>골프채</div>
 <button id="drink" hidden type="button"><svg width="19" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8H16V13Q16 18 11 18H8Q3 18 3 13Z M16 9H18A2.6 2.6 0 0 1 18 14H16M2 21H17M7 5L6 2M12 5L11 2"/></svg><kbd>H</kbd><span id="sipHint"></span><small id="sipValue"></small></button>
 <div id="healed" hidden role="status"></div>
@@ -779,13 +733,13 @@ header{justify-content:flex-end;gap:5px}
   </div>
  </article>
 </dialog>
-<header><button type="button" id="pauseGame" aria-haspopup="dialog" aria-label="일시정지 (P)" title="일시정지 (P)">RIFTLINGS<kbd>P</kbd></button><div class="identity">박 대리<small id="hp">100 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="음악·대화음 끄기 (M)" aria-pressed="true" aria-label="음악·대화음 끄기 (M)">
+<header><button type="button" id="pauseGame" aria-haspopup="dialog" aria-label="일시정지 (P)" title="일시정지 (P)">RIFTLINGS<kbd>P</kbd></button><div class="identity">박 대리<small id="hp">180 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="음악·대화음 끄기 (M)" aria-pressed="true" aria-label="음악·대화음 끄기 (M)">
 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path fill="currentColor" d="M3 9H7L12 5V19L7 15H3Z"/><path class="sound" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="silent" d="M16 9L22 15M16 15L22 9"/></svg>
 </button>
 </header>
 <aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button></aside>
-<div id="officeArrival" hidden role="status"><small>서울</small>샘숭숭전자 <b>3층 디자인실</b></div>
+<div id="officeArrival" hidden role="status"><small>서울</small>샘숭숭전자 <b>3층 디자인팀</b></div>
 <div id="fieldGuide" hidden>
  <div class="keys"><span>커피 회복 <b>+25</b> <kbd>H</kbd></span><span>책 · 화분 집기 <kbd>F</kbd></span><span>던지기 <kbd>좌클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
  <div class="taps"><span>커피 <b>+25 HP</b></span><span>책 · 화분 집기 → 던지기</span></div>
@@ -795,19 +749,19 @@ header{justify-content:flex-end;gap:5px}
 
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
 <button id="help" aria-label="조작법 보기" aria-haspopup="dialog" title="조작법 (I)"><kbd>I</kbd>조작법</button>
-<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>깨진 창 앞에서 좌클릭</span><b>잡은 사람 던지기</b></div><div><span>달리며 우클릭</span><b>드롭킥</b></div><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>Y · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>Space 후 T</span><b>점프 회전킥 · 다수 타격</b></div><div><span>맨손 점프 후 우클릭</span><b>공중 드롭킥</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>P</span><b>일시정지 · 계속하기</b></div><div><span>M · N</span><b>음악·대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>깨진 창 앞에서 좌클릭</span><b>잡은 사람 던지기</b></div><div><span>달리며 우클릭</span><b>드롭킥</b></div><div><span>좌클릭</span><b>훅 · 뒤통수 후려치기</b></div><div><span>연속 좌클릭</span><b>오른훅 · 어퍼컷 · 오버핸드 · 스트레이트</b></div><div><span>우클릭</span><b>발차기 · 니킥</b></div><div><span>Q</span><b>가드</b></div><div><span>Y · 우클릭 두 번</span><b>뒤돌려차기</b></div><div><span>Space 후 T</span><b>점프 회전킥 · 다수 타격</b></div><div><span>맨손 점프 후 우클릭</span><b>공중 드롭킥</b></div><div><span>제자리 점프 후 좌클릭</span><b>되돌려차기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건만 집기 · 놓기</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>H</span><b>커피 마시기</b></div><div><span>좌클릭</span><b>들고 있는 물건 던지기</b></div><div><span>우클릭</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>P</span><b>일시정지 · 계속하기</b></div><div><span>M · N</span><b>음악·대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
 <div class="bindings touchHelp"><section><h3>이동</h3><div><span>왼쪽 위 Ⅱ</span><b>일시정지</b></div><div><span>빈 화면 밀기</span><b>시점 회전</b></div><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>의자 앉기 / 웅크리기</span><b>가까운 의자에 착석 · 자세 전환</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 버튼 길게 누르기</span><b>측면 근접 모드</b></div></section>
-<section><h3>격투</h3><div><span>사람 앞에서 멱살 잡기</span><b>잡아 올리기</b></div><div><span>잡고 스틱 끝까지 밀기</span><b>빠르게 이동</b></div><div><span>내려놓기</span><b>멱살 놓기</b></div><div><span>깨진 창 앞에서 던지기</span><b>잡은 사람 던지기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>훅 두 번</span><b>오른훅 · 왼훅</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>발차기 빠르게 두 번</span><b>뒤돌려차기</b></div><div><span>공중에서 ‘점프 회전킥’</span><b>다수 타격</b></div><div><span>맨손 점프 후 드롭킥</span><b>양발 타격</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
+<section><h3>격투</h3><div><span>사람 앞에서 멱살 잡기</span><b>잡아 올리기</b></div><div><span>잡고 스틱 끝까지 밀기</span><b>빠르게 이동</b></div><div><span>내려놓기</span><b>멱살 놓기</b></div><div><span>깨진 창 앞에서 던지기</span><b>잡은 사람 던지기</b></div><div><span>달리며 발차기</span><b>드롭킥</b></div><div><span>훅 연타</span><b>오른훅 · 어퍼컷 · 오버핸드 · 스트레이트</b></div><div><span>앉은 직원 뒤에서 훅</span><b>뒤통수 후려치기</b></div><div><span>발차기 빠르게 두 번</span><b>뒤돌려차기</b></div><div><span>공중에서 ‘점프 회전킥’</span><b>다수 타격</b></div><div><span>맨손 점프 후 드롭킥</span><b>양발 타격</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
 <section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>마신 뒤 장비 복귀</b></div><div><span>던지기</span><b>시선 방향으로 투척</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
 <section><h3>골프채 · 몽둥이 · 장우산 · 대걸레</h3><div><span>골프채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>양손 풀스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>골프채 놓기</span><b>맨손으로 전환</b></div></section>
 </div>
 <p class="pcHelp">맨손으로 가까운 사람을 보고 E로 멱살을 잡으세요. Shift로 더 빠르게 이동할 수 있습니다. 깨진 창문 앞에서 좌클릭으로 던지거나 E로 놓을 수 있습니다. 창밖으로 직접 나가면 추락합니다. 문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 근처 커피를 H로 마실 수 있습니다.</p>
 <p class="touchHelp">문과 물건이 겹치면 물건 이름이 표시된 버튼을 누르세요. 골프채를 든 상태에서도 커피 버튼으로 체력을 회복할 수 있습니다.</p>
-<p>◆ 표시가 있는 상대는 층별 보스입니다. 맞기 직전에 Q나 가드를 누르면 연속 공격이 끊깁니다. 빈틈이 보이면 훅이나 발차기로 반격하세요. 3층 유 인턴은 옆으로 빠진 뒤 다시 뛰어듭니다. 빠르게 파고드는 직원은 옆으로 피하세요. 방망이나 각목을 든 직원이 쓰러지면 무기를 주울 수 있습니다.</p>
+<p>화면 위에 표시된 상대를 제압하세요. 호출이 오면 승강기에서 다음 부서의 층을 누르세요.</p>
+<p>훅 동작이 끝나기 전에 다음 훅을 누르면 4연타로 이어집니다. 오른훅이 끝난 뒤 0.5초 안에 누르면 왼훅, 달리면서 누르면 러닝 스트레이트가 나갑니다.</p>
+<p>맞기 직전에 Q나 가드를 누르면 연속 공격이 끊깁니다. 빈틈이 보이면 훅이나 발차기로 반격하세요. 빠르게 파고드는 직원은 옆으로 피하세요. 방망이나 각목을 든 직원이 쓰러지면 무기를 주울 수 있습니다.</p>
 <p>1층 첫 도착 때 비상 커피 세 잔을 받습니다. 체력이 80% 미만일 때 T나 체력바 아래의 비상 커피를 눌러 80%까지 회복하세요. 뒤돌려차기는 Y나 우클릭 두 번입니다.</p>
-<p>안내데스크에서 싸움이 길어지면 특공대 전차가 정문 왼쪽을 뚫고 들어옵니다. 기관총 사수의 연사와 중장갑 기갑병을 조심하세요. 보안팀을 제압하면 오른쪽 정문으로 빠져나갈 수 있습니다.</p>
-<p>7층 대표이사 책상 아래에 미니건이 있습니다. 화면 중앙의 흰 점을 직접 맞추세요. PC는 마우스로 조준하고 좌클릭을 길게 누르면 연사합니다. 모바일은 사격 버튼을 누른 채 밀어서 조준할 수 있습니다. 80발을 다 쓰면 3초 뒤 자동으로 채워집니다.</p>
-<p>G 또는 총 넣기로 장착을 바꿉니다. H 또는 커피 버튼을 누르면 미니건을 등에 메고 커피를 마십니다. 경찰 방패는 정면에서 열 발을 막고 깨집니다. 무장하고 정문을 나서면 특공차가 도착하고 특공대 50명이 5명씩 출동합니다. 붙잡히면 E 또는 뿌리치기를 누르세요. 1층 정문에서 걸어 나가면 새봄빌라로 향합니다. 보안팀을 제압했다면 정문 앞에서 상점가를 거쳐 솔빛아파트로 가는 길도 선택할 수 있습니다.</p>
+<p>붙잡히면 E 또는 뿌리치기를 누르세요. 마지막 대결을 마치면 1층 정문으로 나가서 집으로 돌아가세요.</p>
 </div></dialog>
 
 <div class="prompts">
@@ -823,17 +777,13 @@ header{justify-content:flex-end;gap:5px}
   <button id="switchLoot" hidden><kbd>R</kbd>바꾸기</button>
  </div>
 </div>
-<div id="aim" hidden aria-hidden="true"><svg viewBox="0 0 40 40">
- <path class="sight" fill="none" stroke="currentColor" stroke-width="2.4" d="M20 3v10m0 14v10M3 20h10m14 0h10"/>
- <circle class="point" cx="20" cy="20" r="2.25" fill="white"/>
-</svg><span id="refill" hidden><span id="refillText"></span><i><em id="refillBar"></em></i></span></div><div id="pick" hidden></div>
+<div id="pick" hidden></div>
 <nav aria-label="터치 조작">
  <div id="actionRow"><button id="crouch">앉기</button><button id="turn" hidden>뒤돌려차기</button><button hidden id="next">바꾸기</button></div>
  <button id="guard">가드</button><button id="evade">회피</button><button id="sit">사용</button>
  <button id="view" title="길게 눌러 측면 근접 모드 전환">시점</button><div id="stick" aria-label="이동과 달리기"><div></div></div>
  <button id="jump">점프</button><button id="jab">훅</button><button id="special">발차기</button>
 </nav>
-<div id="bossClear" role="status" hidden><span id="bossProgress"></span><strong id="bossResult"></strong></div>
 <section id="homecoming" role="dialog" aria-labelledby="homeTitle" hidden>
  <article><small>MISSION CLEAR　 /　<span id="homeAddress"></span></small>
  <h2 id="homeTitle">미션 클리어</h2><p>아, 집이다. 오늘은 전화 꺼야지.</p>
@@ -843,15 +793,11 @@ header{justify-content:flex-end;gap:5px}
  <div id="console">
   <div class="display"><strong id="levelReadout">3F</strong><b>NINE TOWER</b><small>EV 01</small><h2 id="liftTitle" tabindex="-1">목적층 선택</h2></div>
   <div id="landings"></div>
-  <div id="assignment" hidden><b>필수 미션　 비밀 사수</b>내가 누굴 좋아하는지 문 부장이 알아버렸다.<br>소문이 퍼지기 전에 꼭 죽여야 한다.</div>
+  <div id="assignment" hidden></div>
   <button type="button" id="closeLift"><svg viewBox="0 0 34 20" aria-hidden="true" fill="currentColor"><path d="M3 10 13 2v16ZM31 10 21 2v16ZM16 1h2v18h-2Z"/></svg>그대로 내리기<kbd>Esc</kbd></button>
  </div>
 </section>
 <div id="rideReadout" hidden role="status" aria-atomic="true"><strong id="rideLevel"></strong><span id="rideWhere"></span><small id="rideState"></small></div>
-<section id="gunChoice" hidden><small>보안팀 접근 중</small><h2>품속의 총을 꺼내시겠습니까?</h2>
- <div><button id="draw"><kbd>G</kbd>총 꺼내기</button><button id="unarmed"><kbd>X</kbd>맨손 격투</button></div>
-</section>
-<button hidden id="sidearm">총 꺼내기</button>
 <style>
 #waypoint,#dayEnd{position:fixed;z-index:3;pointer-events:none;white-space:nowrap;transform:translate(-50%,-100%);background:#0b192bec;color:#ffda83;border-top:2px solid #ffcc65;padding:6px 11px;font-size:13px;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums;box-shadow:0 7px 22px #08152a36}
 #waypoint:after{content:"";position:absolute;top:100%;left:calc(50% - 5px);border:5px solid transparent;border-top-color:#0b192bec}
@@ -925,12 +871,6 @@ header{justify-content:flex-end;gap:5px}
 #objective[data-mode]{background:linear-gradient(90deg,transparent,#061323d9 22% 78%,transparent);padding:7px 3.5vw;letter-spacing:-.045em}
 #objective[data-mode] strong{font-style:italic;font-weight:950;paint-order:stroke fill;-webkit-text-stroke:3px #121c27}
 #objective[data-mode] small{margin-top:3px;letter-spacing:-.02em}
-#objective[data-mode=danger]{background:linear-gradient(90deg,transparent,#911d0af5 21% 79%,transparent);padding:4px 4vw}
-#objective[data-mode=danger] strong{font-size:clamp(18px,min(4.25vw,4.7vh),34px)}
-#objective[data-mode=danger] strong::before{content:"/// ";letter-spacing:-.12em}
-#innerThought{background:linear-gradient(90deg,transparent,#070f1add 18% 82%,transparent);text-align:center;border:0;box-shadow:none;text-shadow:0 2px 4px #000;padding:12px 24px}
-#innerThought p{font-size:clamp(17px,2vw,26px);line-height:1.38;font-weight:780}
-#innerThought small{color:#ffd06a;font-weight:800}
 #cupWarning{position:fixed;z-index:10;pointer-events:none;top:36%;right:var(--right);background:linear-gradient(90deg,transparent,#621b12f5);border-right:4px solid #ff7948;color:white;padding:6px 10px 6px 25px;font-weight:850;font-size:clamp(14px,1.45vw,20px);text-shadow:0 2px 3px #000}
 #cupWarning b{color:#ffbd79;margin-right:5px}
 #playTip{background:linear-gradient(90deg,transparent,#0a192bea 22%);padding-left:22px;text-align:right;border-right:2px solid var(--gold)}
@@ -941,7 +881,6 @@ header{justify-content:flex-end;gap:5px}
  #notification:not([data-remote=yes]){padding:1px 0 4px}
  #notification:not([data-remote=yes]) #words{font-size:17px;margin-top:3px}
  #notification:not([data-remote=yes]) #speaker{font-size:13px}
- #innerThought{bottom:15%;padding:7px 12px;max-width:52vw}
  #cupWarning{top:calc(var(--top) + 111px)}
 }
 @media(prefers-reduced-motion:reduce){#notification:not([data-remote=yes]){animation:none}}
@@ -949,7 +888,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=34.0.1" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
+<script defer src="office.js?v=35.0.0" onerror="document.getElementById('boot').innerHTML='연결을 확인하고 새로고침해 주세요'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1016,14 +955,14 @@ body:has(:is(#drink,#healed):not([hidden])){--status-room:134px}
 #officeArrival{position:fixed;z-index:40;left:0;bottom:15%;padding:18px 7vw 22px 5vw;background:linear-gradient(90deg,#05101eeb 35%,transparent);font-size:clamp(21px,3vw,46px);letter-spacing:-.045em;font-weight:900;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none}
 #officeArrival small{display:block;color:#ffda86;font-size:.55em;letter-spacing:.2em;margin-bottom:5px}
 #officeArrival b{font-weight:500;margin-left:.22em}
-@media(prefers-reduced-motion:no-preference){#officeArrival{animation:arrive 2.24s both}}
+@media(prefers-reduced-motion:no-preference){#officeArrival{animation:arrive 1.18s both}}
 @keyframes arrive{0%{opacity:0;transform:translateX(-24px)}15%,84%{opacity:1;transform:none}100%{opacity:0}}
 #fieldGuide{position:fixed;z-index:3;right:var(--right);top:calc(var(--top) + 76px);pointer-events:none;color:white;font-size:14px;line-height:1.55;font-weight:700;letter-spacing:-.03em;text-shadow:0 1px 3px #000;text-align:right;width:min(220px,24vw)}
 #fieldGuide span{display:block;padding:2px 9px 2px 0;background:linear-gradient(90deg,transparent,#081322dc 52%);border-right:2px solid #eeb452}
 #fieldGuide kbd{margin-left:7px;color:#ffe3a0;background:none;border:0;box-shadow:none;padding:0;font:inherit}
 #fieldGuide b{color:#8bf2cd}
 #fieldGuide .taps,body:has(dialog[open]) #fieldGuide,:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable) #fieldGuide{display:none}
-body:has(#cupWarning:not([hidden]),#aim:not([hidden])) #fieldGuide{display:none}
+body:has(#cupWarning:not([hidden])) #fieldGuide{display:none}
 body #fieldGuide #playTip{position:static;max-width:100%;margin:7px 0 0 auto;font-size:13px}
 @media(pointer:coarse),(max-width:720px){
  #fieldGuide{top:calc(var(--top) + 106px);font-size:12px;width:min(180px,46vw)}
@@ -1033,7 +972,7 @@ body #fieldGuide #playTip{position:static;max-width:100%;margin:7px 0 0 auto;fon
 @media(max-height:410px){#fieldGuide{top:calc(var(--top) + 99px);line-height:1.25}}
 </style>
 <div id="secondWind" hidden role="status" aria-live="polite">
- <span>기절</span><strong>불쌍한 근로인의 힘</strong><b>체력 +50　·　잠시 무적</b>
+ <span>기절</span><strong>불쌍한 근로인의 힘</strong><b>최대 체력의 절반 회복　·　잠시 무적</b>
 </div>
 <style>
 #secondWind{position:fixed;z-index:12;inset:0;pointer-events:none;display:grid;place-items:center;align-content:center;gap:6px;background:radial-gradient(ellipse,#06091126,#03050be8);text-shadow:0 3px 8px #000;color:#fff;text-align:center;font-weight:900}
@@ -1093,8 +1032,6 @@ body .notices #notification:not([data-remote=yes])::before{
  #contacts svg{display:none}
  #where{font-size:13px;line-height:1.15;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  #score{font-size:11px;line-height:1.05;letter-spacing:-.03em}
- #refill{bottom:calc(100% + 5px);top:auto;min-width:94px;padding:4px 7px}
- #refill i{margin-top:2px}
  body #view,body #help{position:fixed;width:44px;min-height:44px;left:auto;right:calc(var(--right) + var(--floorWidth) + 4px);font-size:0;padding:0}
  body #help::before{content:'?';font:700 18px Arial}
  body #view{right:calc(var(--right) + var(--floorWidth) + 52px);font-size:12px}
@@ -1134,7 +1071,7 @@ body .notices #notification:not([data-remote=yes])::before{
  #actionRow :nth-child(1 of :not([hidden],#turn,#crouch)){margin-left:auto}
  #actionRow #drink,#actionRow #healed{font-weight:750;color:#b0ffdb;background:#0a322fd9}
  #actionRow #drink svg,#actionRow kbd{display:none}
- #actionRow #weaponAction,#actionRow #sidearm{color:var(--gold)}
+ #actionRow #weaponAction{color:var(--gold)}
  #actionRow #crouch.available{background:#12283add;color:#b9f6e0}
  #actionRow[data-state=air] #crouch,#actionRow:is([data-state=inside],[data-state=seated],[data-state=intro]) :is(#turn,#crouch,#next),
  nav:has(#actionRow:is([data-state=inside],[data-state=seated],[data-state=intro])) :is(#jab,#special,#guard,#evade,#jump),
@@ -1157,7 +1094,6 @@ body .notices #notification:not([data-remote=yes])::before{
  #actionRow #next{padding-inline:4px;min-width:45px}
  #actionRow #crouch{min-width:52px}
  #actionRow #turn{min-width:74px}
- #actionRow #sidearm{min-width:56px}
  #actionRow :is(#weaponLabel,#extraLabel){overflow-wrap:anywhere}
  body[data-call=seek] #actionRow,nav:has(#actionRow[data-state=intro]) #actionRow{display:none}
  body:has(#actionRow[data-state=intro]) #view{visibility:hidden}
@@ -1180,11 +1116,9 @@ body .notices #notification:not([data-remote=yes])::before{
   inset:0;mask:none;background:linear-gradient(90deg,transparent,#06101ee6 16% 84%,transparent)}
  body .notices #notification:not([data-remote=yes]) #words{font-size:clamp(16px,4.5vw,19px);margin-top:3px;line-height:1.21;-webkit-text-stroke:1.8px #081425}
  body .notices #notification:not([data-remote=yes]) #speaker{font-size:13px}
- .talking #mission{display:none}
  body #objective[data-mode]{top:calc(var(--top) + 93px);padding:5px 16px}
  body #objective[data-mode] strong{font-size:clamp(17px,4vw,22px)}
  body #objective[data-mode] small{font-size:12px}
- body #objective[data-mode=danger]{top:calc(var(--top) + 95px)}
  body:has(#objective:not([hidden])) #actionProgress{display:none}
  #edgeHint{z-index:2}
 }
@@ -1211,9 +1145,6 @@ body .notices #notification:not([data-remote=yes])::before{
  body .notices #notification:not([data-remote=yes]) #words{font-size:clamp(15px,2.12vw,18px)}
  body #objective[data-mode]{top:calc(var(--top) + 77px)}
 }
-@media(max-height:410px) and (min-width:530px) and (max-width:720px){
- body #objective[data-mode=danger]{top:calc(var(--top) + 91px)}
-}
 @media(max-height:450px) and (max-width:529px){
  :root{--padH:102px;--ring:88px}
  body .notices #notification:not([data-remote=yes]) #words{font-size:15px}
@@ -1233,8 +1164,6 @@ body .notices #notification:not([data-remote=yes])::before{
 #lobbyCue{position:fixed;top:var(--top);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 448px);text-align:center;z-index:5;color:#fff;background:linear-gradient(90deg,transparent,#0a182ce8 10% 90%,transparent);padding:10px 42px;pointer-events:none;word-break:keep-all;line-height:1.26}
 #lobbyCall{display:block;color:#96ffdd;font-weight:900;letter-spacing:-.04em;font-size:clamp(17px,1.6vw,23px)}
 #lobbyDetail{display:block;font-size:clamp(13px,1.2vw,17px);margin-top:3px;font-weight:750}
-#lobbyCue[data-kind=breach]{background:linear-gradient(90deg,transparent,#3a1112ed 12% 88%,transparent)}
-#lobbyCue[data-kind=breach] #lobbyCall{color:#ffcf7a}
 body:has(#reserveCoffee:not([hidden])) :is(#drink,#healed){top:calc(var(--top) + 122px)}
 body:has(#reserveCoffee:not([hidden])){--status-room:125px}
 body:has(#reserveCoffee:not([hidden])):has(:is(#drink,#healed):not([hidden])){--status-room:173px}
@@ -1265,6 +1194,51 @@ body:has(#reserveCoffee:not([hidden])):has(:is(#drink,#healed):not([hidden])){--
  #reserveCoffee{width:111px;gap:5px;font-size:12px}
  #reserveCoffee svg{width:14px}
  #lobbyCue{max-width:calc(100vw - 144px);padding:5px 13px}
+}
+/* The call and active objective share one slot. The stay-on-screen text is
+   outside the caption lane so a reaction or combo never replaces it. */
+#floorMission{
+ --tone:var(--gold);position:fixed;top:var(--top);left:50%;transform:translateX(-50%);
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 13px;
+ min-width:204px;max-width:calc(100vw - 440px);height:61px;padding:9px 17px 9px 14px;
+ z-index:4;pointer-events:none;background:#0b192bf2;border:1px solid #f4faff28;box-shadow:var(--shadow);
+ font-size:14px;line-height:1.18;white-space:nowrap
+}
+#missionStep{grid-row:1/3;align-self:stretch;display:grid;align-items:center;padding-right:13px;
+ border-right:1px solid #ffffff39;color:var(--tone);font:750 17px/1 Arial,sans-serif;letter-spacing:.02em}
+#missionPlace{color:var(--tone);font-size:13px;align-self:end}
+#missionGoal{align-self:start;font-size:16px;font-weight:750}
+#floorMission[data-stage=call]{--tone:#ffda7a}
+#floorMission[data-stage=call] #missionPlace:before{content:'';display:inline-block;width:13px;height:13px;
+ margin:0 4px -2px 0;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 4q0-2 2-2h4l2 6-3 2q2 5 7 7l2-3 6 2v4q0 2-2 2Q5 22 2 4'/%3E%3Cpath d='M13 2q9 1 9 9M13 7q4 0 4 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center/contain no-repeat}
+#floorMission[data-stage=done]{--tone:var(--mint)}
+:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable) #floorMission,
+body:has(dialog[open],#secondWind:not([hidden]),#objective:not([hidden])) #floorMission{display:none}
+body:has(#floorMission:not([hidden])) #lobbyCue{top:calc(var(--top) + 67px)}
+@media(pointer:coarse),(max-width:720px){
+ #floorMission{
+  left:calc((100vw + var(--left) - var(--right) + 36px - var(--floorWidth))/2);
+  padding:4px 10px;height:44px;min-width:164px;max-width:none;gap:1px 8px
+ }
+ #missionStep{font-size:14px;padding-right:8px}
+ #missionPlace{font-size:12px}
+ #missionGoal{font-size:13px}
+ body:has(#floorMission:not([hidden])) #lobbyCue{display:none}
+}
+@media(max-width:660px){
+ #floorMission{left:var(--left);top:calc(var(--top) + 48px);transform:none;
+  padding-inline:8px;gap:1px 7px}
+ body:has(#reserveCoffee:not([hidden])) #floorMission{
+  left:auto;right:var(--right);max-width:calc(var(--room) - 136px)}
+ body:has(#floorMission:not([hidden])){--prompt-offset:96px}
+ #missionStep{font-size:13px;padding-right:7px;letter-spacing:0}
+ #floorMission :is(#missionPlace,#missionGoal){overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:410px){
+ body:has(#reserveCoffee:not([hidden])) #floorMission{max-width:calc(var(--room) - 115px)}
+}
+@media(max-height:340px) and (max-width:660px){
+ body:has(#hit:not(:empty),#streak:not([hidden])) #actionProgress{display:none}
 }
 </style>
 </body>

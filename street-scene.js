@@ -412,11 +412,6 @@ export function* buildStreet({scene,mesh,group,oval,batch}){
   for(const [i,v] of traffic.entries()){
    const u=(i*17+t*(i%2?8.57:7.85))%102
    v.position.set(i%2?9.32:5.55,0,i%2?-49-u:-151+u)
-   // Reserve the kerb lane in front of the responding police vehicles.
-   if(scene.userData.responseLane){
-    const leave=T.MathUtils.smoothstep(v.position.z,-116,-108)
-    v.position.x+=leave*(i%2?.73:2.17)
-   }
    v.visible=abs(at.z-v.position.z)<45&&v.position.z> -140&&v.position.z< -62
   }
  }

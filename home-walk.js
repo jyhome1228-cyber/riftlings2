@@ -26,15 +26,15 @@ const rattle=['잠깐만요!','뭐야, 왜 그래요?','다들 좀 진정해요!
 function extras(){
  const base={hp:75,maxHP:75,security:false,client:false,seat:null,answered:false,met:false}
  const teens=[[-1.68,-79],[1.91,-78.6],[-1.01,-77.6],[1.36,-80.2],[-2.44,-80.48]]
- const lines=['아저씨, 만 원만 빌려줘 봐요.','지갑 좀 봅시다.','현금 없으면 송금하면 되잖아요.','형, 그냥 보내 주자.','야, 저기 경찰차 아니냐?']
+ const lines=['아저씨, 만 원만 빌려줘 봐요.','지갑 좀 봅시다.','현금 없으면 송금하면 되잖아요.','형, 그냥 보내 주자.','야, 우리 버스 왔다!']
  return teens.map(([x,z],i)=>({...base,x,z,street:'student',name:['고등학생 민수','고등학생 재호','고등학생 현우','고등학생 준혁','고등학생 동환'][i],leader:i===0,
   nickname:'삥 뜯는 무리',coat:i%2?0x303947:0x20293e,line:lines[i],answer:'아, 신고는 하지 마요! 얘들아, 가자.',label:'신고한다고 경고하기'}))
 }
-export function homeWalk({scene,p,occupants,sun,mesh,group,batch,oval}){
+export function homeWalk({scene,p,occupants,sun,mesh,group,batch,oval,exitClear=()=>true}){
  const {npcs,staff,guards,all}=occupants
  let active=false,done=false,clock=0,district,heardUntil=0,exit,neighbor=null
  const env={scene,mesh,group,batch,oval}
- function byExit(){return !active&&abs(p.pos.x)<=4.75&&p.pos.z<=-39.6}
+ function byExit(){return !active&&exitClear()&&abs(p.pos.x)<=4.75&&p.pos.z<=-39.6}
  function nearDoor(){return active&&!done&&p.hp>0&&abs(p.pos.x)<1.88&&p.pos.z<=arrival+1.86}
  function nearPerson(){
   if(!active||done||!p.hp||nearDoor())return null
@@ -52,7 +52,7 @@ export function homeWalk({scene,p,occupants,sun,mesh,group,batch,oval}){
   return neighbor
  }
  function* prepare(){
-  if(active)return false
+  if(active||!exitClear())return false
   // Keep the same player, weapon, health, joint instances, and facial rigs.
   // The walk is one-way. Indoors is behind the entrance wall so it can be
   // culled without disposing of any geometry shared with the pedestrians.
@@ -62,7 +62,6 @@ export function homeWalk({scene,p,occupants,sun,mesh,group,batch,oval}){
   for(const o of npcs){
    o.root.visible=o.floor.visible=false
    o.tag.hidden=true
-   if(o.gun)o.gun.removeFromParent()
   }
   npcs.length=guards.length=staff.length=0
   all.length=1
@@ -103,7 +102,7 @@ export function homeWalk({scene,p,occupants,sun,mesh,group,batch,oval}){
  let driver=null
  function update(dt){
   if(!active){
-   const open=guards.length>0&&!guards.some(g=>g.hp>0)
+   const open=guards.length>0&&exitClear()
    if(open&&!exit)exit=exitSigns(env)
    if(exit)exit.visible=open
    return
