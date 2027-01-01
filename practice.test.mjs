@@ -4,6 +4,7 @@ import {Group,Scene,PlaneGeometry} from 'three'
 import {contactEffects} from './contact-fx.js'
 import {practice,needsPractice,rememberPractice} from './practice.js'
 import {actor} from './combat-rig.mjs'
+import {lookRate} from './touch-pad.js'
 
 function setup(t,touch){
  const canvas=new Proxy({getImageData:()=>({data:[]}),createLinearGradient:()=>canvas,createRadialGradient:()=>canvas},{get:(o,k)=>o[k]||(()=>{})})
@@ -15,14 +16,18 @@ function setup(t,touch){
   const old=globalThis[k]
   globalThis[k]=v;t.after(()=>{if(old===undefined)delete globalThis[k];else globalThis[k]=old})
  }
- const el=()=>Object.assign(new EventTarget(),{children:[],dataset:{},classList:{add(){},remove(){}},setPointerCapture(){},closest(){return null}})
+ const el=()=>Object.assign(new EventTarget(),{children:[],dataset:{},style:{setProperty(k,v){this[k]=v}},classList:{add(){},remove(){},toggle(){}},setPointerCapture(){},closest(){return null}})
  const nodes={},get=id=>nodes[id]??=el()
- const buttons={guard:'2',punch:'03',jump:'1',kick:'1',cup:'4',drink:'5',pick:'6',throw:'7',lift:'8',toss:'9'}
+ const stick=get('drillStick'),hud=get('training')
+ stick.firstElementChild=el()
+ stick.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100})
+ const buttons={guard:'guard',punch:'punch combo',jump:'kick',kick:'kick',coffee:'coffee',
+  drink:'drink',bat:'bat',throw:'throw',monitor:'monitor',toss:'toss'}
  for(const [act,steps] of Object.entries(buttons)){
   get(act).dataset={act,steps}
   get('drillButtons').children.push(get(act))
  }
- get('drillMeter').children=Array.from({length:10},el)
+ get('drillMeter').children=Array.from({length:13},el)
  const office=new Scene(),contacts=contactEffects(office),cast=[]
  const make=(i,name,x,z,maxHP)=>{
   const a=actor(i)
@@ -36,7 +41,7 @@ function setup(t,touch){
   return a
  }
  assert.ok(needsPractice())
- practice({root:{...get('boot'),querySelector:q=>get(q.slice(1))},actor:make,contacts,cupModel:new Group(),
+ const read=practice({root:{...get('boot'),querySelector:q=>get(q.slice(1))},actor:make,contacts,cupModel:new Group(),
   renderer:{render(s,c){s.updateMatrixWorld();camera=c}},touch,reduceMotion:{matches:false},done:()=>completed++})
  function step(n=1){for(let j=0;j<n;j++)tick?.(now+=40)}
  const send=(dest,evt,props={})=>dest.dispatchEvent(Object.assign(new Event(evt),props))
@@ -44,8 +49,54 @@ function setup(t,touch){
   if(touch){
    assert.equal(get(act).hidden,false,act)
    send(get(act),'pointerdown',{pointerId:act})
-  }else if(['guard','punch','kick','throw','toss'].includes(act))send(get('training'),'mousedown',{button:['guard','throw'].includes(act)?2:0})
-  else send(window,'keydown',{code:{jump:'Space',cup:'KeyE',drink:'KeyE',pick:'KeyE',lift:'KeyF'}[act]})
+   if(act!=='guard')send(get(act),'pointerup',{pointerId:act})
+  }else if(['guard','punch','kick','throw','toss'].includes(act)){
+   const button=['guard','throw'].includes(act)?2:0
+   send(hud,'mousedown',{button})
+   if(act!=='guard')send(window,'mouseup',{button})
+  }else{
+   const code={jump:'Space',coffee:'KeyE',drink:'KeyE',bat:'KeyE',monitor:'KeyF'}[act]
+   send(window,'keydown',{code})
+   send(window,'keyup',{code})
+  }
+ }
+ // Use only game inputs. Read the player and marker to steer, without
+ // teleporting the actors or changing the active lesson.
+ function move(run=false){
+  if(touch)send(stick,'pointerdown',{pointerId:1,clientX:50,clientY:run?2:15})
+  else{
+   send(window,'keydown',{code:'KeyW'})
+   if(run)send(window,'keydown',{code:'ShiftLeft'})
+  }
+ }
+ function stop(){
+  if(touch)send(stick,'pointerup',{pointerId:1})
+  else for(const code of ['KeyW','ShiftLeft'])send(window,'keyup',{code})
+ }
+ function turn(angle){
+  const delta=angle-read().yaw
+  const change=Math.atan2(Math.sin(delta),Math.cos(delta))
+  if(touch){
+   const finger={pointerId:2,pointerType:'touch',clientX:510,clientY:250}
+   send(hud,'pointerdown',finger)
+   send(hud,'pointermove',{...finger,clientX:finger.clientX+change/lookRate(innerWidth)})
+   send(hud,'pointerup',finger)
+  }else{
+   const n=Math.ceil(Math.abs(change)/.36)
+   for(let i=0;i<n;i++)send(hud,'mousemove',{movementX:change/.003/n,movementY:0})
+  }
+  step()
+ }
+ function aim(offset=0){
+  const {x,z,target}=read()
+  turn(Math.atan2(target.x-x,z-target.z)+offset)
+ }
+ function approach(){
+  aim()
+  move()
+  for(let i=0;i<90&&read().target.distanceTo(cast[0].pos)>1;i++)step()
+  stop()
+  assert.ok(read().target.distanceTo(cast[0].pos)<=1,read().task)
  }
  function release(){if(touch)send(get('guard'),'pointerup',{pointerId:'guard'});else send(window,'mouseup',{button:2})}
  function wait(id,text){
@@ -60,15 +111,34 @@ function setup(t,touch){
   assert.equal(needsPractice(),false)
  }
  step()
- return {get,step,press,release,wait,send,end,camera,player:cast[0]}
+ return {get,step,press,release,wait,send,end,camera,player:cast[0],read,move,stop,turn,aim,approach}
 }
 
 for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers every move and restores the office',t=>{
- const {press,step,wait,release,end,player,camera,get,send}=setup(t,touch)
+ const {press,step,wait,release,end,player,camera,get,send,read,move,stop,turn,aim,approach}=setup(t,touch)
  assert.equal(needsPractice(),false)
  assert.equal(camera.fov,58)
  assert.ok(camera.position.z>player.pos.z+2.5)
- assert.equal(get('drillCount').textContent,'01 / 10')
+ assert.equal(get('drillCount').textContent,'01 / 13')
+ assert.equal(read().task,'walk')
+ const initial=read()
+ move();step(10);stop()
+ wait('drillName','시점 회전')
+ assert.ok(initial.z-read().z>.85)
+ turn(.34)
+ wait('drillName','달리기')
+ assert.ok(Math.abs(read().yaw-.34)<.01)
+ aim()
+ move();step(11);stop()
+ assert.equal(read().task,'run')
+ move(true);step(5)
+ assert.equal(player.sprinting,true)
+ stop()
+ wait('drillName','주먹')
+ assert.equal(read().range,'far')
+ press('punch')
+ assert.ok(!player.swing)
+ approach()
  press('punch')
  wait('drillName','날아차기')
  send(window,'keydown',{code:'KeyK'})
@@ -100,7 +170,20 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  wait('drillName','커피 집기')
  assert.equal(player.hp,155)
  assert.equal(get('drillKey').textContent,touch?'커피 집기':'E')
- press('cup')
+ function take(kind){
+  assert.equal(read().task,kind)
+  assert.equal(read().range,'far')
+  const origin=player.pos.clone()
+  press(kind);step(25)
+  assert.equal(read().task,kind)
+  assert.equal(read().held,'')
+  assert.equal(player.pos.distanceTo(origin),0)
+  approach()
+  assert.equal(read().range,'ready')
+  press(kind)
+  assert.equal(read().held,kind)
+ }
+ take('coffee')
  send(window,'keydown',{code:'KeyE',repeat:true})
  wait('drillName','커피 마시기')
  assert.equal(get('drillKey').textContent,touch?'커피 마시기':'E 한 번 더')
@@ -110,17 +193,29 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  press('drink')
  wait('drillName','방망이 집기')
  assert.equal(player.hp,180)
- press('pick')
+ take('bat')
  wait('drillName','방망이 던지기')
+ // A miss returns the bat to the station, never to the player's hand.
+ aim(Math.PI)
+ press('throw')
+ wait('drillName','방망이 집기')
+ assert.equal(read().held,'')
+ step(6)
+ press('bat')
+ wait('drillName','방망이 던지기')
+ aim()
+ assert.equal(read().range,'aimed')
  press('throw')
  wait('drillName','물건 집기')
- press('lift')
+ take('monitor')
  wait('drillName','물건 던지기')
  if(!touch){
   press('throw')
   step(20)
-  assert.equal(get('drillCount').textContent,'10 / 10')
+  assert.equal(get('drillCount').textContent,'13 / 13')
  }
+ aim()
+ assert.equal(read().range,'aimed')
  press('toss')
  wait('drillName','튜토리얼 완료')
  step(40)

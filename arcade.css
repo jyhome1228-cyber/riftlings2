@@ -349,7 +349,7 @@ body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10d
  #drillButtons{right:50%;transform:translateX(50%);white-space:nowrap}
 }
 @media (pointer:coarse){
- #training:is([data-step="4"],[data-step="5"],[data-step="6"],[data-step="7"],[data-step="8"],[data-step="9"]) #drillKey{display:none}
+ #training:is([data-task=coffee],[data-task=drink],[data-task=bat],[data-task=throw],[data-task=monitor],[data-task=toss]) #drillKey{display:none}
 }
 @media (min-width:480px) and (max-width:590px) and (orientation:landscape){
  #drillInfo{left:var(--pad-x);bottom:var(--pad-y);transform:none;text-align:left;max-width:calc(100vw - 195px)}
@@ -363,4 +363,77 @@ body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10d
  .drillTop{width:146px}
  .drillTag{font-size:16px;gap:8px}
  #training #skipDrill{padding-inline:12px}
+}
+
+/* Navigation in the practice room. The current target follows its place on the mat. */
+#drillMarker{
+ position:absolute;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;
+ top:max(92px,var(--focus-y));
+ --mark:#ffaf46;background:#080e1dec;border-bottom:2px solid var(--mark);
+ color:var(--mark);font-weight:850;font-size:clamp(13px,1.83dvh,18px);
+ letter-spacing:-.02em;padding:.34em .74em;font-variant-numeric:tabular-nums;
+ left:clamp(72px,var(--focus-x),calc(100% - 72px))
+}
+@media (orientation:portrait),(max-width:740px){
+ #drillMarker{top:max(132px,15% + 72px,var(--focus-y))}
+}
+#drillMarker[data-ready="1"]{--mark:#88efff}
+#drillMarker:after{
+ content:'';position:absolute;top:100%;left:50%;margin-left:-6px;
+ border:6px solid transparent;border-top:7px solid var(--mark)
+}
+#drillMarker[data-side=left]:after{top:50%;left:-1px;transform:translate(-50%,-50%) rotate(90deg)}
+#drillMarker[data-side=right]:after{top:50%;left:calc(100% + 12px);transform:translate(-50%,-50%) rotate(-90deg)}
+#drillStick{display:none}
+#training[data-range=far] #drillButtons button{opacity:.65}
+#training[data-range=ready] #drillButtons button{background:#88efff}
+#training #drillHint{word-break:keep-all}
+#training #drillKey{white-space:nowrap}
+@media(pointer:coarse),(max-width:740px){
+ #drillStick{
+  position:absolute;display:grid;place-items:center;pointer-events:auto;touch-action:none;
+  width:clamp(82px,23dvh,112px);aspect-ratio:1;
+  left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));
+  border:1.5px solid #ffffffab;border-radius:50%;box-shadow:inset 0 0 23px #09172666,0 1px 4px #0002;
+  background:#0a1b304a
+ }
+ #drillStick:after{content:'';position:absolute;inset:8%;background:linear-gradient(#fff8,#fff8) center/1px 100% no-repeat,linear-gradient(#fff8,#fff8) center/100% 1px no-repeat}
+ #drillStick i{width:40%;aspect-ratio:1;border-radius:50%;background:#fff5e4;box-shadow:0 2px 9px #0005;z-index:1;pointer-events:none}
+ #drillStick.running{border-color:#ff8a0a;box-shadow:0 0 0 3px #ff8a0a5e}
+ #drillStick.running i{background:#ff8a0a}
+ #training #drillInfo{
+  left:50%;transform:translateX(-50%);bottom:var(--pad-y);text-align:center;
+  max-width:calc(100vw - 2 * max(162px,21vw))
+ }
+ #training #drillInfo>div{justify-content:center}
+ #training #drillButtons{right:max(16px,env(safe-area-inset-right));transform:none}
+ #training[data-task=kick] #drillInfo{left:45%}
+ #training #drillButtons button{padding:0 12px;min-width:clamp(68px,9vw,96px)}
+}
+@media (max-width:740px) and (orientation:landscape){
+ #training #drillInfo{max-width:calc(100vw - 285px);left:47%}
+ #training #drillInfo>div{font-size:17px}
+ #training #drillButtons button{padding:0 9px;min-width:62px;height:46px;font-size:15px}
+ #training #drillHint{font-size:13px}
+ #training #drillCue{font-size:14px}
+}
+@media (orientation:portrait) and (pointer:coarse),(max-width:740px) and (orientation:portrait),(max-width:480px){
+ #training #drillInfo,#training[data-task=kick] #drillInfo{
+  left:50%;max-width:94vw;bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(82px,23dvh,112px) + 18px)
+ }
+ #training #drillButtons{bottom:max(20px,env(safe-area-inset-bottom))}
+ #training #drillButtons button{min-width:56px;padding:0 10px;font-size:15px;height:56px}
+ #drillMarker{font-size:12px;top:clamp(max(132px,15% + 72px),var(--focus-y),calc(100% - 225px))}
+ #drillCue{font-size:14px}
+}
+@media (max-width:300px){
+ #drillStick{width:92px}
+}
+@media (max-width:480px) and (max-height:340px){
+ #drillStick{width:68px}
+ #training #drillInfo,#training[data-task=kick] #drillInfo{bottom:90px}
+ #training #drillInfo>div{font-size:16px}
+ #training #drillHint{font-size:12px}
+ #training #drillCue{font-size:13px;top:58px}
+ #drillMarker{top:118px}
 }

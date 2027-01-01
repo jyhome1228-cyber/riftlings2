@@ -1,6 +1,10 @@
 import * as T from 'three'
 const {hypot,sin,cos,abs,max,min}=Math
 const V=T.Vector3
+export const WALK_SPEED=2.52,RUN_SPEED=6.65
+export function inPickupReach(d,along,bulky){
+ return d<=(bulky?1.84:1.57)&&(along>=-.53||d<=.92)
+}
 export function selectable(it){
  return !it.absent&&!it.broken&&!it.owner&&(!it.b||(!it.live&&it.b.velocity.lengthSquared()<.36))
 }
@@ -31,7 +35,7 @@ export function candidates(items,who,yaw,clear,available){
   const pos=it.node.position,x=pos.x-who.x,z=pos.z-who.z
   if(abs(x)>1.88||abs(z)>1.88||available&&!available(it))continue
   const d=hypot(x,z),along=(x*fx+z*fz)/max(.02,d)
-  if(d>(it.bulky?1.84:1.57)||along<-.53&&d>.92||!clear(who,pos))continue
+  if(!inPickupReach(d,along,it.bulky)||!clear(who,pos))continue
   const score=d+.67*(1-along)-(it.bulky?.31:0)+.1*abs(pos.y-.92)
   list.push({it,score})
  }

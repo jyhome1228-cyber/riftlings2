@@ -86,7 +86,7 @@ import {createPose,carryFrame} from './motion.js'
 import {createLockers} from './lockers.js'
 import {createPropFX,detailBook} from './props.js'
 import {advanceFlight,launch,rushImpulse,propImpulse,swingImpulse,allowWallTravel,wallContact,rebound,staggerToDesk,spillOver,thud} from './impulse.js'
-import {candidates,chairInTrack,selectable,bodyContact,breakableAhead,launchVelocity} from './interact.js'
+import {WALK_SPEED,RUN_SPEED,candidates,chairInTrack,selectable,bodyContact,breakableAhead,launchVelocity} from './interact.js'
 import {buildFloors,liftZ} from './floors.js'
 import {routing,insults} from './pursuit.js'
 import {approachPlan} from './approach.js'
@@ -1085,7 +1085,6 @@ function intent(){
  const y=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))-joyY
  return {x,y,moving:hypot(x,y)>.12}
 }
-const WALK_SPEED=2.52,RUN_SPEED=6.65
 const sprintKey=()=>touchRun||keys.has('ShiftLeft')||keys.has('ShiftRight')
 const taps=gestures()
 const clock=()=>max(last,performance.now())
@@ -3560,6 +3559,7 @@ if(cover){
  yield [100,'게임 준비 완료',true]
 }
 queueWarmup()
+let readPractice
 if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
  openingScreen=false
  resetInput()
@@ -3576,12 +3576,13 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
  last=performance.now()
  requestAnimationFrame(frame)
 },{guide,closeGuide:$('closeGuide'),mix:toggleMix,enabled:()=>chat.enabled,
- first:needsPractice,decline:rememberPractice,train:done=>practice({root:cover,actor,skyline,renderer,contacts,
+ first:needsPractice,decline:rememberPractice,train:done=>readPractice=practice({screenLoop,root:cover,actor,skyline,renderer,contacts,
   cupModel:items.find(it=>it.kind==='coffee').node,monitorModel:items.find(it=>it.kind==='monitor')?.node,audio,reduceMotion,touch:touchGPU,
-  done:()=>{view();done()}})}))
+  done:()=>{readPractice=null;view();done()}})}))
 
 // Read-only route diagnostics. No simulation or drawing controls.
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
+ training:readPractice?.(),
  mission:missions.index,goal:missions.current,done:missions.done,maxHP:p.maxHP,
  coffees:reserve.count,emergencySip:!!drinking?.reserve,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
  tool:p.club?.userData.profile||p.club?.userData.kind||'',stroke:p.swing?.style||'',strokeT:p.swing?.t||0,toolHits:p.swing?.trace?.hits.size||0,
