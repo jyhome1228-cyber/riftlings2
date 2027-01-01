@@ -1,10 +1,12 @@
 // Keep the office clock stopped until the user chooses Start and finishes
 // the introduction. The manual and sound switch use the same state as pause.
-export function titles(root,unlock,go,{guide,closeGuide,mix,enabled}){
+export function titles(root,unlock,go,{guide,closeGuide,mix,enabled,first,train}){
  const find=id=>root.querySelector('#'+id)
  const menu=find('titleMenu'),start=find('startGame'),skip=find('skipTitle')
  const manual=find('titleGuide'),audio=find('titleMix'),copy=root.querySelector('p')
- const buttons=[start,manual,audio]
+ const lesson=find('titlePractice')
+ const buttons=[start,lesson,manual,audio].filter(Boolean)
+ let training=false
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
  let selected=start,reading=false,leaving=false,timer
 
@@ -17,10 +19,18 @@ export function titles(root,unlock,go,{guide,closeGuide,mix,enabled}){
   audio.setAttribute('aria-pressed',String(enabled()))
   find('titleSound').textContent=enabled()?'켜짐':'꺼짐'
  }
- function begin(){
+ function launch(practice){
+  if(training||reading||guide.open)return
+  if(train&&(practice||first?.())){
+   unlock()
+   training=true
+   train(()=>{training=false;begin(true)})
+  }else begin()
+ }
+ function begin(unlocked=false){
   if(reading||guide.open)return
   reading=true
-  unlock()
+  if(!unlocked)unlock()
   root.classList.add('reading')
   skip.focus({preventScroll:true})
   copy.textContent='퇴근 1분 전.\n제발 아무도 날 부르지 마라.'
@@ -43,7 +53,7 @@ export function titles(root,unlock,go,{guide,closeGuide,mix,enabled}){
   },reduced?0:460)
  }
  function key(e){
-  if(guide.open||e.metaKey||e.ctrlKey||e.altKey)return
+  if(training||guide.open||e.metaKey||e.ctrlKey||e.altKey)return
   const code=e.code
   const confirm=['Enter','NumpadEnter','Space'].includes(code)
   const step=['ArrowDown','KeyS'].includes(code)?1:['ArrowUp','KeyW'].includes(code)?-1:0
@@ -74,7 +84,8 @@ export function titles(root,unlock,go,{guide,closeGuide,mix,enabled}){
   guide.scrollTop=0
  }
  audio.onclick=()=>{mix();syncMix()}
- start.onclick=begin
+ start.onclick=()=>launch(false)
+ if(lesson)lesson.onclick=()=>launch(true)
  skip.onclick=()=>finish(true)
  syncMix()
  find('loadingPanel').hidden=true

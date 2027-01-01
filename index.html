@@ -5,9 +5,9 @@
 <meta name="theme-color" content="#070910">
 <link rel="preload" as="image" href="riftlings-logo.webp" fetchpriority="high">
 <link rel="preload" as="image" href="office-punch.webp" fetchpriority="high">
-<link rel="stylesheet" href="arcade.css?v=compact1">
-<link rel="preload" as="style" href="battle.css?v=2">
-<link rel="preload" href="office.js?v=42.0.0" as="script" fetchpriority="high">
+<link rel="stylesheet" href="arcade.css?v=compact2">
+<link rel="preload" as="style" href="battle.css?v=3">
+<link rel="preload" href="office.js?v=43.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>리프트링스 RIFTLINGS | 회사탈출기</title>
 <meta name="description" content="회사에서 벌어지는 통쾌한 3D 액션 게임, 리프트링스 회사탈출기. PC와 모바일에서 플레이하세요.">
@@ -546,6 +546,10 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3 29 16 7 29Z" fill="currentColor" stroke="none"/></svg>
      <span>게임 시작</span>
     </button>
+    <button type="button" id="titlePractice">
+     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 2h6v4M6 12q0-6 6-6h8q6 0 6 6v13H6zM6 12h20M6 19h20M8 25v4h16v-4"/></svg>
+     <span>전투 연습</span>
+    </button>
     <button type="button" id="titleGuide" aria-haspopup="dialog">
      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 7h12q5 0 6 6l2 10q0 6-5 3l-5-5h-8l-5 5q-5 3-5-3l2-10q1-6 6-6Z"/><path d="M8 14h6m-3-3v6"/><circle cx="20" cy="15.5" r="1.5" stroke="none" fill="currentColor"/><circle cx="23.5" cy="12" r="1.5" stroke="none" fill="currentColor"/></svg>
      <span>조작법</span>
@@ -558,6 +562,26 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
    <div class="titleKeys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd>메뉴 이동<kbd>Enter</kbd>선택</div>
   </div>
  </div>
+ <section id="training" aria-label="전투 연습" hidden>
+  <div class="drillTop">
+   <div class="drillTag"><strong>전투 연습</strong><b id="drillCount">01 / 07</b></div>
+   <div id="drillMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <button id="skipDrill" type="button">건너뛰기</button>
+  <div id="drillCue" role="status"></div>
+  <div id="drillInfo" aria-live="polite">
+   <div><kbd id="drillKey"></kbd><strong id="drillName"></strong></div>
+   <span id="drillHint"></span>
+  </div>
+  <div id="drillButtons">
+   <button type="button" data-steps="23" data-act="guard">가드</button>
+   <button type="button" data-steps="03" data-act="punch">훅</button>
+   <button type="button" data-steps="1" data-act="kick">발차기</button>
+   <button type="button" data-steps="4" data-act="drink">커피 마시기</button>
+   <button type="button" data-steps="5" data-act="pick">집기</button>
+   <button type="button" data-steps="6" data-act="throw">던지기</button>
+  </div>
+ </section>
  <div class="script"><time datetime="17:59">PM 05:59</time><p aria-live="polite"></p>
   <button id="skipTitle" type="button">건너뛰기</button>
  </div>
@@ -781,7 +805,7 @@ header{justify-content:flex-end;gap:5px}
 <p>화면 위에 표시된 상대를 제압하세요. 호출이 오면 승강기에서 다음 부서의 층을 누르세요.</p>
 <p>훅 동작이 끝나기 전에 다음 훅을 누르면 4연타로 이어집니다. 오른훅이 끝난 뒤 0.5초 안에 누르면 왼훅, 달리면서 누르면 러닝 스트레이트가 나갑니다.</p>
 <p>책을 들고 앉은 직원의 옆이나 뒤로 다가가 좌클릭하거나 ‘후려치기’를 누르세요. 같은 책으로 다시 치거나 던질 수 있습니다.</p>
-<p>맞기 직전에 가드하면 피해 없이 반격할 수 있습니다. 빈틈이 보이면 훅이나 발차기로 반격하세요. 빠르게 파고드는 직원은 옆으로 피하세요. 방망이나 각목을 든 직원이 쓰러지면 무기를 주울 수 있습니다.</p>
+<p>맞기 직전에 가드하면 피해가 0이 됩니다. 즉시 좌클릭하거나 모바일 훅을 누르면 카운터펀치가 나갑니다. 김 부장 이후의 보스도 정면 공격을 막고 반격하니, 가드가 풀릴 때까지 기다리거나 옆으로 파고드세요. 빠르게 파고드는 직원은 옆으로 피하세요. 방망이나 각목을 든 직원이 쓰러지면 무기를 주울 수 있습니다.</p>
 <p>1층 첫 도착 때 비상 커피 세 잔을 받습니다. 체력이 80% 미만일 때 T나 체력바 아래의 비상 커피를 눌러 80%까지 회복하세요.</p>
 <p>붙잡히면 E 또는 뿌리치기를 누르세요. 마지막 대결을 마치면 1층 정문으로 나가서 집으로 돌아가세요.</p>
 </div></dialog>
@@ -910,7 +934,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=42.0.0" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
+<script defer src="office.js?v=43.0.0" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1260,6 +1284,6 @@ body.kickShot :is(#fieldGuide,#shortcuts){display:none}
  body.kickShot .notices #notification:not([data-remote=yes]) #words{font-size:clamp(15px,1.95vw,22px);margin-top:2px}
 }
 </style>
-<link rel="stylesheet" href="battle.css?v=2">
+<link rel="stylesheet" href="battle.css?v=3">
 </body>
 </html>

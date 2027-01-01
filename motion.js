@@ -336,6 +336,7 @@ export function createPose({p,dist,state}){
  const spin=swing?.type==='되돌려차기',raw=driving?0:swing?.t||0,hitAt=swing?.contact||(spin?.58:.43)
  const t=raw<hitAt?.43*raw/hitAt:.43+.57*(raw-hitAt)/(1-hitAt),knee=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
  const hook=swing&&!leg&&!driving&&!swing.rear&&!club
+ const counter=swing?.counter
  const rush=hook&&me&&swing.running&&swing.type?.endsWith('훅')
  const grounded=hook||leg&&!club&&(knee||swing.type==='발차기')
  const leap=!me&&fly&&swing.airborne
@@ -372,7 +373,7 @@ export function createPose({p,dist,state}){
  // Feet initiate the turn, hips lead shoulders, fist arrives at t=.43.
  // Retract before the combo handoff at .72 so the next hook starts in guard.
  const effort=timing(t)*(1-ss(t,.518,leg?.818:.734))
- const wind=bell(t,0,leg?.164:.144,.332),follow=bell(t,.407,.521,.716)
+ const wind=bell(t,0,leg?.164:.144,.332)*(counter&&hook?.26:1),follow=bell(t,.407,.521,.716)
  const hip=ss(t,leg?.117:.089,.361)*(1-ss(t,.46,leg?.86:hook?.72:.758))
  const turn=bell(t,.067,.372,.723),chamber=leg?bell(t,.014,.229,.438):0
  const transfer=down?1-ss(1.65-down,0,.167):0
@@ -380,8 +381,19 @@ export function createPose({p,dist,state}){
  // then the knees flex to catch the weight. A block instead gives way at
  // the forearms. All motion is local to the skeleton, including recovery.
  const blocked=!!o.guardedHit&&o.hit>0
- const response=down||!(o.hit>0)?1:clamp(1-o.hit/(blocked?.12:.34),0,1)
+ // A caught strike first compresses the forearms, then the ribs and
+ // finally the legs. The longer recovery survives the short hit pause.
+ // A counter drives out of that compression instead of resetting to idle.
+ const braceTime=1-clamp(o.guardImpact||0,0,1)
+ const yieldWeight=braceTime<1&&!loaded&&!seat&&!down&&!lift&&!o.roll&&!o.dodge?
+  (counter?1-ss(t,0,.31):o.swing?0:1):0
+ const force=yieldWeight*(o.guardHeavy?1.38:1)
+ const hands=force*(bell(braceTime,0,.135,.586)-.132*bell(braceTime,.49,.684,.908))
+ const ribs=force*bell(braceTime,.043,.243,.793)
+ const hips=force*bell(braceTime,.092,.384,1)
+ const response=down||!(o.hit>0)||blocked&&braceTime<1?1:clamp(1-o.hit/(blocked?.12:.34),0,1)
  const recoil=o.react==='왼훅'?-1:1
+ const receiving=o.guardSide||recoil
  const bodyBlow=o.react==='발차기'||o.react==='니킥'
  const catching=o.hit>0&&!blocked&&!seat&&!swing&&!o.swing&&!club&&!loaded&&!down&&o.hp>0&&
   !o.roll&&!o.dodge&&!squat&&!standing&&!air&&(bodyBlow||o.react==='오른훅'||o.react==='왼훅')
@@ -398,14 +410,16 @@ export function createPose({p,dist,state}){
  if(!down){o.launchStagger=stagger;o.launchReaction=r}
  // A colleague addressing the player leans in, one hand gesturing.
  // Keep the gesture separate from attack poses and their contact timing.
- const waiting=!o.director&&!seat&&!club&&!me&&!o.security&&!o.count&&!o.hit&&!swing&&!down&&!loaded&&!o.moving
+ const duelist=!me&&o.boss&&o.boss!=='ridge'
+ const defending=duelist&&elapsed<o.coverUntil&&!o.swing
+ const waiting=!defending&&!o.director&&!seat&&!club&&!me&&!o.security&&!o.count&&!o.hit&&!swing&&!down&&!loaded&&!o.moving
  o.atEase=damp(o.atEase??(waiting?1:0),waiting?1:0,13,dt)
  const relax=o.atEase*(1-gait),chat=relax*(o.time>0?1:0)
  const breathe=S(1.87*elapsed+.8*o.i),beat=S(3.05*elapsed+1.3*o.i)
  const sign=o.i%2===0?1:-1
- const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!loaded&&!down&&(swing||o.director||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
- const guard=!running&&(me?guarded&&!p.swing:o.count>0&&!(elapsed<o.quietUntil||elapsed<o.openUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
- o.block=damp(o.block||0,guard?1:0,running?28:18,dt)
+ const engaged=!running&&!seat&&!standing&&(!lift||fly&&t>.765)&&!loaded&&!down&&(swing||defending||o.director||me&&guarded||o.count&&dist(o)<2.3&&!(elapsed<o.quietUntil)||me&&elapsed<(p.combatUntil||0))
+ const guard=!running&&(me?guarded&&!p.swing:duelist?defending:o.count>0&&!(elapsed<o.quietUntil||elapsed<o.openUntil)&&!swing&&!o.security&&o.cd>.42)&&!loaded&&!seat&&!down
+ o.block=damp(o.block||0,guard?1:0,running?28:duelist?26:18,dt)
  o.stance=damp(o.stance||0,engaged?(lift?ss(t,.765,.975):1):0,running?28:13,dt)
  const sprint=swing?.running?bell(t,0,.43,hook?.759:.925):0
  const strikeGuard=leg?ss(t,0,.28)*(1-ss(t,.49,.89)):ss(t,0,.293)*(1-ss(t,.41,.73))
@@ -465,7 +479,8 @@ export function createPose({p,dist,state}){
  head.rotation.x-=.205*dash+.082*landing
  // Raise the forearms above the idle boxing pose and tuck the chin.
  // Back off the lead shoulder and yield through the knees under a block.
- const highGuard=me&&!swing&&!loaded&&!down&&!seat&&!lift&&!running?o.block:0
+ const highGuard=(me||duelist)&&!loaded&&!down&&!seat&&!lift&&!running?
+  max(o.block*(counter?1-ss(t,0,.25):swing?0:1),yieldWeight*(1-ss(braceTime,.17,.78))):0
  if(highGuard){
   body.position.y-=highGuard*(.046+.027*absorb)
   body.position.z-=highGuard*(.018+.048*absorb)
@@ -473,6 +488,21 @@ export function createPose({p,dist,state}){
   torso.rotation.y+=highGuard*.139
   head.rotation.x+=highGuard*.082
   head.rotation.y-=highGuard*.126
+ }
+ if(force){
+  body.position.z-=.051*hips
+  body.position.y-=.033*hips
+  body.position.x-=.012*receiving*hips
+  body.rotation.y+=receiving*.044*hips
+  torso.rotation.x-=.091*ribs
+  torso.rotation.y+=receiving*.075*ribs
+  torso.rotation.z+=receiving*.039*ribs
+  head.rotation.x+=.081*ribs
+  head.rotation.y-=receiving*(.053*ribs+.033*hips)
+  for(const l of limbs){
+   const give=l.j===receiving?1:.52
+   clavicle(l,.014*hands*give,-.034*ribs*give)
+  }
  }
  if(landing&&o.kickLanding&&!o.swing?.dive){
   // Catch on the non-striking side. The chest keeps travelling while
@@ -988,9 +1018,9 @@ export function createPose({p,dist,state}){
    hand.quaternion.slerp(relative.multiply(wrist),armWeight)
    fingers.rotation.z=-j*(mouse?.24:.29+tap*24)*seat
   }
-  if((o.block>.01||stance>.01)&&!loaded){
-   const v=max(o.block,stance*.94)
-   goal.set(j*(.145+.027*wind),.514+.124*o.block+.04*j,.28+.043*j)
+  if((o.block>.01||stance>.01||highGuard)&&!loaded){
+   const v=max(o.block,stance*.94,highGuard)
+   goal.set(j*(.145+.027*wind),.514+.124*max(highGuard,o.block)+.04*j,.28+.043*j)
    if(highGuard){
     goal.y+=(.079-.022*j)*highGuard
     goal.x-=j*.028*highGuard
@@ -1001,6 +1031,13 @@ export function createPose({p,dist,state}){
     goal.z-=.072*give
     goal.y+=.032*give
     goal.x-=j*.023*give
+   }
+   if(hands){
+    const give=hands*(j===receiving?1:.51)
+    goal.z-=.053*give
+    goal.y+=(o.guardHeavy?-.014:.021)*give
+    goal.x+=j*.012*give
+    hand.rotation.y-=j*.109*give
    }
    if(!leg&&active){goal.z-=.078*wind;goal.x+=j*.104*wind}
    if(hook){

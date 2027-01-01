@@ -3,6 +3,7 @@ import {contactPoint} from './contact.js'
 import {createGolfClub,equipClub} from './golf.js'
 import {weaponSwing} from './club-combat.js'
 import {tryFlyingKick} from './npc-kick.js'
+import {guardBeat} from './boss-guard.js'
 
 // Separate patterns by range. The last hit in each sequence commits the
 // fighter to a recovery in which the player can punish with an open hook.
@@ -69,14 +70,15 @@ export function duel(o,p,dt,now,d,visible,actors,face,move,navigate){
  if(!style)return
  const press=!!style.press&&o.hp<=o.maxHP*.5
  const speed=style.speed+(press?.39:0)
+ if(visible&&d<=3.2)face(o,p)
+ const busy=visible&&d<=3.2&&actors.some(k=>k!==o&&k.swing?.target===p&&!k.swing.done)
+ if(guardBeat(o,p,dt,now,d,visible,busy,navigate))return
  if(!visible||d>3.2){
   o.sequence=null;o.feintEnd=0
   navigate(o,p.pos,dt,speed)
   return
  }
- face(o,p)
  if(p.down||p.flight){o.sequence=null;o.feintEnd=0;return}
- const busy=actors.some(k=>k!==o&&k.swing?.target===p&&!k.swing.done)
  if(kind==='striker'&&!busy&&!o.sequence&&tryFlyingKick(o,p,now,d,true)){
   o.msg='일요일엔 무릎 아프다며!';o.swing.power=15;o.feintEnd=0
   o.openUntil=now+1.56

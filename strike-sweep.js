@@ -70,7 +70,7 @@ export function sweptContact(o,s,actors,clear,blocks){
  let best=null,rank=Infinity
  for(const k of actors){
   if(k===o||!k.hp||k.ally||k.friendly||k.windowFlight||k.settled||k.rest||!k.head||!k.torso)continue
-  if(s.dive&&k!==s.target)continue
+  if((s.dive||s.counter)&&k!==s.target)continue
   const x=k.pos.x-o.pos.x,z=k.pos.z-o.pos.z,d2=x*x+z*z
   if(d2>(s.leg?3.24:2.25)||x*dx+z*dz<.085||abs(x*dz-z*dx)>.94)continue
   const d=Math.sqrt(d2)

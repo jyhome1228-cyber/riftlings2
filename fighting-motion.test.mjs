@@ -1,25 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Group,Vector3 as V,Quaternion} from 'three'
+import {Vector3 as V,Quaternion} from 'three'
 import {createPose} from './motion.js'
 import {contactGap,strikePoint} from './contact.js'
 import {catchImpact,impactPose} from './impact-pose.js'
+import {createGolfClub,equipClub,leadSocket,playerGrip,playerSocket} from './golf.js'
 
-function part(parent,x=0,y=0){
- const node=new Group()
- parent?.add(node)
- node.position.set(x,y,0)
- return node
-}
-function actor(i){
- const root=part(),body=part(root),torso=part(body),head=part(torso,0,.58)
- const limbs=[-1,1].map(j=>{
-  const arm=part(torso,j*.218,.505),elbow=part(arm,0,-.31),hand=part(elbow,0,-.29)
-  const thigh=part(body,j*.108),knee=part(thigh,0,-.432)
-  return {j,arm,elbow,hand,fingers:part(hand,0,-.09),thigh,knee,shoe:part(knee,0,-.417)}
- })
- return {i,root,body,torso,head,limbs,pos:root.position,floor:part(),hp:100,hit:0,expression(){}}
-}
+import {actor} from './combat-rig.mjs'
+
 function setup(d=.695){
  const p=actor(0),target=actor(1),state={air:0,rise:0,look:0,tilt:0,elapsed:0}
  p.stance=1;p.combatUntil=6
@@ -33,7 +21,7 @@ function setup(d=.695){
   const leg=type==='발차기'||type==='니킥'
   return p.swing={type,side:type==='왼훅'?1:-1,leg,contact:.43,duration:leg?.56:.39,target,t:0,running}
  }
- return {p,target,step,start}
+ return {p,target,step,start,state}
 }
 function monitor(p,limit){
  const joints=[p.body,p.torso,p.head,...p.limbs.flatMap(l=>[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.shoe])]
@@ -201,6 +189,89 @@ test('A guarded hook leaves both feet planted through the short block',()=>{
  for(let i=0;i<=12;i++){
   k.hit=.12-i*.01;step(.01)
   for(const l of k.limbs)assert.ok(l.shoe.getWorldPosition(new V()).y<.07)
+ }
+})
+
+test('PC and captain catch the strike in the arms before the pelvis yields, then recover over planted feet',()=>{
+ for(const boss of [false,true])for(const side of [-1,1]){
+  const depths=[]
+  for(const heavy of [false,true]){
+   const {p,target,state,step}=setup()
+   const o=boss?target:p
+   if(boss)Object.assign(o,{boss:'captain',security:true,coverUntil:1})
+   else state.guarded=true
+   for(let i=0;i<30;i++)step(1/60)
+   assert.ok(o.block>.99)
+   const l=o.limbs.find(l=>l.j===side)
+   const local=part=>o.root.worldToLocal(part.getWorldPosition(new V()))
+   const hand=local(l.hand),elbow=local(l.elbow),body=o.body.position.clone()
+   const shoes=o.limbs.map(l=>local(l.shoe))
+   Object.assign(o,{guardSide:side,guardHeavy:heavy,guardedHit:true,react:heavy?'발차기':'오른훅'})
+   for(let i=0;i<=18;i++){
+    o.guardImpact=1-i/18
+    o.hit=Math.max(0,.12-i/60)
+    step(1/60)
+    if(i===3){
+     assert.ok(hand.z-local(l.hand).z>.065)
+     assert.ok(body.z-o.body.position.z<.016)
+    }
+    if(i===7){
+     assert.ok(elbow.z-local(l.elbow).z>.05)
+     assert.ok(body.y-o.body.position.y>.019)
+     depths.push(body.z-o.body.position.z)
+    }
+    o.limbs.forEach((limb,j)=>assert.ok(local(limb.shoe).distanceTo(shoes[j])<.002))
+   }
+   assert.ok(Math.abs(hand.z-local(l.hand).z)<.032)
+   assert.ok(Math.abs(body.z-o.body.position.z)<.001)
+  }
+  assert.ok(depths[0]>.04&&depths[1]>1.3*depths[0])
+ }
+})
+
+test('A timed counter leaves the high guard on a straight line and drives through the cheek at the earlier contact',()=>{
+ for(const d of [.47,.70,.94,1])for(const type of ['왼훅','오른훅']){
+  const {p,state,start,step}=setup(d)
+  state.guarded=true
+  for(let i=0;i<20;i++)step(1/60)
+  p.guardImpact=.78;p.guardHeavy=true;p.guardSide=-1
+  step(1/60)
+  const s=start(type)
+  Object.assign(s,{counter:true,duration:.31,contact:.40})
+  const check=monitor(p,.17)
+  const off=p.limbs.find(l=>l.j!==s.side)
+  let before
+  for(let i=0;i<=200;i++){
+   p.guardImpact=Math.max(0,.78-i*.31/60)
+   s.t=i/200;step(.31/200);check()
+   if(i===78)before=strikePoint(p)
+   if(i===80){
+    assert.ok(contactGap(p)<.002)
+    assert.ok(off.hand.getWorldPosition(new V()).y>1.27)
+   }
+   if(i===82)assert.ok(strikePoint(p).sub(before).z>.025)
+  }
+ }
+})
+
+test('The chairman absorbs a hit and counters with a kick without letting go of either end of his grip',()=>{
+ const {p,target:o,step}=setup(.93)
+ o.boss='chair';o.coverUntil=.9
+ const club=createGolfClub()
+ equipClub(club,o)
+ for(let i=0;i<30;i++)step(1/60)
+ assert.ok(o.block>.99)
+ for(let i=0;i<=60;i++){
+  o.guardImpact=Math.max(0,1-i/18)
+  if(i===18)o.swing={type:'발차기',side:1,target:p,leg:true,counter:true,contact:.43,duration:.55}
+  if(o.swing)o.swing.t=(i-18)/42
+  step(1/60)
+  for(const l of o.limbs){
+   const grip=club.localToWorld(new V(0,-l.j*playerGrip,0))
+   const socket=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())
+   assert.ok(socket.distanceTo(grip)<.0001)
+  }
+  if(i===36)assert.ok(o.limbs[1].shoe.getWorldPosition(new V()).y>.82)
  }
 })
 

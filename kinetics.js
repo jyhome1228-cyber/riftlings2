@@ -48,7 +48,10 @@ export function resetShoulders(o){
 // the rib cage, then the shoulder advances as the ear tucks behind it.
 // Markers are relative to the same .43 contact as the hand solver.
 export function hookChain(o,t,j,goal){
- const load=pulse(t,0,.152,.318)
+ // A counter starts with the weight already on the rear foot. Skip
+ // most of the second wind-up and drive out of the raised guard.
+ const counter=o.swing?.counter,coil=counter?.21:1
+ const load=pulse(t,0,.152,.318)*coil
  const drive=pulse(t,.097,.321,.501)
  const chest=pulse(t,.156,.394,.623)
  const follow=pulse(t,.41,.55,.751)
@@ -87,11 +90,11 @@ export function hookChain(o,t,j,goal){
  // A queued strike draws its power from the floor. Flex the knees to
  // wind up the uppercut, tip over the front leg on the overhand, and
  // advance a single shoulder on the straight. Decay before the .72 link.
- const style=punchStyle(o.swing)
+ const style=counter?'스트레이트':punchStyle(o.swing)
  // Let the stance carry the arm: sit over the driving leg first, then
  // brake over the receiving hip. Keep the chest outside the forearm's
  // folding radius, particularly when the ribs rotate across the jaw.
- const preload=pulse(t,.012,.164,.299)
+ const preload=pulse(t,.012,.164,.299)*coil
  const transfer=pulse(t,.214,.445,.647)
  const settle=pulse(t,.488,.584,.727)
  const reachRoom=1-ss(depth,.623,.872)
@@ -124,6 +127,12 @@ export function hookChain(o,t,j,goal){
   body.rotation.y+=j*.138*line
   torso.rotation.x-=.061*reach+.176*line
   torso.rotation.y+=j*(.187*reach+.163*line)
+  if(counter){
+   const step=pulse(t,.06,.386,.622)*ss(depth,.62,.925)
+   body.position.z+=.059*step
+   body.position.y-=.026*step
+   torso.rotation.x+=.043*step
+  }
  }
  const reach=pulse(t,.212,.441,.692)
  const shrug=pulse(t,.157,style==='오버핸드'?.34:.397,.55)
@@ -176,14 +185,15 @@ export function cover(o,l,t){
 // would stop the fist at precisely the frame it is meant to be fastest.
 export function arcHook(o,l,t,point){
  const {arm,elbow,hand,j,fingers}=l
- const engage=ss(t,.006,.189)*(1-ss(t,.487,.735))
+ const counter=o.swing?.counter
+ const engage=ss(t,.006,counter?.128:.189)*(1-ss(t,.487,counter?.681:.735))
  if(!engage)return
  const rotate=pulse(t,.134,.372,.58)
  const load=pulse(t,0,.188,.427)
  const retract=ss(t,.457,.607)
  const foldBack=pulse(t,.474,.595,.72)
- const strike=ss(t,.179,.413)*(1-ss(t,.496,.72))
- const style=punchStyle(o.swing)
+ const strike=ss(t,counter?.096:.179,.413)*(1-ss(t,counter?.453:.496,counter?.644:.72))
+ const style=counter?'스트레이트':punchStyle(o.swing)
  const up=style==='어퍼컷',over=style==='오버핸드',straight=style==='스트레이트'
  // Lift the fist outside its shoulder and swing inwards. The opponent
  // moves between wind-up and contact, so sample their face every frame.
@@ -195,6 +205,10 @@ export function arcHook(o,l,t,point){
   aim.x-=j*(over?.053:.219)*load
   aim.y+=(up?-.209:over?.129:0)*load
   aim.z+=(up?.094:over?.041:.026)*load
+  if(counter){
+   aim.y+=.048*load
+   aim.z+=.072*load
+  }
  }
  if(strike){
   o.root.worldToLocal(pole.copy(point))
@@ -227,6 +241,12 @@ export function arcHook(o,l,t,point){
   aim.lerp(pole,strike)
  }
  aim.sub(o.body.position).applyQuaternion(armSpace)
+ // The quick reply can follow a long kick. Ease out the last centimetres
+ // before the elbow locks, especially just after the fist crosses centre.
+ if(counter){
+  const length=aim.distanceTo(arm.position)
+  if(length>.666)aim.sub(arm.position).setLength(.666+.033*Math.tanh((length-.666)/.033)).add(arm.position)
+ }
  // The elbow leads a hook level with the cheek. Bring it under a rising
  // fist and keep it behind a straight. Fade the flare near a tight block
  // so the elbow pole never crosses the shoulder-to-hand axis.

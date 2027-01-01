@@ -25,10 +25,10 @@ test('boot: coalesce tiny tasks and paint graphics stages before enabling start'
  assert.equal(queue.length,0)
 })
 
-function setup(t,reduced=true){
+function setup(t,reduced=true,lesson={}){
  const classes=()=>{const set=new Set();return {add:s=>set.add(s),remove:s=>set.delete(s),contains:s=>set.has(s)}}
  const control=()=>({classList:classes(),focus(){this.onfocus?.()},click(){if(!this.disabled)this.onclick()},setAttribute(k,v){this[k]=v}})
- const controls=Object.fromEntries(['titleMenu','startGame','skipTitle','titleGuide','titleMix','titleSound','loadingPanel'].map(k=>[k,control()]))
+ const controls=Object.fromEntries(['titleMenu','startGame','skipTitle','titlePractice','titleGuide','titleMix','titleSound','loadingPanel'].map(k=>[k,control()]))
  controls.titleMenu.hidden=true
  const guide={open:false,scrollTop:80,showModal(){this.open=true}},closeGuide=control(),place={hidden:true}
  const state={started:0,unlocked:0,sound:true},copy={}
@@ -50,7 +50,7 @@ function setup(t,reduced=true){
   return prevented
  }
  titles(root,()=>state.unlocked++,()=>state.started++,{
-  guide,closeGuide,mix:()=>{state.sound=!state.sound},enabled:()=>state.sound
+  ...lesson,guide,closeGuide,mix:()=>{state.sound=!state.sound},enabled:()=>state.sound
  })
  return {...controls,key,guide,closeGuide,state,place,root,copy}
 }
@@ -118,4 +118,38 @@ test('Repeated start and skip inputs during reveal cannot start the office twice
  assert.equal(key('Enter'),false)
  t.mock.timers.tick(4000)
  assert.equal(state.started,1)
+})
+
+
+for(const first of [true,false])test('Only first entry starts practice automatically, and the menu can replay it (first='+first+')',t=>{
+ let leave,entries=0
+ const {key,state,startGame,skipTitle,titlePractice,root}=setup(t,true,{
+  first:()=>first,train:done=>{entries++;leave=done}
+ })
+ if(!first){
+  key('ArrowDown')
+  assert.ok(titlePractice.classList.contains('selected'))
+ }
+ key('Enter')
+ assert.equal(entries,1)
+ startGame.click()
+ assert.equal(entries,1)
+ assert.equal(key('ArrowDown'),false)
+ assert.equal(key('Enter'),false)
+ t.mock.timers.tick(4000)
+ assert.equal(state.started,0)
+ assert.ok(!root.classList.contains('reading'))
+ leave()
+ assert.ok(root.classList.contains('reading'))
+ assert.equal(state.unlocked,1)
+ skipTitle.click()
+ t.mock.timers.tick(10)
+ assert.equal(state.started,1)
+})
+test('Returning players go straight to the opening from Game Start',t=>{
+ let entries=0
+ const {key,root}=setup(t,true,{first:()=>false,train:()=>entries++})
+ key('Enter')
+ assert.equal(entries,0)
+ assert.ok(root.classList.contains('reading'))
 })
