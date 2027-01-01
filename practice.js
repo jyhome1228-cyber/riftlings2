@@ -7,7 +7,9 @@ import {createPose} from './motion.js'
 import {createTool} from './melee-weapons.js'
 import {batThrow} from './bat-throw.js'
 import {equipClub,restClub} from './golf.js'
-import {guardContact,releasePressure,isPerfect,perfectTime,returnTime,counterPunch} from './guard-contact.js'
+import {guardContact,releasePressure,isPerfect} from './guard-contact.js'
+import {punchStyle} from './punch-style.js'
+import {windup} from './agility.js'
 import {strikeFeedback} from './impact.js'
 import {sip,swallow} from './coffee.js'
 import {thud} from './impulse.js'
@@ -25,8 +27,9 @@ const lessons=[
  ['주먹','좌클릭','훅','연습 상대에게 주먹을 뻗으세요.'],
  ['날아차기','Space → 좌클릭','점프 → 날아차기','점프한 뒤 공중에서 마우스 왼쪽 버튼을 누르세요.'],
  ['가드','우클릭 유지','가드 유지','가드를 올린 채 발차기를 막으세요.'],
- ['카운터펀치','우클릭 → 좌클릭','가드 → 훅','파란 신호에 맞춰 막고 곧바로 반격하세요.'],
- ['커피 마시기','E','커피','커피 가까이에서 한 잔 마셔 체력을 회복하세요.'],
+ ['5연타','좌클릭 × 5','훅 × 5','마우스 왼쪽 버튼을 연속으로 5번 누르세요.'],
+ ['커피 집기','E','커피 집기','먼저 커피를 손에 드세요.'],
+ ['커피 마시기','E 한 번 더','커피 마시기','E를 한 번 더 눌러 체력을 회복하세요.'],
  ['방망이 집기','E','방망이 집기','발밑의 야구방망이를 집으세요.'],
  ['방망이 던지기','우클릭','던지기','방망이를 들면 가드가 던지기로 바뀝니다.'],
  ['물건 집기','F','모니터 집기','모니터를 양손으로 들어 올리세요.'],
@@ -71,8 +74,9 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
   floors:{clip:()=>1,glassAt:()=>null},rack:{drop(){bat.visible=false}},
   release:()=>thud(audio,'swish',1),land:()=>thud(audio,'wood',.52),
   hit:(victim,item)=>{impact(p,victim,'던지기',false,item);complete('던지기 적중',.9)}})
- let stage=-1,now=0,start=0,raised=-Infinity,deadline=0,guardSource=null
- let retries=0,advance=0,exitAt=0,freeze=0,drinking=false,last=0,raf,closed=false
+ let stage=-1,now=0,start=0,raised=-Infinity,guardSource=null
+ let hits=0,queued=0,chainUntil=0
+ let advance=0,exitAt=0,freeze=0,drinking=false,last=0,raf,closed=false
  const listeners=new AbortController()
  const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:listeners.signal})
  function finish(){
@@ -101,7 +105,7 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
   guardSource=null;state.guarded=false;raised=-Infinity
  }
  function select(i){
-  stage=i;start=now;advance=deadline=0;release()
+  stage=i;start=now;advance=0;release()
   hud.dataset.step=i
   const lesson=lessons[i]
   for(const [j,part] of Array.from(meter.children).entries())part.dataset.state=j<i?'done':j===i?'active':''
@@ -115,7 +119,10 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
   title.textContent=lesson[0];prompt.textContent=lesson[touch?2:1];hint.textContent=lesson[3]
   for(const b of buttons.children)b.hidden=!b.dataset.steps.includes(i)
   if(i===1&&touch)hint.textContent='점프한 뒤 공중에서 날아차기를 누르세요.'
-  if(i===3)say('주먹을 기다리세요')
+  if(i===3){
+   if(touch)hint.textContent='훅 버튼을 연속으로 5번 누르세요.'
+   say('0 / 5')
+  }
   if(i===4){
    cup.node.visible=true
    stand.visible=true
@@ -124,18 +131,34 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
    cup.start=cup.node.position.clone();cup.rot=cup.node.quaternion.clone()
    say(p.hp+' / 180 HP')
   }
-  if(i===5){stand.visible=false;restClub(bat,scene,.42,.38)}
-  if(i===7)prop.show()
+  if(i===5){
+   if(touch)hint.textContent='손에 든 커피를 마셔 체력을 회복하세요.'
+   say(p.hp+' / 180 HP')
+  }
+  if(i===6){stand.visible=false;restClub(bat,scene,.42,.38)}
+  if(i===8)prop.show()
  }
  function complete(text,delay=.61){
   if(advance)return
-  advance=now+delay;deadline=0
+  advance=now+delay
   say(text,'ok')
  }
+ function punch(link){
+  const beat=hits%4,left=beat%2===1
+  p.swing={type:left?'왼훅':'오른훅',target:coach,leg:false,side:left?1:-1,t:0,contact:.43,
+   beat,duration:.39*[1,.84,.94,1.12][beat],link:link?windup(p):null}
+ }
  function act(action,source){
-  if(closed||advance||exitAt||drinking||p.swing)return
+  if(closed||advance||exitAt||drinking)return
+  if(stage===3&&action==='punch'){
+   // Buffer rapid taps through hit stop, but never invent an extra strike.
+   if(!p.swing)punch(false)
+   else if(hits+queued+Number(!p.swing.done)<5)queued++
+   return
+  }
+  if(p.swing)return
   if(stage===0&&action==='punch'){
-   p.swing={type:'오른훅',target:coach,leg:false,side:-1,t:0,contact:.43,duration:.39}
+   punch(false)
   }else if(stage===1&&action==='jump'&&!state.air){
    state.air=.72
    say(touch?'지금 날아차기!':'지금 좌클릭!','go')
@@ -145,24 +168,25 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
    beginFlyingSide(p,state.air)
    state.air=0
    say('')
-  }else if((stage===2||stage===3)&&action==='guard'){
-   if(!guardSource&&!deadline){raised=now;state.guarded=true;guardSource=source}
-  }else if(stage===3&&action==='punch'&&now<=deadline&&deadline){
-   counterPunch(p,coach);deadline=0
-  }else if(stage===4&&action==='drink'){
-   drinking=true;state.holding=cup;p.drinkPhase=0;state.reachTime=.56
-  }else if(stage===5&&action==='pick'){
+  }else if(stage===2&&action==='guard'){
+   if(!guardSource){raised=now;state.guarded=true;guardSource=source}
+  }else if(stage===4&&action==='cup'){
+   state.holding=cup;state.reachTime=.78;thud(audio,'swish',.33)
+   select(5)
+  }else if(stage===5&&action==='drink'&&state.holding===cup){
+   drinking=true;p.drinkPhase=0
+  }else if(stage===6&&action==='pick'){
    equipClub(bat,p);complete('야구방망이 장착')
-  }else if(stage===6&&action==='throw'&&p.club){
+  }else if(stage===7&&action==='throw'&&p.club){
    flight.start(0,PI,.16)
-  }else if(stage===7&&action==='lift'){
+  }else if(stage===8&&action==='lift'){
    prop.pick();complete('모니터 들기 성공',.86)
-  }else if(stage===8&&action==='toss'){
+  }else if(stage===9&&action==='toss'){
    prop.toss()
   }
  }
  function impact(o,k,type,blocked,prop){
-  const feel=strikeFeedback(audio,type,{blocked,received:k===p,finisher:o.swing?.counter})
+  const feel=strikeFeedback(audio,type,{blocked,received:k===p,style:punchStyle(o.swing),finisher:stage===3&&hits===4})
   freeze=max(freeze,feel.stop)
   if(!reduceMotion.matches)contacts.strike(o,k,feel,prop,null,k===p)
   k.hit=blocked?.12:.34;k.guardedHit=blocked;k.react=type
@@ -174,40 +198,44 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
    const held=state.guarded
    const perfect=held&&isPerfect(now,raised)
    impact(o,p,s.type,held)
-   if(held)guardContact(p,coach,s.type,perfect)
-   if(stage===2&&held)complete('가드 성공')
-   else if(stage===3&&perfect){
-    deadline=now+returnTime
-    say(touch?'지금 훅!':'지금 좌클릭!','go')
+   if(held){
+    guardContact(p,coach,s.type,perfect)
+    complete('가드 성공')
    }else{
-    say(held?'조금 빨랐어요. 가드를 풀고 다시!':'다시 한 번!','retry')
-    retries++
+    say('다시 한 번!','retry')
     start=now+.13
    }
   }else if(contactGap(o,s)<.15){
    impact(o,k,s.type,false)
    s.landed=true
-   complete(s.counter?'카운터펀치 성공':s.leg?'날아차기 적중':'주먹 적중')
-  }else if(s.counter)start=now
+   if(stage===3){
+    hits++
+    chainUntil=now+1.33
+    if(hits===5)complete('5연타 성공!')
+    else say(hits+' / 5  ·  '+(punchStyle(s)||s.type),'go')
+   }else complete(s.leg?'날아차기 적중':'주먹 적중')
+  }
  }
  function move(o,x,z){o.pos.x+=x;o.pos.z+=z}
  function update(dt){
   state.elapsed=now+=dt
   if(advance&&now>=advance)select(stage+1)
   if(exitAt&&now>=exitAt){finish();return}
-  if(stage===3&&deadline&&now>deadline){deadline=0;start=now;retries++;say('막은 직후 바로 반격하세요')}
-  if(!advance&&(stage===2||stage===3)&&!coach.swing&&!p.swing&&!deadline&&now-start>.77){
-   const leg=stage===2
-   coach.swing={type:leg?'발차기':'왼훅',leg,side:leg?-1:1,target:p,t:0,contact:.53,duration:leg?1.21:1.28}
-   say(leg?'가드 유지':'준비')
+  if(!advance&&stage===3&&hits&&now>chainUntil&&!p.swing){
+   hits=0
+   say('0 / 5  ·  조금 더 빠르게!','retry')
+  }
+  if(!advance&&stage===2&&!coach.swing&&now-start>.77){
+   coach.swing={type:'발차기',leg:true,side:-1,target:p,t:0,contact:.53,duration:1.21}
+   say('가드 유지')
   }
   if(state.air){
    state.air=max(0,state.air-dt)
    if(!state.air)say('다시 점프한 뒤 착지 전에 공격하세요','retry')
   }
-  if(drinking){
-   if(state.reachTime>0)state.reachTime=max(0,state.reachTime-dt)
-   else p.drinkPhase=min(1,p.drinkPhase+dt/.98)
+  if(state.holding===cup)state.reachTime=max(0,state.reachTime-dt)
+  if(drinking&&!state.reachTime){
+   p.drinkPhase=min(1,p.drinkPhase+dt/.98)
    if(cup.full&&p.drinkPhase>=.52){
     const gain=sip(cup,p);swallow(audio);say('+'+gain+' HP  ·  '+p.hp+' / 180','ok')
    }
@@ -221,7 +249,7 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
    releasePressure(o,dt,move)
    const s=o.swing
    if(s?.batThrow){flight.wind(dt,pose);continue}
-   const base=(o===p?1:-1)*(stage>=5?.97:stage===1?.74:.51)
+   const base=(o===p?1:-1)*(stage>=6?.97:stage===1?.74:.51)
    if(!s&&!o.guardImpact){
     const dz=base-o.pos.z
     o.pos.z+=dz*(1-Math.exp(-dt*8))
@@ -237,30 +265,28 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
      o.pos.z+=(target-o.pos.z)*min(1,dt/((s.contact-s.t)*s.duration))
     }
     s.t=min(1,s.t+dt/s.duration)
-    if(o===coach&&stage===3&&!s.done&&(s.contact-s.t)*s.duration<=perfectTime)
-     say('지금 가드!','go')
     if(!s.done&&s.t>=s.contact){s.done=true;contact=true;s.t=s.contact}
    }
    pose(o,dt)
    if(contact)connect(o,s)
-   if(s?.t>=1)o.swing=null
+   if(o===p&&stage===3&&queued&&s?.done&&s.t>.72){
+    queued--;punch(true)
+   }else if(s?.t>=1)o.swing=null
   }
-  if(p.drinkFrame&&drinking){
+  if(p.drinkFrame&&state.holding===cup){
    cup.node.position.copy(p.drinkFrame.position)
    cup.node.quaternion.copy(p.drinkFrame.quaternion)
   }
   flight.recover(p)
   flight.step(dt)
-  if(stage>=7)prop.step(dt)
-  if(stage===6&&!advance&&!p.club&&!flight.active){restClub(bat,scene,p.pos.x,.3);equipClub(bat,p);say('다시 던져 보세요')}
+  if(stage>=8)prop.step(dt)
+  if(stage===7&&!advance&&!p.club&&!flight.active){restClub(bat,scene,p.pos.x,.3);equipClub(bat,p);say('다시 던져 보세요')}
  }
  function frame(t){
   if(closed)return
   let dt=last?min(.14,max(0,(t-last)/1000)):0
   last=t
   if(document.hidden){raf=requestAnimationFrame(frame);return}
-  // Give a struggling learner a slower demonstration, keeping the office timings.
-  if(stage===3&&retries>=2&&((coach.swing&&!coach.swing.done)||deadline))dt*=.58
   contacts.advance(dt,reduceMotion.matches)
   const held=min(freeze,dt)
   dt-=held;freeze-=held
@@ -279,15 +305,15 @@ export function practice({root,actor,skyline,renderer,contacts,cupModel,monitorM
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return
   const key=e.code
   if(key==='Escape'||key==='Enter'||key==='NumpadEnter'){e.preventDefault();finish();return}
-  const action={KeyQ:'guard',Space:'jump',KeyF:'lift',KeyE:stage===4?'drink':'pick'}[key]
+  const action={KeyQ:'guard',Space:'jump',KeyF:'lift',KeyE:stage===4?'cup':stage===5?'drink':'pick'}[key]
   if(action){e.preventDefault();act(action,key)}
  })
  on(window,'keyup',e=>release(e.code))
  on(hud,'contextmenu',e=>e.preventDefault())
  on(hud,'mousedown',e=>{
   if(e.target.closest('button'))return
-  if(e.button===2)act(stage===6?'throw':'guard','mouse')
-  else if(e.button===0)act(stage===1?'kick':stage===8?'toss':'punch','mouse')
+  if(e.button===2)act(stage===7?'throw':'guard','mouse')
+  else if(e.button===0)act(stage===1?'kick':stage===9?'toss':'punch','mouse')
  })
  on(window,'mouseup',e=>{if(e.button===2)release('mouse')})
  for(const b of buttons.children){

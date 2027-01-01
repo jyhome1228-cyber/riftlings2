@@ -17,12 +17,12 @@ function setup(t,touch){
  }
  const el=()=>Object.assign(new EventTarget(),{children:[],dataset:{},classList:{add(){},remove(){}},setPointerCapture(){},closest(){return null}})
  const nodes={},get=id=>nodes[id]??=el()
- const buttons={guard:'23',punch:'03',jump:'1',kick:'1',drink:'4',pick:'5',throw:'6',lift:'7',toss:'8'}
+ const buttons={guard:'2',punch:'03',jump:'1',kick:'1',cup:'4',drink:'5',pick:'6',throw:'7',lift:'8',toss:'9'}
  for(const [act,steps] of Object.entries(buttons)){
   get(act).dataset={act,steps}
   get('drillButtons').children.push(get(act))
  }
- get('drillMeter').children=Array.from({length:9},el)
+ get('drillMeter').children=Array.from({length:10},el)
  const office=new Scene(),contacts=contactEffects(office),cast=[]
  const make=(i,name,x,z,maxHP)=>{
   const a=actor(i)
@@ -45,7 +45,7 @@ function setup(t,touch){
    assert.equal(get(act).hidden,false,act)
    send(get(act),'pointerdown',{pointerId:act})
   }else if(['guard','punch','kick','throw','toss'].includes(act))send(get('training'),'mousedown',{button:['guard','throw'].includes(act)?2:0})
-  else send(window,'keydown',{code:{jump:'Space',drink:'KeyE',pick:'KeyE',lift:'KeyF'}[act]})
+  else send(window,'keydown',{code:{jump:'Space',cup:'KeyE',drink:'KeyE',pick:'KeyE',lift:'KeyF'}[act]})
  }
  function release(){if(touch)send(get('guard'),'pointerup',{pointerId:'guard'});else send(window,'mouseup',{button:2})}
  function wait(id,text){
@@ -68,7 +68,7 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  assert.equal(needsPractice(),false)
  assert.equal(camera.fov,58)
  assert.ok(camera.position.z>player.pos.z+2.5)
- assert.equal(get('drillCount').textContent,'01 / 09')
+ assert.equal(get('drillCount').textContent,'01 / 10')
  press('punch')
  wait('drillName','날아차기')
  send(window,'keydown',{code:'KeyK'})
@@ -85,19 +85,28 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  press('guard')
  wait('drillCue','가드 성공')
  release()
- wait('drillName','카운터펀치')
- // An early held guard cannot auto-complete the timing lesson.
- press('guard')
- wait('drillCue','조금 빨랐어요. 가드를 풀고 다시!')
- release()
- wait('drillCue','지금 가드!')
- press('guard')
- wait('drillCue',touch?'지금 훅!':'지금 좌클릭!')
+ wait('drillName','5연타')
+ assert.equal(get('guard').hidden,true)
+ // A single tap and a hold must not complete the five distinct hits.
  press('punch')
- release()
- wait('drillName','커피 마시기')
+ step(13)
+ assert.match(get('drillCue').textContent,/^1 \/ 5/)
+ step(32)
+ assert.match(get('drillCue').textContent,/^0 \/ 5/)
+ for(let i=0;i<4;i++){press('punch');step(touch?1:4)}
+ wait('drillCue','4 / 5  ·  스트레이트')
+ press('punch')
+ wait('drillCue','5연타 성공!')
+ wait('drillName','커피 집기')
  assert.equal(player.hp,155)
- assert.equal(get('drillKey').textContent,touch?'커피':'E')
+ assert.equal(get('drillKey').textContent,touch?'커피 집기':'E')
+ press('cup')
+ send(window,'keydown',{code:'KeyE',repeat:true})
+ wait('drillName','커피 마시기')
+ assert.equal(get('drillKey').textContent,touch?'커피 마시기':'E 한 번 더')
+ if(!touch)step(48)
+ assert.equal(player.hp,155)
+ assert.equal(get('drillName').textContent,'커피 마시기')
  press('drink')
  wait('drillName','방망이 집기')
  assert.equal(player.hp,180)
@@ -110,7 +119,7 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  if(!touch){
   press('throw')
   step(20)
-  assert.equal(get('drillCount').textContent,'09 / 09')
+  assert.equal(get('drillCount').textContent,'10 / 10')
  }
  press('toss')
  wait('drillName','튜토리얼 완료')

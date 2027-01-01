@@ -857,7 +857,7 @@ function comeHome(){
  $('homecoming').hidden=false
  $('replay').onclick=()=>location.reload()
 }
-function interaction(cup=readyCoffee()){
+function interaction(){
  if(ended)return 'retry'
  if(seated)return 'stand'
  if(story.locked||!p.hp||rise||floors.riding||floors.choosing)return ''
@@ -867,19 +867,18 @@ function interaction(cup=readyCoffee()){
  if(walkHome.active)return walkHome.nearDoor()?'home':walkHome.nearPerson()?'talk':''
  if(exitClear()&&p.pos.z>entrance&&walkHome.byExit())return 'street'
  if(lockers.active)return 'exit'
- if(selected&&choices.includes(selected)&&(!selectionOrigin||p.pos.distanceTo(selectionOrigin)<=.72))return selected===cup?'sip':'pick'
+ if(selected&&choices.includes(selected)&&(!selectionOrigin||p.pos.distanceTo(selectionOrigin)<=.72))return 'pick'
  if(floors.inCab&&!floors.locked)return floors.boarding?'':'lift'
  if(floors.near(p.pos))return 'door'
  if(holding?.coffee&&!holding.empty&&p.hp<p.maxHP)return 'sip'
  if(holding)return 'drop'
- if(p.club)return cup?'sip':'putClub'
+ if(p.club)return 'putClub'
  if(grabCandidate())return 'grab'
  const tool=nearWeapon(),item=nearestItem()
  if(tool&&!selected&&(tool.node.userData.kind!=='bat'||!item||p.pos.distanceTo(tool.spot)+.33<Math.hypot(p.pos.x-item.node.position.x,p.pos.z-item.node.position.z)))return 'club'
  if(current!==1&&lockers.near(p.pos))return 'hide'
- // E drinks directly from the desk. F still picks up the highlighted
- // object, and an explicit R selection or a door/grab retains priority.
- if(cup)return 'sip'
+ // E picks up a cup like any other desk item. Only the next press
+ // drinks it, even if the hand has not yet finished reaching.
  if(item)return 'pick'
  return ''
 }
@@ -1433,7 +1432,7 @@ function pick(o,it){
  thud(audio,'swish',.33)
  return true
 }
-// E takes a serving directly from a nearby desk or the cup in hand.
+// The dedicated coffee button can also drink directly from the desk.
 // Return a desk cup to precisely its old transform so it never blocks combat.
 let drinking=null,refreshUntil=0
 const reserve=coffeeReserve()
@@ -1471,14 +1470,12 @@ function coffeeNear(){
  if(p.roll||p.dodge||ended||!p.hp||story.locked||seated||rise||lockers.active||air||floors.inCab||
     floors.riding||floors.choosing||p.swing||throwTime||pendingThrow)return null
  if(holding)return holding.kind==='coffee'&&holding.full?holding:null
- // Prefer an explicitly selected cup when two desks are in reach.
- if(selected?.coffee&&selected.full&&!selected.b&&choices.includes(selected)&&selectable(selected))return selected
+ // Match the E pickup prompt when two desks are in reach.
+ const item=nearestItem()
+ if(item?.coffee&&item.full&&!item.b&&selectable(item))return item
  // Lobby cups are above the counter surface, inside its walking footprint.
  if(current===1&&!walkHome.active&&!crossed)return reachableCup(reception,p,selectable,()=>true)
  return reachableCup(items,p,selectable,canSee)
-}
-function readyCoffee(){
- return !drinking&&p.hp<p.maxHP?coffeeNear():null
 }
 function drinkCoffee(){
  if(collar.target)return
@@ -1539,7 +1536,7 @@ function advanceDrink(dt){
  }
  finishDrink(true)
 }
-function coffeeUI(touch,action,cup){
+function coffeeUI(touch,action){
  const bag=$('reserveCoffee')
  const shown=reserve.issued&&!ended&&p.hp>0&&!floors.riding&&!floors.choosing&&!seated&&!lockers.active&&!roadLoad
  hide(bag,!shown)
@@ -1559,9 +1556,12 @@ function coffeeUI(touch,action,cup){
   $('sipHint').textContent='커피'
   $('drink').disabled=true
  }else $('drink').disabled=false
+ const cup=!drinking&&p.hp<p.maxHP?coffeeNear():null
  const button=$('drink')
  button.hidden=drinking?!!drinking.reserve:!cup
- hide($('sipKey'),action!=='sip')
+ const pickup=cup&&action==='pick'&&nearestItem()===cup
+ hide($('sipKey'),!pickup&&action!=='sip')
+ hudText($('sipKey'),pickup?'E → E':'E')
  if(cup&&!button.hidden){
   const gain=min(serving,p.maxHP-p.hp)
   $('sipHint').textContent=touch?'커피':'커피 마시기'
@@ -2876,8 +2876,8 @@ function actionHints(touch,action,attacking){
 function attackBusy(){
  return !p.hp||ended||seated||rise||floors.riding||floors.choosing||drinking||throwTime
 }
-function controls(touch,area,glazing,cup){
- const action=interaction(cup),target=closest(),item=nearestItem(),door=floors.near(p.pos)
+function controls(touch,area,glazing){
+ const action=interaction(),target=closest(),item=nearestItem(),door=floors.near(p.pos)
  const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
   lift:'층 선택',sip:'커피 마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
@@ -2916,7 +2916,7 @@ function controls(touch,area,glazing,cup){
    return prefix+door.name+' · '+door.label+(glazing&&!door.open?'   |   공격으로 깨기':'')
   }
   if(drinking)return '커피 마시는 중'
-  if(action==='sip')return itemName(holding||cup,staff)+' · '+prefix+'마시기 +'+min(refill,p.maxHP-p.hp)+' HP'
+  if(action==='sip')return itemName(holding,staff)+' · '+prefix+'마시기 +'+min(refill,p.maxHP-p.hp)+' HP'
   if(action==='drop'&&isBook(holding))return holding.label+(touch?' · 후려치기 또는 던지기':' · 좌클릭 후려치기　우클릭 던지기')
   if(action==='drop')return itemName(holding,staff)+' · '+(touch?'놓기  /  던지기':'E 놓기　좌클릭 던지기')
   if(floors.inCab&&floors.locked)return '승강기 앞 지원 인력을 제압하세요'
@@ -3080,14 +3080,14 @@ function view(){
  lockers.root.visible=current!==1
  hudText($('where'),won?'우리 집':walkHome.active?walkHome.area:floors.riding?floors.level+' · 이동 중':floors.floor+'F · '+area)
  if(chainCount&&(elapsed>=chainUntil||ended||floors.riding))resetChain()
- const cup=readyCoffee(),action=controls(touch,area,glazingAhead,cup)
+ const action=controls(touch,area,glazingAhead)
  const attacking=collar.target||p.sprinting||p.swing||p.roll||p.dodge||air>0||throwTime||(!holding&&furnitureShot.active)||sprintShot.active
  if(!walkHome.active&&!ended&&!story.locked&&attacking&&!holding&&!floors.inCab&&!selected){
   if(!p.roll&&!p.dodge&&!p.swing?.club&&!p.swing?.spin&&p.swing?.type!=='날아차기'&&
      (!action||action==='pick'||action==='club'||action==='putClub'))$('tip').textContent=''
   $('clubMarker').hidden=true
  }
- coffeeUI(touch,action,cup)
+ coffeeUI(touch,action)
  actionHints(touch,action,attacking)
  ui.update()
 

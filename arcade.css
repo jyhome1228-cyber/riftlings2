@@ -349,7 +349,7 @@ body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10d
  #drillButtons{right:50%;transform:translateX(50%);white-space:nowrap}
 }
 @media (pointer:coarse){
- #training:is([data-step="4"],[data-step="5"],[data-step="6"],[data-step="7"],[data-step="8"]) #drillKey{display:none}
+ #training:is([data-step="4"],[data-step="5"],[data-step="6"],[data-step="7"],[data-step="8"],[data-step="9"]) #drillKey{display:none}
 }
 @media (min-width:480px) and (max-width:590px) and (orientation:landscape){
  #drillInfo{left:var(--pad-x);bottom:var(--pad-y);transform:none;text-align:left;max-width:calc(100vw - 195px)}

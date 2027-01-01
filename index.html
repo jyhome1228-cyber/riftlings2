@@ -5,9 +5,9 @@
 <meta name="theme-color" content="#070910">
 <link rel="preload" as="image" href="riftlings-logo.webp" fetchpriority="high">
 <link rel="preload" as="image" href="office-punch.webp" fetchpriority="high">
-<link rel="stylesheet" href="arcade.css?v=44.0.0">
+<link rel="stylesheet" href="arcade.css?v=44.1.0">
 <link rel="preload" as="style" href="battle.css?v=3">
-<link rel="preload" href="office.js?v=44.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=44.1.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>리프트링스 RIFTLINGS | 회사탈출기</title>
 <meta name="description" content="회사에서 벌어지는 통쾌한 3D 액션 게임, 리프트링스 회사탈출기. PC와 모바일에서 플레이하세요.">
@@ -572,8 +572,8 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  </dialog>
  <section id="training" aria-label="튜토리얼" hidden>
   <div class="drillTop">
-   <div class="drillTag"><strong>튜토리얼</strong><b id="drillCount">01 / 09</b></div>
-   <div id="drillMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+   <div class="drillTag"><strong>튜토리얼</strong><b id="drillCount">01 / 10</b></div>
+   <div id="drillMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
   <button id="skipDrill" type="button">건너뛰기</button>
   <div id="drillCue" role="status"></div>
@@ -582,15 +582,16 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
    <span id="drillHint"></span>
   </div>
   <div id="drillButtons">
-   <button type="button" data-steps="23" data-act="guard">가드</button>
+   <button type="button" data-steps="2" data-act="guard">가드</button>
    <button type="button" data-steps="03" data-act="punch">훅</button>
    <button type="button" data-steps="1" data-act="jump">점프</button>
    <button type="button" data-steps="1" data-act="kick">날아차기</button>
-   <button type="button" data-steps="4" data-act="drink">커피</button>
-   <button type="button" data-steps="5" data-act="pick">방망이 집기</button>
-   <button type="button" data-steps="6" data-act="throw">던지기</button>
-   <button type="button" data-steps="7" data-act="lift">모니터 집기</button>
-   <button type="button" data-steps="8" data-act="toss">던지기</button>
+   <button type="button" data-steps="4" data-act="cup">커피 집기</button>
+   <button type="button" data-steps="5" data-act="drink">커피 마시기</button>
+   <button type="button" data-steps="6" data-act="pick">방망이 집기</button>
+   <button type="button" data-steps="7" data-act="throw">던지기</button>
+   <button type="button" data-steps="8" data-act="lift">모니터 집기</button>
+   <button type="button" data-steps="9" data-act="toss">던지기</button>
   </div>
  </section>
  <div class="script"><time datetime="17:59">PM 05:59</time><p aria-live="polite"></p>
@@ -797,22 +798,22 @@ header{justify-content:flex-end;gap:5px}
 </aside>
 <div id="officeArrival" hidden role="status"><small>서울</small>샘숭숭전자 <b>3층 디자인팀</b></div>
 <div id="fieldGuide" hidden>
- <div class="keys"><span>커피 마시기 <b>+25</b> <kbd>E</kbd></span><span>의자 · 모니터 집기 <kbd>F</kbd></span><span><strong id="contextMove">가드 유지</strong> <kbd id="contextButton">우클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
- <div class="taps"><span>커피 <b>+25 HP</b></span><span id="touchMove">가드를 누르고 있으면 방어</span></div>
+ <div class="keys"><span>커피 마시기 <b>+25</b> <kbd>E → E</kbd></span><span>의자 · 모니터 집기 <kbd>F</kbd></span><span><strong id="contextMove">가드 유지</strong> <kbd id="contextButton">우클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
+ <div class="taps"><span>커피 집기 → 마시기 <b>+25 HP</b></span><span id="touchMove">가드를 누르고 있으면 방어</span></div>
  <div id="playTip" hidden></div>
 </div>
 <dialog id="directory" aria-label="박 대리의 연락처"><div id="book"></div></dialog>
 
 <footer id="shortcuts" aria-label="현재 조작"><span id="slot0" hidden><kbd id="key0"></kbd><b id="move0"></b></span><span id="slot1" hidden><kbd id="key1"></kbd><b id="move1"></b></span><span id="slot2" hidden><kbd id="key2"></kbd><b id="move2"></b></span><span id="slot3" hidden><kbd id="key3"></kbd><b id="move3"></b></span><span id="slot4" hidden><kbd id="key4"></kbd><b id="move4"></b></span></footer>
 <button id="help" aria-label="조작법 보기" aria-haspopup="dialog" title="조작법 (I)"><kbd>I</kbd>조작법</button>
-<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>좌클릭</span><b>훅</b></div><div><span>달리며 좌클릭</span><b>러닝 스트레이트</b></div><div><span>연속 좌클릭</span><b>오른훅 · 어퍼컷 · 오버핸드 · 스트레이트</b></div><div><span>맨손 우클릭 또는 Q 유지</span><b>가드</b></div><div><span>Space로 점프 후 좌클릭</span><b>한 발 날아차기</b></div><div><span>상대 뒤에서 K</span><b>뒤통수 강타</b></div><div><span>Y 또는 K 두 번</span><b>뒤돌려차기</b></div><div><span>날아차기 중 좌클릭</span><b>착지 후 훅</b></div><div><span>훅 적중 후 K</span><b>두 발 드롭킥</b></div><div><span>Space 후 T 또는 Y</span><b>점프 회전킥 · 다수 타격</b></div><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>잡고 좌클릭</span><b>내리꽂기 · 깨진 창 앞에서는 던지기</b></div><div><span>잡고 우클릭</span><b>앞으로 던지기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건 집기 · 놓기 (의자, 모니터 등)</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>커피 옆에서 E</span><b>마시기 · 최대 25 HP 회복</b></div><div><span>F로 집은 뒤 좌클릭</span><b>의자 · 모니터 던지기</b></div><div><span>책 · 다이어리 · 서류철</span><b>좌클릭 후려치기 · 우클릭 던지기</b></div><div><span>E로 방망이 집기</span><b>좌클릭 휘두르기 · 우클릭 던지기</b></div><div><span>맨손으로 K</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>골프채 · 대걸레 우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>P</span><b>일시정지 · 계속하기</b></div><div><span>M · N</span><b>음악·대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="manual"><div class="manualTop"><h2 id="guideTitle">조작법</h2><button id="pulseToggle" hidden aria-pressed="true">진동 켜짐</button><button id="closeGuide" aria-label="닫고 게임 계속하기">계속하기 ×</button></div><div class="bindings pcHelp"><section><h3>이동</h3><div><span>W A S D</span><b>이동</b></div><div><span>Shift</span><b>달리기</b></div><div><span>Space</span><b>점프</b></div><div><span>C</span><b>의자 앉기 · 일어서기</b></div><div><span>Z</span><b>웅크리기</b></div><div><span>A 또는 D 두 번</span><b>옆으로 회피</b></div><div><span>W + Space 두 번</span><b>앞구르기</b></div></section><section><h3>격투</h3><div><span>좌클릭</span><b>훅</b></div><div><span>달리며 좌클릭</span><b>러닝 스트레이트</b></div><div><span>연속 좌클릭</span><b>오른훅 · 어퍼컷 · 오버핸드 · 스트레이트</b></div><div><span>맨손 우클릭 또는 Q 유지</span><b>가드</b></div><div><span>Space로 점프 후 좌클릭</span><b>한 발 날아차기</b></div><div><span>상대 뒤에서 K</span><b>뒤통수 강타</b></div><div><span>Y 또는 K 두 번</span><b>뒤돌려차기</b></div><div><span>날아차기 중 좌클릭</span><b>착지 후 훅</b></div><div><span>훅 적중 후 K</span><b>두 발 드롭킥</b></div><div><span>Space 후 T 또는 Y</span><b>점프 회전킥 · 다수 타격</b></div><div><span>사람 앞에서 E</span><b>멱살 잡기 · 놓기</b></div><div><span>잡고 좌클릭</span><b>내리꽂기 · 깨진 창 앞에서는 던지기</b></div><div><span>잡고 우클릭</span><b>앞으로 던지기</b></div></section><section><h3>사물</h3><div><span>E</span><b>문 · 승강기 · 집기</b></div><div><span>F</span><b>물건 집기 · 놓기 (의자, 모니터 등)</b></div><div><span>U</span><b>무기만 장착 · 놓기</b></div><div><span>R</span><b>옆 물건 선택</b></div><div><span>커피 옆에서 E → E</span><b>집기 → 마시기 · 최대 25 HP 회복</b></div><div><span>F로 집은 뒤 좌클릭</span><b>의자 · 모니터 던지기</b></div><div><span>책 · 다이어리 · 서류철</span><b>좌클릭 후려치기 · 우클릭 던지기</b></div><div><span>E로 방망이 집기</span><b>좌클릭 휘두르기 · 우클릭 던지기</b></div><div><span>맨손으로 K</span><b>책상 걷어차기</b></div></section><section><h3>골프채와 시점</h3><div><span>좌클릭</span><b>양손 풀스윙</b></div><div><span>Q + 좌클릭</span><b>내려찍기</b></div><div><span>골프채 · 대걸레 우클릭</span><b>바깥 스윙</b></div><div><span>V · B</span><b>거리 · 측면 시점</b></div><div><span>P</span><b>일시정지 · 계속하기</b></div><div><span>M · N</span><b>음악·대화음 · 연락처</b></div><div><span>Esc</span><b>마우스 해제</b></div></section></div>
 <div class="bindings touchHelp"><section><h3>이동</h3><div><span>왼쪽 위 Ⅱ</span><b>일시정지</b></div><div><span>빈 화면 밀기</span><b>시점 회전</b></div><div><span>스틱 끝까지 밀기</span><b>달리기</b></div><div><span>의자 앉기 / 웅크리기</span><b>가까운 의자에 착석 · 자세 전환</b></div><div><span>스틱 좌우 + 회피</span><b>옆으로 회피</b></div><div><span>전진 + 점프 두 번</span><b>앞구르기</b></div><div><span>시점 버튼 길게 누르기</span><b>측면 근접 모드</b></div></section>
 <section><h3>격투</h3><div><span>사람 앞에서 멱살 잡기</span><b>잡아 올리기</b></div><div><span>잡고 스틱 끝까지 밀기</span><b>빠르게 이동</b></div><div><span>내려놓기</span><b>멱살 놓기</b></div><div><span>잡고 내리꽂기</span><b>바닥에 메치기</b></div><div><span>잡고 던지기</span><b>앞으로 던지기</b></div><div><span>달리며 발차기</span><b>한 발 날아차기</b></div><div><span>날아차기 중 훅</span><b>착지 후 훅</b></div><div><span>훅 적중 후 발차기</span><b>두 발 드롭킥</b></div><div><span>훅 연타</span><b>오른훅 · 어퍼컷 · 오버핸드 · 스트레이트</b></div><div><span>맨손으로 상대 뒤에서 뒤통수</span><b>앉거나 선 상대 강타</b></div><div><span>발차기 빠르게 두 번</span><b>뒤돌려차기</b></div><div><span>공중에서 ‘점프 회전킥’</span><b>다수 타격</b></div><div><span>점프 후 날아차기</span><b>한 발 날아차기</b></div><div><span>제자리 점프 후 훅</span><b>되돌려차기</b></div></section>
-<section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피</span><b>최대 25 HP 회복 후 장비 복귀</b></div><div><span>책 · 다이어리 · 서류철</span><b>후려치기 또는 던지기</b></div><div><span>방망이</span><b>스윙 또는 던지기</b></div><div><span>집기 후 던지기</span><b>의자 · 모니터를 보는 방향으로 던지기</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
+<section><h3>사물</h3><div><span>문 열기 · 닫기</span><b>가까운 문 조작</b></div><div><span>의자 집기</span><b>문 앞에서 의자 집기</b></div><div><span>바꾸기</span><b>옆 물건 선택</b></div><div><span>커피 집기 → 커피 마시기</span><b>최대 25 HP 회복</b></div><div><span>책 · 다이어리 · 서류철</span><b>후려치기 또는 던지기</b></div><div><span>방망이</span><b>스윙 또는 던지기</b></div><div><span>집기 후 던지기</span><b>의자 · 모니터를 보는 방향으로 던지기</b></div><div><span>발차기 두 번</span><b>책상 부수기</b></div></section>
 <section><h3>골프채 · 몽둥이 · 장우산 · 대걸레</h3><div><span>골프채 집기</span><b>양손에 장착</b></div><div><span>스윙</span><b>양손 풀스윙</b></div><div><span>가드 + 스윙</span><b>내려찍기</b></div><div><span>바깥 스윙</span><b>안에서 밖으로 휘두르기</b></div><div><span>골프채 놓기</span><b>맨손으로 전환</b></div></section>
 </div>
-<p class="pcHelp">맨손으로 가까운 사람을 보고 E로 멱살을 잡으세요. Shift로 더 빠르게 이동할 수 있습니다. 좌클릭으로 내리꽂고 우클릭으로 던지세요. E로 놓을 수 있습니다. 깨진 창 앞에서는 좌클릭으로도 던집니다. 창밖으로 직접 나가면 추락합니다. 문과 의자가 겹치면 F로 의자를 집으세요. 골프채를 들고 있어도 커피 옆에서 E를 누르면 마신 뒤 다시 골프채를 잡습니다. 다른 동작이 표시되면 커피 버튼을 누르세요.</p>
-<p class="touchHelp">문과 물건이 겹치면 물건 이름이 표시된 버튼을 누르세요. 골프채를 든 상태에서도 커피 버튼으로 체력을 회복할 수 있습니다.</p>
+<p class="pcHelp">맨손으로 가까운 사람을 보고 E로 멱살을 잡으세요. Shift로 더 빠르게 이동할 수 있습니다. 좌클릭으로 내리꽂고 우클릭으로 던지세요. E로 놓을 수 있습니다. 깨진 창 앞에서는 좌클릭으로도 던집니다. 창밖으로 직접 나가면 추락합니다. 문과 의자가 겹치면 F로 의자를 집으세요. 커피가 보이면 E로 집고 E를 한 번 더 눌러 마시세요. 다른 물건이 표시되면 R로 커피를 고르세요. 골프채를 든 채 커피 버튼을 누르면 마신 뒤 다시 골프채를 잡습니다.</p>
+<p class="touchHelp">물건이 겹치면 바꾸기로 커피를 고르세요. 커피 집기를 누른 뒤 같은 위치의 커피 마시기를 누르세요. 별도 커피 버튼으로는 골프채를 들고도 바로 마실 수 있습니다.</p>
 <p>화면 위에 표시된 상대를 제압하세요. 호출이 오면 승강기에서 다음 부서의 층을 누르세요.</p>
 <p>훅 동작이 끝나기 전에 다음 훅을 누르면 4연타로 이어집니다. 오른훅이 끝난 뒤 0.5초 안에 누르면 왼훅, 달리면서 누르면 러닝 스트레이트가 나갑니다.</p>
 <p>책을 들고 앉은 직원의 옆이나 뒤로 다가가 좌클릭하거나 ‘후려치기’를 누르세요. 같은 책으로 다시 치거나 던질 수 있습니다.</p>
@@ -945,7 +946,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=44.0.0" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
+<script defer src="office.js?v=44.1.0" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}

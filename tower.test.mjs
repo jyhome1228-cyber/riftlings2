@@ -111,7 +111,7 @@ test('E handles a floor drop, re-grip, both door directions and ordinary objects
  walk(false);until(s=>!s.floors.near(p.pos)&&!s.floors.inCab&&s.p.pos.z> -6.45);stop()
  use();step()
  assert.ok(!p.club)
- // Continue past the first coffee cup. E on hot coffee means drink,
+ // Continue past the first coffee cup. A second E would drink it,
  // so exercise the ordinary pickup/drop path with another nearby prop.
  walk(false);until(s=>s.action==='pick'&&!byId('tip').textContent.includes('커피'));stop()
  tap('KeyR');step()
@@ -346,24 +346,33 @@ test('Full touch sprint opens with a single-foot kick on hit and miss, with no s
  assert.ok(camera.quaternion.angleTo(heading)<1e-6)
 })
 
-test('One E press drinks the named desk coffee and removes the cup',()=>{
- const {counter,state,walk,stop,use,step,until,tap,byId}=session(false)
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | E selects named coffee, second press drinks once and removes the cup',()=>{
+ const {counter,state,walk,stop,use,step,until,tap,byId}=session(mobile)
  counter();state().lookDownAisle()
  state().p.pos.x=-.63
  walk(true)
  until(s=>s.p.pos.z<-.78);stop()
- state().p.hp-=6
+ state().p.hp-=6;step()
  for(let i=0;i<8&&!byId('tip').textContent.includes('커피');i++){
-  tap('KeyR');step()
+  if(mobile)byId('next').onpointerdown()
+  else tap('KeyR')
+  step()
  }
  assert.match(byId('tip').textContent,/의 커피/)
- assert.equal(state().action,'sip')
+ assert.equal(state().action,'pick')
  assert.equal(byId('sipKey').hidden,false)
- use();step(25)
+ if(mobile)assert.equal(byId('sit').textContent,'커피 집기')
+ else assert.equal(byId('sipKey').textContent,'E → E')
+ use();step(mobile?1:54)
  const cup=state().holding
- assert.ok(cup.coffee)
+ assert.ok(cup.coffee&&cup.full&&!state().drinking)
+ assert.equal(state().p.hp,174)
+ assert.equal(state().action,'sip')
+ if(mobile)assert.equal(byId('sit').textContent,'커피 마시기')
+ else assert.equal(byId('sipKey').textContent,'E')
+ use()
  assert.equal(state().drinking.cup,cup)
- step(31)
+ until(s=>!s.drinking,60)
  assert.equal(state().p.hp,180)
  assert.ok(cup.empty)
  assert.ok(!state().holding&&!cup.owner&&cup.absent&&!cup.node.visible)
@@ -638,9 +647,9 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | coffee restores 
  assert.equal(byId('sipKey').hidden,true,'E still equips the nearby club')
  use();step()
  assert.ok(p.club===club)
- assert.equal(state().action,'sip')
- assert.equal(byId('sipKey').hidden,false)
- button('KeyE','drink')
+ assert.equal(state().action,'putClub')
+ assert.equal(byId('sipKey').hidden,true)
+ button('KeyH','drink')
  const cup=state().holding
  assert.equal(cup?.kind,'coffee')
  assert.ok(!p.club&&state().drinking.resume)
