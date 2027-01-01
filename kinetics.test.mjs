@@ -97,3 +97,38 @@ test('dive lands on the boot and rolls over one shoulder before standing',()=>{
  assert.ok(p.body.position.y>.8)
  for(const l of p.limbs)assert.equal(l.arm.position.z,0)
 })
+
+test('The four punch paths roll the forearm under a neutral wrist without stretching either arm segment',()=>{
+ for(const beat of [0,1,2,3])for(const j of [-1,1]){
+  const {p,target,tick}=fixture()
+  p.stance=1;p.combatUntil=4
+  const s=p.swing={type:j<0?'오른훅':'왼훅',side:j,beat,leg:false,target,t:0,contact:.43}
+  const l=p.limbs.find(l=>l.j===j)
+  const heel=()=>l.shoe.localToWorld(new V(0,-.061,-.067)).y
+  const pivot=()=>l.shoe.localToWorld(new V(0,-.061,.19))
+  let anchor,high=0,peak=0
+  for(let i=0;i<=200;i++){
+   s.t=i/200;tick(.39/200)
+   if(!i)anchor=pivot()
+   if(heel()>high){high=heel();peak=s.t}
+   assert.ok(pivot().distanceTo(anchor)<.0035)
+   assert.ok(Math.abs(hingeDistance(l)-.218)<1e-6)
+   assert.ok(Math.abs(at(l.arm).distanceTo(at(l.elbow))-.31)<1e-6)
+   assert.ok(Math.abs(at(l.elbow).distanceTo(at(l.hand))-.29)<1e-6)
+   assert.ok(Math.abs(l.hand.rotation.y)<.25)
+   if(i===86){
+    const knuckles=l.hand.localToWorld(new V(0,-.102,0))
+    const height=knuckles.y-at(l.elbow).y
+    assert.ok(contactGap(p)<.002)
+    assert.ok(Math.abs(l.elbow.rotation.y)>.4)
+    assert.ok(l.elbow.rotation.y*j*(beat===1?1:-1)>0)
+    if(beat===0)assert.ok(Math.abs(height)<.075)
+    if(beat===1)assert.ok(height>.25)
+    if(beat===2)assert.ok(height<.13)
+    if(beat===3)assert.ok(Math.abs(l.elbow.rotation.x)<1.2)
+   }
+  }
+  assert.ok(peak<.43&&high>.05&&heel()<.003)
+  assert.ok(Math.abs(l.elbow.rotation.y)<.001)
+ }
+})

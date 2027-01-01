@@ -116,3 +116,22 @@ test('Linked punches use distinct baked transients, with guard and rear contact 
  }
  assert.equal(buffers.size,4)
 })
+
+test('The second impact on a desk has a separate wood transient with a falling debris tail',()=>{
+ const {ctx,sources}=recorder()
+ const surface=strikeFeedback(ctx,'책상',{finisher:true})
+ ctx.currentTime+=.19
+ const collision=strikeFeedback(ctx,'책상',{collision:true,finisher:true})
+ assert.equal(surface.kind,'desk')
+ assert.equal(collision.kind,'crash')
+ assert.ok(collision.weight>surface.weight&&collision.stop<=.088)
+ assert.equal(sources.length,2)
+ const audio=sources.at(-1).buffer
+ assert.notEqual(audio,sources[0].buffer)
+ for(let n=0;n<2;n++){
+  const channel=audio.getChannelData(n)
+  assert.ok(channel.every(v=>Math.abs(v)<.81))
+  assert.ok(channel.slice(5300,5880).some(v=>Math.abs(v)>.055))
+  assert.ok(channel.slice(-24).every(v=>Math.abs(v)<.002))
+ }
+})

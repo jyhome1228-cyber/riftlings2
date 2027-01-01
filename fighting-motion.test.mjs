@@ -259,3 +259,59 @@ test('Uppercuts lift the chin, overhands tip it down and straights drive the sho
  assert.ok(over[0]>.25&&over[1]>.17)
  assert.ok(straight[1]<-.16&&Math.abs(straight[2])<.05)
 })
+
+test('A longer recoil opens the stride, loads the bent leg and keeps collisions authoritative',()=>{
+ function stride(distance){
+  const {target:k,step}=setup()
+  step(.005)
+  catchImpact(k,0,'오른훅','스트레이트',0)
+  k.react='오른훅';k.count=1;k.hit=.34
+  const lead=k.limbs.find(l=>l.j===1),trail=k.limbs.find(l=>l.j===-1)
+  const foot=l=>k.root.worldToLocal(l.shoe.getWorldPosition(new V()))
+  const observed={}
+  for(let i=0;i<=34;i++){
+   const t=i*.01
+   k.pos.z=.7+distance*(1-(1-t/.34)**2)
+   const original=k.pos.clone()
+   k.hit=.34-t
+   step(.01);impactPose(k,t)
+   assert.ok(k.pos.equals(original))
+   for(const l of k.limbs){
+    assert.ok(l.knee.rotation.x>=0&&l.knee.rotation.x<2.6)
+    assert.ok(foot(l).y>.045)
+   }
+   if(i===10)observed.lift=foot(lead).y
+   if(i===16){
+    observed.separation=foot(trail).z-foot(lead).z
+    assert.ok(k.body.position.y<.78)
+   }
+   if(i===22)assert.ok(foot(trail).y>foot(lead).y+.12)
+  }
+  return observed
+ }
+ const near=stride(.04),far=stride(1.35)
+ assert.ok(far.lift>near.lift+.03)
+ assert.ok(far.separation>near.separation+.17)
+})
+
+test('A desk arrests the hips before the chin rebounds and releases the tumble on time',()=>{
+ const k=actor(3)
+ k.body.position.y=.84
+ k.down=1.65;k.tumble='desk';k.root.rotation.y=.72
+ catchImpact(k,0,'책상','collision',0)
+ function pose(t){
+  k.head.rotation.set(0,0,0);k.torso.rotation.set(0,0,0)
+  k.body.position.set(0,.84,0)
+  for(const l of k.limbs)l.fingers.rotation.z=-l.j*1.3
+  impactPose(k,t)
+  assert.equal(k.root.rotation.y,.72)
+ }
+ pose(.043)
+ assert.ok(k.torso.rotation.x<-.21&&k.head.rotation.x<-.1)
+ assert.ok(k.body.position.z>.04)
+ pose(.089)
+ assert.ok(k.head.rotation.x>.2)
+ assert.ok(k.limbs.some(l=>Math.abs(l.fingers.rotation.z)<.6))
+ pose(.16)
+ assert.ok(k.body.position.z===0&&k.head.rotation.x===0&&k.torso.rotation.x===0)
+})

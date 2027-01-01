@@ -11,6 +11,26 @@ export function launch(actor,type,angle,bulk=false,blocked=false){
  return actor.flight
 }
 
+// Keep normal combo spacing on open carpet. A table in the line of
+// travel catches the next backward step. Never steer the victim to it.
+export function staggerToDesk(f,edge){
+ if(!edge)return
+ f.range=Math.max(f.range,edge.distance+.47)
+ f.duration=.25+.094*f.range
+ f.stagger=true
+}
+
+// The collision absorbs most of the horizontal momentum. Shift the hips
+// over the failing edge, then let friction on the fragments stop the slide.
+export function spillOver(f,desk){
+ const remaining=f.range*(1-f.t/f.duration)**2
+ f.deskImpact=desk
+ f.range=Math.min(1.18,.58+remaining*.37)
+ f.duration=.37
+ f.t=0
+ f.carry=.57
+}
+
 export function advanceFlight(o,dt,{move,glassAt,crash,land}){
  const f=o.flight
  if(!f)return
@@ -41,7 +61,9 @@ export function advanceFlight(o,dt,{move,glassAt,crash,land}){
    }
   }
   const a=o.pos.x,b=o.pos.z
-  move(o,f.x*ds,f.z*ds)
+  // A desk impact starts a new trajectory at this exact contact. Do
+  // not integrate the unused portion of the incoming impulse a second time.
+  if(move(o,f.x*ds,f.z*ds)===true)return
   if(Math.hypot(o.pos.x-a,o.pos.z-b)<ds*.08){stalled=true;break}
   remaining-=ds
  }

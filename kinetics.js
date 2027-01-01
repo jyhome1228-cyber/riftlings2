@@ -64,33 +64,53 @@ export function hookChain(o,t,j,goal){
  // wind up the uppercut, tip over the front leg on the overhand, and
  // advance a single shoulder on the straight. Decay before the .72 link.
  const style=punchStyle(o.swing)
+ // Let the stance carry the arm: sit over the driving leg first, then
+ // brake over the receiving hip. Keep the chest outside the forearm's
+ // folding radius, particularly when the ribs rotate across the jaw.
+ const preload=pulse(t,.012,.164,.299)
+ const transfer=pulse(t,.214,.445,.647)
+ const settle=pulse(t,.488,.584,.727)
+ const reachRoom=1-ss(depth,.623,.872)
+ const arc=style==='어퍼컷'?.32:style==='스트레이트'?0:1
+ body.position.x+=j*(.022*preload-.017*transfer+.021*settle)
+ body.position.z-=.018*preload+.027*transfer*reachRoom
+ body.position.y-=.018*preload+.021*settle
+ body.rotation.y+=j*(.059*preload-.048*drive+.039*settle)
+ torso.rotation.x+=.061*preload-.139*transfer*arc*reachRoom+.044*settle
+ torso.rotation.y+=j*(.081*preload+.169*transfer*arc-.077*settle)
+ torso.rotation.z+=j*(.075*transfer-.053*settle)
  if(style==='어퍼컷'){
   const dip=pulse(t,.012,.219,.431),rise=pulse(t,.308,.484,.693)
   body.position.y+=.019*rise-.091*dip
   body.position.x+=j*.032*dip
-  torso.rotation.x+=.124*dip-.092*rise
+  torso.rotation.x+=.066*dip-.092*rise-.108*pulse(t,.19,.295,.43)
   torso.rotation.z+=j*(.131*rise-.209*dip)
  }else if(style==='오버핸드'){
   const high=pulse(t,.022,.212,.43),drop=pulse(t,.332,.525,.718)
   body.position.x-=j*.058*drop
   body.position.y-=.052*drop
   torso.rotation.z+=j*(.179*high+.119*drop)
-  torso.rotation.x+=.164*drop-.095*high
+  torso.rotation.x+=.133*drop-.095*high
  }else if(style==='스트레이트'){
   const reach=pulse(t,.193,.437,.681)
   // Leave room to unfold the elbow at the standard step-in distance.
   // Stay above the lead foot rather than retreating into a close guard.
   const line=reach*ss(depth,.33,.51)*(1-ss(depth,.63,.81))
-  body.position.z-=.043*reach+.029*line
-  body.rotation.y+=j*.193*line
-  torso.rotation.x-=.061*reach+.122*line
-  torso.rotation.y+=j*(.187*reach+.094*line)
+  body.position.z-=.033*reach+.045*line
+  body.rotation.y+=j*.138*line
+  torso.rotation.x-=.061*reach+.176*line
+  torso.rotation.y+=j*(.187*reach+.163*line)
  }
- const reach=pulse(t,.188,.43,.714)
+ const reach=pulse(t,.212,.441,.692)
+ const shrug=pulse(t,.157,style==='오버핸드'?.34:.397,.55)
+ const blade=pulse(t,.383,.492,.628)
+ const lower=style==='어퍼컷'?.028*preload:0
  for(const l of o.limbs){
   const active=l.j===j
-  clavicle(l,active?.043*reach-.014*load-.006*release-.012*catchRib:.013*load+.004*chest+.005*release,
-   active?.054*reach-.029*load-.012*recoil-.026*crowd+.016*cross:.022*load-.024*chest+.023*follow)
+  // Slide the throwing shoulder up under the chin and let the other
+  // blade retract around the ribs before the hands return to guard.
+  clavicle(l,active?.042*reach+.023*shrug-.012*load-.009*release-.014*catchRib-lower:.019*load-.01*chest+.014*release,
+   active?.051*reach-.042*load-.018*recoil-.026*crowd+.011*blade:.034*load-.037*chest+.019*follow)
  }
 }
 
@@ -120,34 +140,37 @@ export function cover(o,l,t){
  if(!w)return
  const {arm,elbow,j}=l
  aim.copy(jaw)
- aim.x+=j*.136;aim.y-=.04;aim.z+=.144+.081*pulse(t,.034,.16,.303)
+ const brace=pulse(t,.172,.409,.626)
+ aim.x+=j*(.136-.012*brace);aim.y-=.04-.027*brace;aim.z+=.144+.081*pulse(t,.034,.16,.303)
  aim.sub(o.body.position).applyQuaternion(armSpace)
- pole.set(j*.29,-1,-.235).applyQuaternion(armSpace)
+ pole.set(j*(.29-.124*brace),-1,-.235).applyQuaternion(armSpace)
  bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,w)
+ l.hand.rotation.y+=j*.284*w
 }
 
 // Carry velocity across contact. A smooth interpolation ending at the target
 // would stop the fist at precisely the frame it is meant to be fastest.
 export function arcHook(o,l,t,point){
  const {arm,elbow,hand,j,fingers}=l
- const engage=ss(t,.006,.214)*(1-ss(t,.483,.73))
+ const engage=ss(t,.006,.189)*(1-ss(t,.487,.735))
  if(!engage)return
- const rotate=pulse(t,.145,.389,.558)
+ const rotate=pulse(t,.134,.372,.58)
  const load=pulse(t,0,.188,.427)
  const retract=ss(t,.457,.607)
  const foldBack=pulse(t,.474,.595,.72)
- const strike=ss(t,.17,.413)*(1-ss(t,.5,.701))
+ const strike=ss(t,.179,.413)*(1-ss(t,.496,.72))
  const style=punchStyle(o.swing)
  const up=style==='어퍼컷',over=style==='오버핸드',straight=style==='스트레이트'
  // Lift the fist outside its shoulder and swing inwards. The opponent
  // moves between wind-up and contact, so sample their face every frame.
  aim.copy(jaw)
- aim.x+=j*(.178+.151*load)
- aim.y-=.064+.022*load-.035*foldBack
- aim.z+=.251-.061*load-.031*foldBack+.018*pulse(t,.465,.603,.70)
+ aim.x+=j*(.173+.184*load-.006*foldBack)
+ aim.y-=.056-.048*load-.058*foldBack
+ aim.z+=.235-.125*load-.031*foldBack
  if(style){
-  aim.x-=j*(over?.035:.148)*load
-  aim.y+=(up?-.158:over?.123:0)*load
+  aim.x-=j*(over?.053:.219)*load
+  aim.y+=(up?-.209:over?.129:0)*load
+  aim.z+=(up?.094:over?.041:.026)*load
  }
  if(strike){
   o.root.worldToLocal(pole.copy(point))
@@ -156,17 +179,17 @@ export function arcHook(o,l,t,point){
   const snap=pulse(t,.284,.43,.529)
   // Bend around the cheek after impact. The ribcage brakes while the
   // knuckles still travel inward, then the elbow folds under the fist.
-  const sweep=(.43-t)*(2.14+.59*snap)*ss(t,.135,.285)*(1-ss(t,.445,.623))
+  const sweep=(.43-t)*(2.17+.91*snap)*ss(t,.135,.285)*(1-ss(t,.445,.623))
   const wrap=pulse(t,.43,.535,.663)*ss(pole.z,.375,.585)
   // All trajectories cross the same contact point at .43. Redirect
   // velocity in the fighter frame so facing never changes the result.
   if(up){
-   pole.x+=j*.29*sweep
-   pole.y-=.91*sweep+.055*retract
-   pole.z-=.58*sweep*sweep+.095*retract
+   pole.x+=j*.27*sweep
+   pole.y-=.90*sweep+.055*retract
+   pole.z-=.39*sweep*sweep+.095*retract
   }else if(over){
-   pole.x+=j*(.74*sweep-.037*wrap)
-   pole.y+=.83*sweep-.025*retract
+   pole.x+=j*(.72*sweep-.037*wrap)
+   pole.y+=.89*sweep-.025*retract
    pole.z-=.68*sweep*sweep+.079*retract
   }else if(straight){
    pole.x+=j*.14*sweep
@@ -180,10 +203,21 @@ export function arcHook(o,l,t,point){
   aim.lerp(pole,strike)
  }
  aim.sub(o.body.position).applyQuaternion(armSpace)
- const flare=rotate*(up?.09:straight?.32:1)
- pole.set(j*(.38+.86*flare),-.999+.984*flare,-.191+.099*rotate+.046*pulse(t,.46,.575,.70)).applyQuaternion(armSpace)
+ // The elbow leads a hook level with the cheek. Bring it under a rising
+ // fist and keep it behind a straight. Fade the flare near a tight block
+ // so the elbow pole never crosses the shoulder-to-hand axis.
+ const flare=rotate*(up?.015:straight?.211:1)
+ const level=!strike||up||straight?0:pulse(t,.203,over?.36:.416,.55)*ss(pole.z,.294,.559)
+ pole.set(j*(.38+.86*flare),-.999+.984*flare+(over?.734:.526)*level,
+  -.191+.099*rotate+.046*pulse(t,.46,.575,.70)-.118*level).applyQuaternion(armSpace)
  bend(arm,elbow,aim,pole,.31,.29+fistLength,-1,engage)
- hand.rotation.y=MathUtils.lerp(hand.rotation.y,-j*((up?-.49:straight?.98:.57)*rotate-.13*foldBack),engage)
+ // Pronation belongs to the forearm. Distribute axial roll through the
+ // sleeve and cuff rather than winding the hand around the wrist alone.
+ // Local Y is the elbow-to-knuckles axis, leaving reach and flex unchanged.
+ const turn=pulse(t,.173,up?.397:.442,.643)
+ const twist=-j*((up?-.59:straight?1.08:over?.93:.75)*turn-.11*foldBack)*engage
+ elbow.rotateY(.79*twist)
+ hand.rotation.y=hand.rotation.y*(1-engage)+.21*twist
  fingers.rotation.z=MathUtils.lerp(fingers.rotation.z,-j*2.25,engage)
 }
 

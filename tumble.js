@@ -77,8 +77,8 @@ export function tumblePose(o){
  if(!(o.down>0)||!o.tumble)return
  const fold=o.tumble==='fold',launch=o.tumble==='launch',sweep=o.tumble==='sweep'
  const t=1.65-o.down,trip=fold||o.tumble==='roll',spin=o.tumble==='spin'
- const heavy=o.tumble==='dive'
- if(!trip&&!launch&&!sweep&&!spin&&!heavy&&o.tumble!=='hook')return
+ const desk=o.tumble==='desk',heavy=o.tumble==='dive'
+ if(!trip&&!launch&&!sweep&&!spin&&!heavy&&!desk&&o.tumble!=='hook')return
  const w=ss(t,0,.126)*(1-ss(t,1.402,1.65))
  if(!w)return
  const {body,torso,head}=o
@@ -87,7 +87,10 @@ export function tumblePose(o){
  const arc=pulse(t,.016,.157,.374)
  const wrap=sweep?pulse(t,.014,.215,.622):0
  const compress=fold?pulse(t,.01,.149,.326):0
- const fall=ss(t,fold?.012:trip?.026:launch?.115:.079,.407)
+ // A desk first stops the pelvis at tabletop height. The torso tips
+ // over the edge and both feet lift as the panels split under the body.
+ const fall=ss(t,desk?.135:fold?.012:trip?.026:launch?.115:.079,.407)
+ const vault=desk?pulse(t,0,.151,.398):0
  const bounce=pulse(t,.404,.478,.615)
  const settle=pulse(t,.267,.574,.905)
  const sit=ss(t,trip?.742:.805,1.238)
@@ -96,10 +99,10 @@ export function tumblePose(o){
  const twist=pulse(t,.021,.192,.426)*(spin?1.46:1)
  const airborne=spin?pulse(t,0,.147,.403):0
  const diveLift=heavy?.161*arc+.032*bounce:0
- const h=.901+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
+ const h=.901+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:.059)*pulse(t,0,.149,.292)+.044*bounce+.197*sit+.528*up
  const pitch=trip
   ?.244+.296*compress+1.281*fall-.123*bounce-.997*sit-.528*up
-  :-.3-1.242*fall+.094*bounce+2.13*sit-.588*up
+  :-.3-.55*vault-1.242*fall+.094*bounce+2.13*sit-.588*up
  body.position.set(lerp(body.position.x,side*(.089*wrap+.064*settle+.083*braceSide),w),
   lerp(body.position.y,h,w),lerp(body.position.z,(trip?.104:-.084)*fall*(1-up),w))
  body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.235*wrap+.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
@@ -116,7 +119,7 @@ export function tumblePose(o){
   const slide=extend*(1-tuck)
   const lift=(heavy?1.18:1)*pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
   const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck
-  const y=.069+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
+  const y=.069+vault*(near?.38:.57)+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)
   const spread=.036+.094*airborne+.152*slide+.061*braceSide
   leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
   brace(l,o,t,w,trip,near,fall,up)

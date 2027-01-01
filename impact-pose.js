@@ -1,4 +1,5 @@
 import {MathUtils} from 'three'
+import {support} from './combat.js'
 import {windup,ground} from './agility.js'
 
 const {smoothstep:ss}=MathUtils
@@ -9,24 +10,98 @@ const strikes=new WeakMap()
 export function catchImpact(k,angle,type,style,now){
  const yaw=k.root.rotation.y,delta=angle+Math.PI-yaw
  const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
- const side=type==='골프채'?(style==='outward'?-1:1):
+ const desk=type==='책상'&&style==='collision'
+ const side=desk?strikes.get(k)?.side||(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
   type==='왼훅'?-1:type==='오른훅'?1:Math.sign(turn)||1
  const fold=style==='overhead'||type==='니킥'
- const time=k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
- strikes.set(k,{now,turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
+ const time=desk?.065:k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
+ strikes.set(k,{now,desk,x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
+}
+
+const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
+
+// Stay on the original sole until the first heel takes the load. The second
+// knee then comes up to keep the fighter from tipping. Use actual travelled
+// distance, so contact with a wall shortens the stride without moving the root.
+function regainBalance(k,r,t){
+ const w=ss(t,.012,.102)*(1-ss(t,.239,.333))
+ if(!w)return
+ const {body,torso,head}=k,side=r.side
+ const travel=Math.hypot(k.pos.x-r.x,k.pos.z-r.z)
+ const distance=Math.min(1,travel/.73)
+ const hit=ss(t,.012,.071)*(1-ss(t,.077,.179))
+ const load=pulse(t,.069,.172,.292)
+ const brace=pulse(t,.14,.23,.332)
+ const finish=pulse(t,.195,.265,.34)
+ const ribs=r.fold||r.kick
+ const lift=ss(k.flight?.range||0,1.18,2.72)*hit
+ // Let momentum pull the upper body ahead of the hips. A soft knee
+ // absorbs the first step before the opposite shoulder checks the swing.
+ body.position.x+=side*(.055*load-.031*finish)
+ body.position.y-=.066*load+.039*brace-.026*lift
+ body.position.z-=.073*hit+.047*load-.034*brace
+ body.rotation.z-=side*(.054*load-.047*finish)
+ torso.rotation.x+=(ribs||r.style==='오버핸드'?.123:-.104)*hit+(ribs?.075:.218)*brace-.096*finish
+ torso.rotation.y+=side*(.117*load-.179*brace)
+ torso.rotation.z-=side*(-.038*load-.065*finish)
+ head.rotation.x+=.125*brace-.084*finish
+ head.rotation.y-=side*.104*brace
+ for(const l of k.limbs){
+  const lead=l.j===side
+  const rise=lead?pulse(t,.016,.099,.159):pulse(t,.145,.223,.306)
+  const roll=lead?0:pulse(t,.049,.134,.205)
+  // Lead heel back, toe off for the other foot. Raise the ankle for
+  // tilted soles as well as lifted ones, keeping the toe out of the floor.
+  const pitch=.362*roll+rise*(lead?-.242:.263)
+  const y=.061+Math.sin(Math.abs(pitch))*(pitch>0?.18:.067)+
+   rise*((lead?.144:.129)+.045*distance)+lift*(lead?.078:.014)
+  const x=l.j*(.176+(lead?.094:.049)*load+.036*rise)+side*.033*load
+  const reach=lead?ss(t,.015,.137)*(1-ss(t,.149,.317)):1-ss(t,.112,.258)
+  const z=lead?-.086-(.17+.079*distance)*reach:
+   .068+Math.min(.251,travel)*reach-.131*rise
+  support(l.thigh,l.knee,l.shoe,body,x,y,z,l.j*(.137+.205*load),pitch,w)
+  if(lead&&!k.club&&!ribs)l.arm.rotation.x-=.26*load
+  if(!lead&&!k.club&&!ribs){
+   l.arm.rotation.z-=l.j*.134*load
+   l.hand.rotation.z+=l.j*(.185*brace-.106*finish)
+  }
+ }
+ body.position.y+=Math.max(0,ground(k))
+}
+
+// The edge arrests the pelvis first. Shoulder blades continue backwards,
+// chin tucks on the rebound and the hands open before the desk gives way.
+// The desk tumble owns height, contact with the boards and the full fall.
+function catchDesk(k,r,t){
+ const stop=pulse(t,0,.043,.111)
+ const rebound=pulse(t,.035,.089,.159)
+ const side=r.side
+ k.body.position.z+=.054*stop
+ k.torso.rotation.x+=-.275*stop+.138*rebound
+ k.torso.rotation.z+=side*.13*stop
+ k.head.rotation.x+=-.167*stop+.272*rebound
+ k.head.rotation.y+=side*.177*rebound
+ for(const l of k.limbs){
+  const flinch=pulse(t,.008,l.j===side?.052:.076,.156)
+  l.arm.rotation.z+=l.j*.35*flinch
+  l.elbow.rotation.x-=.35*flinch
+  l.hand.rotation.x+=.23*rebound
+  l.fingers.rotation.z*=1-.78*flinch
+ }
 }
 
 export function impactPose(k,now){
  const r=strikes.get(k)
  if(!r)return
  const t=now-r.now
- if(t<0||t>=.21||(!k.hit&&!k.down&&!k.flight)||k.seatBlend){
+ const step=!r.desk&&!k.down&&k.hp>0&&!k.guardedHit&&k.hit>0&&(r.head||r.kick||r.fold||r.club)
+ if(t<0||t>=(r.desk?.16:step?.34:.21)||(!k.hit&&!k.down&&!k.flight)||k.seatBlend){
   strikes.delete(k)
   return
  }
  // Keep facing the incoming strike during the first hit frame. Carry
  // the turn through the pelvis once the torso has started recoiling.
- k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
+ if(t<.21&&!r.desk)k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
  const from=1-ss(t,0,r.time)
  if(from>0){
   const {hip,shoulders,rotations}=r.base
@@ -38,6 +113,7 @@ export function impactPose(k,now){
    q.set(w*q.x+from*start.x,w*q.y+from*start.y,w*q.z+from*start.z,w*q.w+from*start.w).normalize()
   }
  }
+ if(r.desk){catchDesk(k,r,t);return}
  // The struck shoulder yields first, the neck follows with a shorter
  // rotation. A downward stroke compresses the chest instead of turning it.
  const shoulder=(.23+.77*ss(t,0,.049))*(1-ss(t,.049,.171))
@@ -47,11 +123,11 @@ export function impactPose(k,now){
  // fist folds the chest, a straight sends both shoulders back together.
  // Yield in the direction of contact before the ordinary stagger takes over.
  const upper=r.style==='어퍼컷',over=r.style==='오버핸드',straight=r.style==='스트레이트'
- const twist=shoulder*r.side*(r.fold?.016:r.club?.206:straight?.025:upper?.064:r.head?.161:.086)
+ const twist=shoulder*r.side*(r.fold?.016:r.club?.264:straight?.025:upper?.074:r.head?.216:.118)
  k.torso.rotation.y+=twist
  k.torso.rotation.x+=shoulder*(r.fold?.123:over?.196:upper?-.143:straight?-.184:r.head?-.036:-.071)
  k.torso.rotation.z-=twist*.38
- k.head.rotation.y+=neck*r.side*(straight?.035:upper?.065:r.head?.265:r.fold?.02:.069)
+ k.head.rotation.y+=neck*r.side*(straight?.035:upper?.065:r.head?.302:r.fold?.02:.098)
  k.head.rotation.x+=neck*(r.fold?.094:upper?-.337:over?.292:straight?-.125:-.043)
  if(r.head){
   const catchUp=ss(t,.038,.083)*(1-ss(t,.091,.192))
@@ -59,5 +135,6 @@ export function impactPose(k,now){
   k.torso.rotation.z-=r.side*(over?.147:straight?.016:.07)*catchUp
   if(k.down&&upper)k.body.position.y+=.074*catchUp
  }
+ if(step)regainBalance(k,r,t)
  if(from>0)k.body.position.y+=Math.max(0,ground(k))
 }

@@ -576,7 +576,10 @@ export function createPose({p,dist,state}){
   if(swinging&&flow>0)stride+=flow*(recovery(u,2*w.step*(1-plant))+
    (ss(u,0,1)-ss(u,0,.972))*strideLength)
   const liftOff=swinging?S(u*PI)*gait:0
-  const pivot=(leg?(!active?turn:0):active?turn*.51:0)*(1-gait)*(fly||spin?0:1)
+  // Push off the inside edge before the hips unwind. Drop the heel
+  // progressively while the hand is still on its way back to guard.
+  const pushTurn=hook?(.61*bell(t,.043,.326,.719)+.075*bell(t,.26,.465,.638)):turn*.51
+  const pivot=(leg?(!active?turn:0):active?pushTurn:0)*(1-gait)*(fly||spin?0:1)
   const angle=j*(.061+.133*base)
   const clubTurn=driving&&swing.style!=='overhead'?(swing.style==='outward'?-1:1)*
    bell(swing.t,.157,.531,.901)*(1-gait):0
@@ -854,6 +857,13 @@ export function createPose({p,dist,state}){
     goal.x-=j*.023*give
    }
    if(!leg&&active){goal.z-=.078*wind;goal.x+=j*.104*wind}
+   if(hook){
+    // Catch the returning arm high and close to the jaw; relax into the
+    // usual stance after a single punch, stay ready through a combo link.
+    const catchHand=bell(t,.491,.605,.724)
+    goal.y+=(active?.146:.095)*catchHand
+    goal.z+=.052*catchHand
+   }
    if(!active){goal.y+=.074*effort;goal.z-=.07*effort;goal.x-=j*.028*effort}
    pole.set(j*.264,-1,-.33)
    bend(arm,elbow,goal,pole,.31,.346,-1,v)

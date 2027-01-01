@@ -18,6 +18,7 @@ const profiles={
  club:   [.078,.91, 86,15,.86,.31],
  palm:   [.050,.58,152,28,1.20,0],
  desk:   [.059,.70, 82,15,.82,.04],
+ crash:  [.066,.93, 68,14,.68,.09],
  chair:  [.068,.84, 77,16,.71,.19],
  floor:  [.087,1,66,12,.62,0],
  slam:   [.087,.98, 72,13,.97,.34],
@@ -34,7 +35,7 @@ function kindOf(type,options){
  switch(type){
   case '내동댕이':return 'floor'
   case '뒤통수': return 'palm'
-  case '책상': return 'desk'
+  case '책상': return options.collision?'crash':'desk'
   case '의자': return 'chair'
   case '왼훅': return 'cross'
   case '니킥': return 'knee'
@@ -56,9 +57,10 @@ function bake(ctx,kind){
  const [,,pitch,decay,snap,ring]=profiles[kind]
  const solid=kind!=='guard'&&kind!=='roll'
  const hand=['hook','cross','upper','over','direct'].includes(kind)
+ const leg=['kick','knee','spin','dive'].includes(kind),crash=kind==='crash'
  const body=kind==='floor',deep=kind==='upper'||kind==='over'
  const slapTime=kind==='direct'?.002:deep?.008:.005
- const n=6864,buffer=ctx.createBuffer(2,n,rate)
+ const n=crash?10080:6864,buffer=ctx.createBuffer(2,n,rate)
  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
  let seed=pitch*307,phase=0,low=0,mid=0,previous=0
  let crack=1,envelope=1,sweep=1,buzz=1
@@ -89,7 +91,28 @@ function bake(ctx,kind){
   // individual punches even when two voices overlap on a phone.
   const slap=hand?((mid-low)*1.55+.34*Math.sin(tau*(330+pitch)*t))*
    Math.exp(-130*Math.abs(t-slapTime)):0
-  const s=attack*(solid?1.36:1)+(solid?.84:.62)*shell+.52*cloth+metallic+knock+tail+slap
+  // The fist and heel have separate attack bands. Follow the dry edge
+  // with a short chest resonance in the range of a small phone speaker.
+  let material=0
+  if(hand||leg){
+   const delay=leg?.014:deep?.011:.007
+   const edge=Math.max(0,1-Math.abs(t-delay)/(leg?.013:.007))
+   material=(mid-low)*(leg?1.36:1.81)*edge
+   if(t>delay&&t<.15){
+    const dt=t-delay
+    material+=(1-dt/(.15-delay))**3*(leg?.46:.38)*
+     (Math.sin(tau*dt*(154+pitch*.78-189*dt))+.78*low)
+   }
+  }else if(crash){
+   // A shoulder hits the hollow board. A dry wood split follows, then
+   // loose objects bounce. This is a single voice, not a stack per prop.
+   const split=Math.max(0,1-Math.abs(t-.034)*56)
+   const clatter=Math.max(0,1-Math.abs(t-.096)*45)+
+     .58*Math.max(0,1-Math.abs(t-.154)*51)+.35*Math.max(0,1-Math.abs(t-.237)*61)
+   material=(.61*Math.sin(tau*192*t)+.39*Math.sin(tau*327*t))*buzz+
+    split*(1.6*mid+.74*noise)+clatter*(.37*mid+1.19*low+.14*Math.sin(tau*478*t))
+  }
+  const s=attack*(solid?1.36:1)+(solid?.84:.62)*shell+.52*cloth+metallic+knock+tail+slap+material
   left[i]=.63*Math.tanh(s)*Math.min(1,i/10,(n-1-i)/480)
   phase+=tau*pitch*(.65+1.25*sweep)/rate
   previous=noise;crack*=dc;envelope*=de;sweep*=ds;buzz*=db

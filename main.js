@@ -1,4 +1,5 @@
 import {skipHiddenBranch,jointShadows} from './actor-render.js'
+import {punchCamera} from './punch-camera.js'
 import {campaign,startingHP} from './missions.js'
 import {missionView} from './mission-view.js'
 import {punchStyle} from './punch-style.js'
@@ -66,7 +67,7 @@ import {doorSound} from './door.js'
 import {createPose,carryFrame} from './motion.js'
 import {createLockers} from './lockers.js'
 import {createPropFX,detailBook} from './props.js'
-import {advanceFlight,launch,thud} from './impulse.js'
+import {advanceFlight,launch,staggerToDesk,spillOver,thud} from './impulse.js'
 import {candidates,chairInTrack,selectable,bodyContact,breakableAhead,launchVelocity} from './interact.js'
 import {buildFloors,liftZ} from './floors.js'
 import {routing,insults} from './pursuit.js'
@@ -1007,7 +1008,8 @@ function move(o,x,z,walking=false){
  function valid(x,z){
   if(walkHome.active)return walkHome.valid(x,z)&&!crowded(x,z)
   return !(o===p&&story.locked&&z< -2.8)&&floors.valid(x,z)&&
- !(o!==p&&lockers.active&&hypot(x-lockers.current.x,z-lockers.current.z)<.95)&&(o===p||(current===1?z<liftZ-16.7&&z>entrance+.45:o.reinforcement||z>liftZ-12.7))&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.21&&abs(z-b)<h+.2)&&!crowded(x,z)}
+ !(o!==p&&lockers.active&&hypot(x-lockers.current.x,z-lockers.current.z)<.95)&&(o===p||(current===1?z<liftZ-16.7&&z>entrance+.45:o.reinforcement||z>liftZ-12.7))&&
+ !blocks.some(r=>r!==o.flight?.deskImpact?.rect&&abs(x-r[0])<r[2]+.21&&abs(z-r[1])<r[3]+.2)&&!crowded(x,z)}
  // Test short substeps, including sprint starts and lunges at low frame rates.
  const slices=max(1,Math.ceil(hypot(x,z)/.092))
  x/=slices;z/=slices
@@ -1797,9 +1799,13 @@ function damage(o,k,type,prop=null){
   if(type==='내동댕이'){flight.range=.91;flight.duration=.37}
   if(dive){flight.range=3.73;flight.duration=.62}
   else if(o.swing?.running&&!prop)flight.range+=.38
+  if(o===p&&!prop&&type.endsWith('훅')&&!walkHome.active){
+   const edge=deskAhead(tables.desks,k.pos,flight.x,flight.z,1.98,canSee)
+   staggerToDesk(flight,edge)
+  }
   // Hand a knockout to the joints during the initial recoil instead of
   // waiting for the full slide to finish with both feet still planted.
-  if(!k.hp&&!dive){
+  if(!k.hp&&!dive&&!flight.stagger){
    flight.carry=fall==='fold'?.41:Math.min(2.63,.78+flight.range*.78)
    flight.range*=.37;flight.duration=fall?.183:.148
   }
@@ -2090,21 +2096,33 @@ function chase(o,dt){
 }
 
 let crashTime=0,zoom=0
-function breakDesk(impact){
- if(!tables.hit(impact,true,audio))return
+function breakDesk(impact,o=null,f=null){
+ const broken=tables.hit(impact,true,audio)
+ if(!broken)return false
+ if(o){
+  spillOver(f,impact.desk)
+  dropStaffWeapon(o)
+  catchImpact(o,f.angle,'책상','collision',elapsed)
+  o.down=1.65;o.tumble='desk';o.swing=null;o.hit=0;o.block=0;o.cd=2.04
+  o.root.rotation.y=f.angle+PI
+  const feel=strikeFeedback(audio,'책상',{collision:true,finisher:broken})
+  freeze=max(freeze,feel.stop)
+  hitCue(p,null,feel,false)
+ }
  // A body can break the desk after the last kick connected. Keep the
  // multi-hit count visible while the wood and debris show the break.
  if(notice<=0||!$('hit').textContent.includes('명 적중')){
   $('hit').textContent='책상 파손';notice=.85
  }
  officeNoise('책상')
+ return true
 }
 const flightRules={
  move(o,dx,dz){
   const f=o.flight
-  if(!f.deskImpact){
+  if(!f.deskImpact&&!walkHome.active){
    const impact=tables.body(o.pos,dx,dz)
-   if(impact){f.deskImpact=true;breakDesk(impact)}
+   if(impact&&breakDesk(impact,o,f))return true
   }
   move(o,dx,dz)
  },
@@ -2643,9 +2661,13 @@ function controls(touch,area,glazing){
 // Keep the grip, flight path and landing in frame in the optional side view.
 // The bearing follows the player, so a knocked-back target cannot drag the
 // camera across the room. If both shoulders are blocked, retain normal view.
-const shotFocus=new V(),shotEye=new V()
+const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera()
+const shotClear=(from,to)=>walkHome.active?walkHome.clip(from,to):min(floors.clip(from,to),lockers.clip(from,to))
 function actionCamera(){
  const s=p.swing,r=p.roll,club=s?.club,high=s?.style==='overhead',fly=s?.type==='날아차기'
+ if(throwTime||floors.riding||floors.choosing||seated||collar.target)punchShot.clear()
+ else if(punchShot.apply(camera,p,elapsed,shotClear,motionCue.view))return true
+ if(s?.type?.endsWith('훅'))return false
  if(!r&&!club&&!fly&&!s?.target&&!s?.dive&&!throwTime)return false
  // Keep the longer backswing in shot without zooming the main view
  // or following the club head frame by frame.
@@ -2653,7 +2675,7 @@ function actionCamera(){
  const a=p.root.rotation.y,dx=S(a),dz=C(a)
  const tuck=r?T.MathUtils.smoothstep(r.t,.05,.39)*(1-T.MathUtils.smoothstep(r.t,.62,.96)):0
  const arc=high?1-T.MathUtils.smoothstep(s.t,.32,.68):0
- const forward=s?.dive?.44:r?.09:wide?.18:club?(high?.29:.49):fly?.43:throwTime?.23:p.pos.distanceTo(s.target)*.5
+ const forward=s?.dive?.44:r?.09:wide?.18:club?(high?.29:.49):fly?.43:throwTime?.23:p.pos.distanceTo(s.target.pos)*.5
  const height=s?.dive?.96-.38*T.MathUtils.smoothstep(s.t,.24,.48)*(1-T.MathUtils.smoothstep(s.t,.64,.92)):r?.912-.41*tuck:high?1.14+.60*arc:club?1.29:fly?1.51:throwTime?1.26:s.leg?1.16:1.51
  const radius=s?.dive?2.39:r?2.11-.62*tuck:wide?2.76:high?2.39+.29*arc:club?2.08:fly?1.88:throwTime?2.16:s.leg?1.62:1.07
  const width=s?.dive?1.55:r?.85:wide?2.12:club?1.38:fly?1.06:.94
@@ -2663,7 +2685,7 @@ function actionCamera(){
   const ahead=dist*(r?.11:club?.22:.39)
   const offset=side*Math.sqrt(dist*dist-ahead*ahead)
   shotEye.set(shotFocus.x+dz*offset+dx*ahead,height+(r?.53:club?.18:.08),shotFocus.z-dx*offset+dz*ahead)
-  const clear=walkHome.active?walkHome.clip(shotFocus,shotEye):min(floors.clip(shotFocus,shotEye),lockers.clip(shotFocus,shotEye))
+  const clear=shotClear(shotFocus,shotEye)
   if(clear<.76)continue
   camera.position.lerpVectors(shotFocus,shotEye,clear)
   camera.lookAt(shotFocus)
@@ -2763,6 +2785,7 @@ function view(){
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
  const turning=rise&&riseTurn&&!reduceMotion.matches?S(PI*rise)**2:0
  const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom+(1-zoom)*.67*turning,carZ,floors.riding,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
+ if(!cinema||lockers.active)punchShot.clear()
  const close=cinema&&!lockers.active&&actionCamera()
  if(floors.focus)panelLens.apply(floors.focus,floors.side)
  p.root.visible=floors.focus<.18&&(close||range>.84)

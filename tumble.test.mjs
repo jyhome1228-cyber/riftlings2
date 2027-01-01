@@ -60,7 +60,7 @@ test('Opposite hooks load opposite shoulders',()=>{
 })
 
 test('Ground clearance and continuous joint rotations throughout the knockdown',()=>{
- for(const action of ['hook','roll','dive'])for(const react of ['왼훅','오른훅']){
+ for(const action of ['hook','roll','dive','desk'])for(const react of ['왼훅','오른훅']){
   const o=dummy(action,react,-1.47)
   const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
   const prev=nodes.map(n=>n.quaternion.clone())
