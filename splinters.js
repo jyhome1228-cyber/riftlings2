@@ -157,7 +157,7 @@ export function createSplinters(scene){
  let dirty=false,seed=173
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296
  const jitter=()=>rand()*2-1
- function burst({x,y,z,width,height,axis,hitX=x,hitY=y,hitZ=z,dx=0,dz=1,power=1}){
+ function burst({x,y,z,width,height,axis,hitX=x,hitY=y,hitZ=z,dx=0,dz=1,power=1,rush}){
   const across=axis==='x',normal=across?dz:dx,along=across?dx:dz
   const u0=across?hitX-x:hitZ-z,v0=hitY-y
   const force=T.MathUtils.clamp(power,.5,2)
@@ -165,16 +165,19 @@ export function createSplinters(scene){
    const du=u-u0,dv=v-v0,r=Math.hypot(du,dv)
    const intensity=(fine?1:.21+.79*Math.exp(-2.05*r))*force
    const away=(normal<0?-1:1)*(.56+.44*Math.abs(normal))
-   const thrust=(away*(fine?2.85:2.18)+jitter()*(fine?3.9:1.65))*intensity
+   // Tiny fragments on the inner face come back into the room a
+   // little later than the main sheet, at the shoulder rebound.
+   const backwash=rush&&fine&&rand()<.32
+   const thrust=backwash?-away*(.82+rand()*1.38)*intensity:(away*(fine?2.85:2.18)+jitter()*(fine?3.9:1.65))*intensity
    const lateral=(du/Math.max(.09,r)*1.36+along*1.17+jitter()*(fine?2.9:.93))*intensity
-   const up=(dv/Math.max(.09,r)*1.62+jitter()*(fine?2.6:1.02)+.39)*intensity
+   const up=backwash?(.55+1.16*rand())*intensity:(dv/Math.max(.09,r)*1.62+jitter()*(fine?2.6:1.02)+.39)*intensity
    const pos=new T.Vector3(x+(across?u:0),y+v,z+(across?0:u))
    const vel=new T.Vector3(across?lateral:thrust,up,across?thrust:lateral)
    const axis3=new T.Vector3(jitter(),jitter(),jitter()).normalize()
    const q=new T.Quaternion().setFromAxisAngle(axisY,across?0:-Math.PI/2)
    if(fine)q.multiply(spin.setFromAxisAngle(axis3,rand()*Math.PI))
    const radius=Math.max(...points.map(([a,b])=>Math.hypot(a,b)))
-   chips.push({pos,vel,q,points,radius,axis3,age:-Math.min(.063,r*.034),
+   chips.push({pos,vel,q,points,radius,axis3,age:backwash?-.043-rand()*.042:-Math.min(.063,r*.034),
     speed:(fine?21:Math.min(11,.47/Math.max(.028,radius)))*(1+rand())*(.57+intensity),tint:.51+rand()*.72,
     thickness:fine?.00084:.0028,life:fine?1.5+rand()*2:6+rand()*6,
     bounces:0,rest:null,asleep:false})

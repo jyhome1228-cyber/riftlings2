@@ -41,6 +41,19 @@ export function propImpulse(f,kind){
  return f
 }
 
+// Full run-ups use the same swept, drag-limited path as a heavy tool.
+// Match the landing clock in tumblePose, including a knockout. A standing
+// tap and the aerial jump variant keep their original impulse.
+export function rushImpulse(f,kind){
+ if(kind!=='sprintPunch'&&kind!=='dropkick')return f
+ const boots=kind==='dropkick'
+ f.rush=kind;f.tool=kind;f.stroke='rush'
+ f.range=boots?4.12:3.32
+ f.drag=boots?.21:.34
+ f.duration=.407
+ return f
+}
+
 // Keep normal combo spacing on open carpet. A table in the line of
 // travel catches the next backward step. Never steer the victim to it.
 export function staggerToDesk(f,edge){
@@ -57,6 +70,12 @@ export function spillOver(f,desk){
  const remaining=f.range*left*(f.drag?1-f.drag+f.drag*left:left)
  f.deskImpact=desk
  f.range=f.tool?Math.min(1.48,.82+remaining*.52):f.cast?Math.min(1.34,.74+remaining*.44):Math.min(1.18,.58+remaining*.37)
+ if(f.rush){
+  // The desk absorbs the first part of the momentum. A blow near the
+  // end of travel only slides the victim partway over the broken top.
+  const boots=f.rush==='dropkick'
+  f.range=Math.min(boots?1.64:1.38,.66+remaining*(boots?.46:.41))
+ }
  // Let the desk finish collapsing (.39 s) before a KO skeleton is
  // handed to the physics solver inside the former tabletop collider.
  f.duration=(f.cast||f.tool)?.432:.37
@@ -98,6 +117,10 @@ export function rebound(f,surface,nx,nz){
  f.nx=nx;f.nz=nz;f.surface=surface;f.crashed=true
  f.x=(nx-nz*tangent)/speed;f.z=(nz+nx*tangent)/speed
  f.range=glass?(f.tool?.79:f.cast?.74:.57):.89
+ if(f.rush){
+  const boots=f.rush==='dropkick'
+  f.range=glass?(boots?.98:.83):(boots?1.09:.91)
+ }
  f.duration=glass?.325:.37
  f.t=0;f.carry=.57
 }

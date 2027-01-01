@@ -14,15 +14,18 @@ export function catchImpact(k,angle,type,style,now){
  const surface=style==='collision'&&(type==='벽'||type==='유리')
  const projectile=type==='던지기'&&(style==='chair'||style==='monitor')
  const propCollision=(desk||surface)&&k.flight?.stroke==='projectile'
- const side=desk||surface?strikes.get(k)?.side||(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
+ const rush=style==='dropkick'||style==='sprintPunch'
+ const rushCollision=(desk||surface)&&k.flight?.rush
+ const side=desk||surface?strikes.get(k)?.side||(rushCollision&&k.impactSide)||(k.i%2?1:-1):
+  style==='dropkick'?(k.i%2?1:-1):type==='골프채'?(style==='outward'?-1:1):
   projectile?(Math.abs(turn)>.04?Math.sign(turn):k.i%2?1:-1):
   type==='왼훅'?-1:type==='오른훅'?1:Math.sign(turn)||1
  const fold=style==='overhead'||type==='니킥'
  const cast=type==='메치기'||type==='내동댕이'
- const time=cast?(type==='메치기'?.127:.091):surface?.118:desk?(k.flight?.tool?.108:k.flight?.cast?.101:.065):k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
- if(surface||propCollision)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
- if(desk)k.projectileDeskSide=propCollision?side:0
- strikes.set(k,{now,desk,surface,cast,projectile,propCollision,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
+ const time=cast?(type==='메치기'?.127:.091):surface?.118:desk?(rushCollision?.136:k.flight?.tool?.108:k.flight?.cast?.101:.065):k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
+ if(surface||propCollision||rushCollision)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
+ if(desk)k.deskImpactSide=propCollision||rushCollision?side:0
+ strikes.set(k,{now,desk,surface,cast,projectile,propCollision,rush,rushCollision,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
 }
 
 const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
@@ -89,7 +92,17 @@ function catchDesk(k,r,t){
  k.torso.rotation.z+=side*.13*stop
  k.head.rotation.x+=-.167*stop+.272*rebound
  k.head.rotation.y+=side*.177*rebound
- if(r.propCollision){
+ if(r.rushCollision){
+  // The edge stops the pelvis, the shoulder rolls over the board and
+  // only then does the neck rebound. Keep the less loaded palm free.
+  const boots=r.rushCollision==='dropkick'
+  const roll=pulse(t,.026,.107,.16)
+  k.body.position.y+=(boots?.091:.058)*stop
+  k.body.rotation.y+=side*(boots?.058:.108)*roll
+  k.torso.rotation.y+=side*(boots?.135:.211)*roll
+  k.torso.rotation.z-=side*.095*rebound
+  k.head.rotation.x+=.089*rebound
+ }else if(r.propCollision){
   // A tipped seat lifts the pelvis higher than a glancing screen. Let
   // the opposite shoulder roll over as the top panel splits.
   const roll=pulse(t,.025,.104,.16)
@@ -117,8 +130,8 @@ export function impactPose(k,now){
  }
  // Keep facing the incoming strike during the first hit frame. Carry
  // the turn through the pelvis once the torso has started recoiling.
- if(t<.21&&(r.propCollision||!r.desk&&!r.surface))k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
- if(r.projectile)k.impactSide=r.side
+ if(t<.21&&(r.rushCollision||r.propCollision||!r.desk&&!r.surface))k.root.rotation.y=r.yaw+r.turn*ss(t,.009,.203)
+ if(r.rush||r.projectile)k.impactSide=r.side
  const from=1-ss(t,0,r.time)
  if(from>0){
   const {hip,shoulders,rotations}=r.base
@@ -151,6 +164,13 @@ export function impactPose(k,now){
   k.torso.rotation.z+=side*(r.glass?.21:.079)*slam
   k.head.rotation.x+=-.194*slam+(r.glass?.339:.209)*chin
   k.head.rotation.y+=side*(r.glass?.441:.12)*slam
+  if(r.rushCollision){
+   const boots=r.rushCollision==='dropkick'
+   k.body.position.y+=(boots?.075:.042)*slam
+   k.body.rotation.y-=side*.074*chin
+   k.head.rotation.x+=.105*chin
+   if(r.glass)k.torso.rotation.z+=side*.091*slam
+  }
   for(const l of k.limbs){
    l.hand.rotation.x+=.26*chin
    l.fingers.rotation.z*=1-.85*slam
@@ -166,7 +186,7 @@ export function impactPose(k,now){
  // Local +X tips the face down. A rising fist lifts the chin, a falling
  // fist folds the chest, a straight sends both shoulders back together.
  // Yield in the direction of contact before the ordinary stagger takes over.
- const upper=r.style==='어퍼컷',over=r.style==='오버핸드',straight=r.style==='스트레이트'
+ const upper=r.style==='어퍼컷',over=r.style==='오버핸드',straight=r.style==='스트레이트'||r.style==='sprintPunch'
  const twist=shoulder*r.side*(r.fold?.016:r.club?.264:straight?.025:upper?.074:r.head?.216:.118)
  k.torso.rotation.y+=twist
  k.torso.rotation.x+=shoulder*(r.fold?.123:over?.196:upper?-.143:straight?-.184:r.head?-.036:-.071)
@@ -179,6 +199,26 @@ export function impactPose(k,now){
   k.head.rotation.x+=force*(r.fold?.11:-.164)*neck
   k.torso.rotation.y+=force*r.side*(r.fold?.055:.123)*shoulder
   k.head.rotation.y+=force*r.side*.157*neck
+ }
+ if(r.rush){
+  const boots=r.style==='dropkick'
+  // Delay the hip check behind the leading shoulder and allow the
+  // opposite arm to trail rather than rotating everything as one unit.
+  const push=pulse(t,.012,.076,.188)
+  const lag=pulse(t,.022,.108,.207)
+  k.body.position.z-=(boots?.113:.076)*push
+  k.torso.rotation.x-=(boots?.18:.055)*push
+  k.torso.rotation.y+=r.side*(boots?.043:.15)*push
+  k.body.rotation.y-=r.side*(boots?.049:.091)*lag
+  k.head.rotation.y+=r.side*(boots?.058:.164)*neck
+  k.head.rotation.x-=(boots?.145:.092)*neck
+  for(const l of k.limbs){
+   const release=l.j===r.side?push:lag
+   l.socketRest??=l.arm.position.clone()
+   l.arm.position.z-=(boots?.037:.027)*release
+   l.arm.rotation.z+=l.j*(boots?.136:.096)*release
+   l.fingers.rotation.z*=1-.74*release
+  }
  }
  if(r.projectile){
   // A seat catches the ribs squarely. The corner of a monitor peels

@@ -40,7 +40,15 @@ function brace(l,o,t,w,trip,near,fall,up){
  aim.set(j*(.33+.316*flail+.142*fall-.194*fold),y,z)
  // Close the forearms over the face as the pane gives way. On a hard
  // stop the hands splay at the shoulders before reaching for the floor.
- if(o.tumble==='projectile'&&t<.345){
+ if((o.tumble==='rush'||o.tumble==='dive')&&o.flight?.rush&&t<.344){
+  // The straight peels back one shoulder. A two-foot impact first
+  // catches the hands at the ribs before both arms spread for landing.
+  const boots=o.tumble==='dive'
+  const recoil=pulse(t,.007,near?.126:.162,.344)
+  const x=boots?(near?.49:.61):(near?.63:.22)
+  const y=boots?(near?.38:.49):(near?.41:.57)
+  aim.lerp(axis.set(j*x,o.body.position.y+y,near?.063:.295),recoil)
+ }else if(o.tumble==='projectile'&&t<.345){
   // The broad seat forces the arms apart. A screen catches one forearm,
   // while the opposite hand rises toward the cheek before the fall.
   const seat=o.flight?.tool==='chair'
@@ -102,8 +110,8 @@ export function knockdown(o,type,style,bulk,now){
 
 export function tumblePose(o){
  if(!(o.down>0)||!o.tumble)return
- const struck=o.tumble==='projectile'
- const fold=o.tumble==='fold',launch=struck||o.tumble==='launch',sweep=o.tumble==='sweep'
+ const struck=o.tumble==='projectile',rush=o.tumble==='rush'
+ const fold=o.tumble==='fold',launch=struck||rush||o.tumble==='launch',sweep=o.tumble==='sweep'
  const elapsed=1.65-o.down,trip=fold||o.tumble==='roll',spin=o.tumble==='spin'
  // Sync hips, hands and boots with ground contact. The two casts share
  // the same recovery poses but have distinct airtime and release heights.
@@ -120,7 +128,7 @@ export function tumblePose(o){
  // Spin follows each victim's bearing. Club contact follows the blade.
  const projectile=o.flight?.stroke==='projectile'
  const seat=projectile&&o.flight.tool==='chair'
- const side=spin?o.spinSide||1:desk&&o.projectileDeskSide?o.projectileDeskSide:
+ const side=spin?o.spinSide||1:desk&&o.deskImpactSide?o.deskImpactSide:
   sweep||collision||struck?o.impactSide||1:o.react==='왼훅'?-1:o.react==='오른훅'?1:o.i%2?1:-1
  const arc=pulse(t,.016,.157,.374)
  const wrap=sweep?pulse(t,.014,.215,.622):0
@@ -135,6 +143,13 @@ export function tumblePose(o){
  const toss=struck&&projectile?pulse(t,.013,seat?.167:.147,.4):0
  const check=projectile&&(collision||desk)?pulse(t,0,.136,.312):0
  const sail=kicked?pulse(t,.01,.157,.384):0
+ // A sprint straight carries one shoulder ahead of the hips, while a
+ // dropkick lifts the hips almost square. Finish before the floor hand-off.
+ const runner=o.flight?.rush
+ const drive=rush?pulse(t,.017,.158,.403):0
+ const boot=heavy&&runner?pulse(t,.008,.171,.403):0
+ const checkEdge=runner&&(desk||collision)?pulse(t,.014,.145,.312):0
+ const twistOut=drive*.34-boot*.19+checkEdge*(desk?.21:.13)
  const recoil=collision?pulse(t,0,wall?.135:.101,.366):0
  const vault=desk?pulse(t,0,.151,.398)*(o.flight?.tool?1.21:1):0
  const bounce=pulse(t,.404,.478,.615)
@@ -142,16 +157,17 @@ export function tumblePose(o){
  const sit=ss(t,trip?.742:.805,1.238)
  const up=ss(t,1.115,1.594)
  const braceSide=pulse(t,.646,1.018,1.381)
- const twist=.33*carry+(seat?-.36:.29)*toss+pulse(t,.021,.192,.426)*(spin?1.46:wall?.5:glass?1.3:1)
+ const twist=twistOut+.33*carry+(seat?-.36:.29)*toss+pulse(t,.021,.192,.426)*(spin?1.46:wall?.5:glass?1.3:1)
  const airborne=spin?pulse(t,0,.147,.403):thrown?(slam?.44:.84)*pulse(t,0,.19,.4):0
  const diveLift=heavy?.161*arc+.032*bounce:0
+ const impulseHeight=.121*drive+.079*boot+(desk?.065:.042)*checkEdge
  const h=thrown&&elapsed<duration
   ?.174+(slam?.596*(1-u)*(1+.42*u):(.976+.28*u)*(1-u*u))
-  :.901+(driven||toss?o.flight.lift*(carry+toss):0)+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:wall?-.057:.059)*pulse(t,0,.149,.292)+(thrown?.084:.044)*bounce+.197*sit+.528*up+.093*sail
+  :.901+impulseHeight+(driven||toss?o.flight.lift*(carry+toss):0)+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:wall?-.057:.059)*pulse(t,0,.149,.292)+(thrown?.084:.044)*bounce+.197*sit+.528*up+.093*sail
  const pitch=trip
   ?.244+.296*compress+1.281*fall-.123*bounce-.997*sit-.528*up
-  :-.3-.195*carry-(seat?.333:.223)*toss-.55*vault-1.242*fall+(thrown?.189:.094)*bounce+2.13*sit-.588*up-.214*sail+(wall?.59:.19)*recoil
- body.position.set(lerp(body.position.x,side*(.089*wrap+.064*settle+.083*braceSide),w),
+  :-.3-.221*drive-.086*boot-.195*carry-(seat?.333:.223)*toss-.55*vault-1.242*fall+(thrown?.189:.094)*bounce+2.13*sit-.588*up-.214*sail+(wall?.59:.19)*recoil
+ body.position.set(lerp(body.position.x,side*(.056*drive+.089*wrap+.064*settle+.083*braceSide),w),
   lerp(body.position.y,h,w),lerp(body.position.z,(trip?.104:-.084)*fall*(1-up)+(wall?.115:.03)*recoil,w))
  body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.235*wrap+.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
  torso.rotation.set(lerp(torso.rotation.x,pitch,w),
@@ -168,12 +184,16 @@ export function tumblePose(o){
   const lift=(heavy?1.18:1)*pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
   // Let the feet trail the accelerating trunk, then kick up independently
   // when the shoulders meet a desk or pane. Fade before the rebound ends.
-  const trail=(near?.096:.257)*toss
-  const kickUp=(near?.276:.355)*toss+(near?.137:.074)*check
+  const trail=(near?.096:.257)*toss+(near?.043:.241)*drive+(near?.136:.049)*boot
+  const lag=(near?.221:.135)*drive+(near?.169:.086)*boot+(near?.12:.183)*checkEdge*(desk?.38:1)
+  const kickUp=lag+(near?.276:.355)*toss+(near?.137:.074)*check
   const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck+(near?.068:.165)*recoil+(near?.076:.207)*sail+(near?.04:.163)*carry+trail
   const y=.069+(thrown?(slam?.24:.39)*(1-ss(t,.109,.31)):0)+vault*(near?.38:.57)+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)+(near?.111:.189)*sail+(near?.22:.35)*carry+(near?.234:.116)*recoil+kickUp
   const spread=.036+.094*airborne+.152*slide+.061*braceSide
-  leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
+  // The trailing ankle opens as the knee folds. On a desk impact
+  // the shoe tips up before the calf comes to rest on the loose panels.
+  const ankle=lag*(near?.72:-.61)-checkEdge*.15
+  leg(l,h,z,y,(trip?.851:-1.175)*slide+ankle,spread,w,trip)
   brace(l,o,t,w,trip,near,fall,up)
  }
 }

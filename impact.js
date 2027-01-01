@@ -2,6 +2,7 @@
 // change attack range. Short taps release quickly, a clean finisher hangs.
 const profiles={
  //        seconds, weight, body Hz, decay, snap, shaft
+ graze:  [.018,.36,141,30,.46,0],
  guard:  [.018,.16,172,38,.44,0],
  hook:   [.046,.64,121,24,.91,0],
  cross:  [.054,.74,104,20,.96,0],
@@ -12,10 +13,16 @@ const profiles={
  kick:   [.071,.86, 89,16,.95,0],
  spin:   [.081,.93, 78,14,1.02,0],
  dive:   [.104,1.0, 72,12,.99,0],
+ sprintPunch:[.082,.86,83,17,1.19,0],
+ dropkick:[.109,1,65,12,1.07,0],
+ rushDesk:[.101,.97,59,13,.74,.06],
+ rushGlass:[.086,.82,89,17,.99,.09],
  umbrella:[.052,.64,142,23,.98,.18],
  mop:    [.073,.81, 78,14,.43,.04],
  bat:    [.080,.93, 78,14,.96,.04],
  club:   [.078,.91, 86,15,.86,.31],
+ slap:   [.089,.97,95,15,1.28,0],
+ book:   [.063,.77,116,22,1.11,.1],
  palm:   [.050,.58,152,28,1.20,0],
  desk:   [.059,.70, 82,15,.82,.04],
  crash:  [.066,.93, 68,14,.68,.09],
@@ -31,6 +38,7 @@ const profiles={
 }
 function kindOf(type,options){
  if(options.blocked)return 'guard'
+ if(options.graze)return 'graze'
  if(type==='오른훅'||type==='왼훅'){
   if(options.style==='어퍼컷')return 'upper'
   if(options.style==='오버핸드')return 'over'
@@ -38,7 +46,8 @@ function kindOf(type,options){
  }
  switch(type){
   case '내동댕이':return 'floor'
-  case '뒤통수': return 'palm'
+  case '뒤통수': return options.hardSlap?'slap':'palm'
+  case '책치기': return 'book'
   case '책상': return options.collision?'crash':'desk'
   case '벽': return 'wall'
   case '유리': return 'glass'
@@ -65,11 +74,13 @@ const rate=24000, tau=2*Math.PI
 function bake(ctx,kind){
  const [,,pitch,decay,snap,ring]=profiles[kind]
  const solid=kind!=='guard'&&kind!=='roll'
- const hand=['hook','cross','upper','over','direct'].includes(kind)
- const leg=['kick','knee','spin','dive'].includes(kind),crash=kind==='crash'
+ const straight=kind==='sprintPunch',boots=kind==='dropkick'
+ const glazing=kind==='glass'||kind==='rushGlass'
+ const hand=straight||kind==='slap'||['hook','cross','upper','over','direct'].includes(kind)
+ const leg=boots||['kick','knee','spin','dive'].includes(kind),crash=kind==='crash'||kind==='rushDesk'
  const body=kind==='floor',deep=kind==='upper'||kind==='over'
  const slapTime=kind==='direct'?.002:deep?.008:.005
- const n=crash||body||kind==='wall'||kind==='glass'?10080:6864,buffer=ctx.createBuffer(2,n,rate)
+ const n=crash||body||kind==='wall'||glazing?10080:6864,buffer=ctx.createBuffer(2,n,rate)
  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
  let seed=pitch*307,phase=0,low=0,mid=0,previous=0
  let crack=1,envelope=1,sweep=1,buzz=1
@@ -112,6 +123,16 @@ function bake(ctx,kind){
     material+=(1-dt/(.15-delay))**3*(leg?.63:.38)*
      (Math.sin(tau*dt*(154+pitch*.78-189*dt))+.78*low)
    }
+   if(straight||boots){
+    // The glove snaps against cloth. The second sole follows the first
+    // with a low, broader note. Share a single voice and leave room for
+    // the desk or window transient a fraction of a second later.
+    const delay=boots?.024:.012,d=Math.max(0,t-delay)
+    const pad=Math.exp(-140*Math.abs(t-delay))
+    material+=(mid-low)*pad*(boots?1.3:.86)+
+     Math.exp(-(boots?21:28)*d)*(1-Math.exp(-470*d))*
+      (.67*Math.sin(tau*(boots?87:143)*d)+.49*Math.sin(tau*(boots?158:218)*d)+low)
+   }
   }else if(kind==='club'||kind==='slam'||kind==='bat'||kind==='mop'){
    // A hollow wooden knock, a damped cloth slap, or a high metallic
    // strike. The deeper chest resonance follows the leading edge.
@@ -146,7 +167,7 @@ function bake(ctx,kind){
    material=.97*(mid-low)*Math.exp(-96*Math.abs(t-.012))+
     (1-Math.exp(-260*v))*Math.exp(-12*v)*
     (.71*Math.sin(tau*133*v)+.47*Math.sin(tau*246*v)+1.14*low)
-  }else if(kind==='glass'){
+  }else if(glazing){
    // The frame rattles briefly before the loose shards land.
    const fracture=Math.max(0,1-Math.abs(t-.028)*68)+.57*Math.max(0,1-Math.abs(t-.068)*91)
    material=(noise-mid)*1.54*fracture+Math.exp(-13*u)*(1-Math.exp(-520*u))*
@@ -159,6 +180,15 @@ function bake(ctx,kind){
      .58*Math.max(0,1-Math.abs(t-.154)*51)+.35*Math.max(0,1-Math.abs(t-.237)*61)
    material=(.61*Math.sin(tau*192*t)+.39*Math.sin(tau*327*t))*buzz+
     split*(1.6*mid+.74*noise)+clatter*(.37*mid+1.19*low+.14*Math.sin(tau*478*t))
+  }
+  if(kind==='rushDesk'||kind==='rushGlass'){
+   const ty=Math.max(0,t-.018)
+   // The frame and broad panel take the load before the smaller pieces
+   // bounce. Keep the late taps in the same stereo buffer as the crack.
+   const scatter=Math.exp(-83*Math.abs(t-.068))+.76*Math.exp(-119*Math.abs(t-.128))+
+    .48*Math.exp(-92*Math.abs(t-.216))+.25*Math.exp(-125*Math.abs(t-.273))
+   material+=.55*(1-Math.exp(-490*ty))*Math.exp(-15*ty)*Math.sin(tau*(glazing?173:91)*ty)+
+    scatter*(glazing?(.61*(noise-mid)+.19*Math.sin(tau*2533*t)):(1.04*low+.26*Math.sin(tau*334*t)))
   }
   const s=attack*(solid?1.36:1)+(solid?.84:.62)*shell+.52*cloth+metallic+knock+tail+slap+material
   left[i]=.63*Math.tanh(s)*Math.min(1,i/10,(n-1-i)/480)
@@ -191,7 +221,7 @@ function play(ctx,kind,weight,received){
  source.buffer=bank.buffers.get(kind)
  bank.variant=(bank.variant+3)%7
  source.playbackRate.value=1.06-.11*weight+.014*(bank.variant-3)
- gain.gain.value=(.49+.47*weight)*(received?.84:1)*(simultaneous?.46:1)*(kind==='glass'?.73:1)
+ gain.gain.value=(.49+.47*weight)*(received?.84:1)*(simultaneous?.46:1)*(kind==='glass'||kind==='rushGlass'?.73:1)
  source.connect(gain);gain.connect(ctx.destination)
  source.onended=()=>{source.disconnect();gain.disconnect()}
  source.start()
@@ -200,13 +230,18 @@ function play(ctx,kind,weight,received){
 
 export function strikeFeedback(audio,type,options={}){
  const kind=kindOf(type,options)
- const [pause,force]=profiles[kind]
+ // Keep the familiar HUD cues while the run-up has its own transient.
+ const rush=!options.blocked&&(options.rush==='sprintPunch'||options.rush==='dropkick')
+ const sample=!rush?kind:kind==='crash'?'rushDesk':kind==='glass'?'rushGlass':
+  options.rush==='sprintPunch'&&(kind==='direct'||kind==='hook'||kind==='cross')?'sprintPunch':
+  options.rush==='dropkick'&&kind==='dive'?'dropkick':kind
+ const [pause,force]=profiles[sample]
  const extra=options.blocked?0:(options.running?.08:0)+(options.finisher?.16:0)
  const weight=Math.min(1,force+extra)
- const stop=options.drive&&!options.blocked?
+ const stop=sample!==kind?pause:options.drive&&!options.blocked?
   (options.collision?(kind==='glass'?.082:.094):options.style==='overhead'?.096:kind==='bat'?.09:kind==='mop'?.077:.084):
   options.cast?(kind==='floor'?(options.finisher?.105:.082):kind==='glass'?.077:.092):
   kind==='dive'?pause:Math.min(.088,pause+extra*.075)
- play(audio,kind,weight,options.received)
+ play(audio,sample,weight,options.received)
  return {kind,weight,stop}
 }

@@ -24,12 +24,17 @@ export function contactPoint(o,s=o.swing,out=new V()){
  const k=s.target,j=s.side
  if(!k){
   if(s.glassAim)return out.copy(s.glassAim.point)
+  if(s.flyingSide)return o.root.localToWorld(out.set(j*.052,1.595,.967))
   if(s.type==='되돌려차기')return o.root.localToWorld(out.set(j*.05,1.415,.844))
   if(s.type==='날아차기')return o.root.localToWorld(out.set(j*.052,1.4,.916))
   return o.root.localToWorld(out.set(j*.05,s.leg?1.14:1.45,s.leg?.92:.66))
  }
  front.subVectors(o.pos,k.pos).setY(0).normalize()
  side.crossVectors(up,front)
+ if(s.flyingSide){
+  k.head.localToWorld(out.set(0,.14,0))
+  return out.addScaledVector(front,.108).addScaledVector(side,-j*.048)
+ }
  if(s.rear){
   // Sample the back half of the hair profile, tracking the cranium rather
   // than the employee's facing or the centre of the chair.

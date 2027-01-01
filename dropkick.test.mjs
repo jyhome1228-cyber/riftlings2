@@ -24,6 +24,71 @@ function rig(i){
  return {i,root,body,torso,head,limbs,pos:root.position,floor:joint(),hp:100,hit:0,expression(){}}
 }
 const move=(o,x,z)=>{o.pos.x+=x;o.pos.z+=z}
+const toe=l=>point(l.shoe,-.061,.19)
+const heel=l=>point(l.shoe,-.061,-.067)
+for(const [steps,side,yaw] of [[15,-1,0],[31,1,-1.3]]){
+ test('Sprint dropkick pushes off the planted '+(side<0?'left':'right')+' forefoot and recovers heel by heel',()=>{
+  const p=rig(0),target=rig(1),state={air:0,rise:0,elapsed:1,look:0,tilt:0}
+  const pose=createPose({p,state:()=>state,dist:()=>p.pos.distanceTo(target.pos)})
+  const heading=new Vector3(Math.sin(yaw),0,Math.cos(yaw))
+  p.root.rotation.y=yaw
+  p.sprinting=p.moving=true;p.stride=1
+  for(let i=0;i<steps;i++){
+   p.pos.addScaledVector(heading,6.65/60)
+   state.elapsed+=1/60
+   pose(p,1/60)
+  }
+  target.root.rotation.y=yaw+Math.PI
+  target.pos.copy(p.pos).addScaledVector(heading,2.9)
+  pose(target,1/60)
+  const [left,right]=p.limbs,plant=p.limbs.find(l=>l.j===side)
+  const anchor=toe(plant),startHeight=p.body.position.y,startKnee=angle(plant.knee)
+  const s=p.swing={type:'발차기',leg:true,running:true,momentum:true,side:-1,t:0,target}
+  beginDive(p)
+  p.sprinting=p.moving=false
+  let replant
+  for(let ms=0;ms<=1490;ms+=2){
+   const dt=ms?.002:0
+   diveTravel(p,dt,move)
+   s.t=ms/1000/s.duration
+   state.elapsed+=dt
+   if(p.down>0)p.down=Math.max(0,p.down-dt)
+   pose(p,dt);divePose(p)
+   for(const l of p.limbs){
+    assert.ok(toe(l).y>-.001&&heel(l).y>-.001,'shoe through floor at '+ms)
+    assert.ok(point(l.hand).y>.04&&point(l.fingers,-.073).y>0,'hand through floor at '+ms)
+    assert.ok(angle(l.knee)<2.49&&angle(l.shoe)<1.17)
+   }
+   if(ms>=30&&ms<=66)assert.ok(anchor.distanceTo(toe(plant))<.003,'sliding plant at '+ms)
+   if(ms===66){
+    assert.ok(p.body.position.y<startHeight-.08&&p.body.position.x*side>.04)
+    assert.ok(angle(plant.knee)>startKnee+.25&&heel(plant).y>.06)
+   }
+   if(ms===192){
+    assert.ok(p.body.position.y>1.04&&p.torso.rotation.y*side<-.2)
+    assert.ok(p.limbs.every(l=>angle(l.knee)>1.8&&toe(l).y>.5))
+   }
+   if(ms===328){
+    assert.ok(contactGap(p)<.002)
+    assert.ok(strikePoint(p).distanceTo(strikePoint(p,{...s,side:1}))<.21)
+    assert.ok(p.limbs.every(l=>angle(l.knee)<.7))
+    landDive(p,true);s.done=true
+    target.pos.addScaledVector(heading,5)
+   }
+   if(ms===660)assert.ok(point(right.hand).y<.067&&point(left.hand).y>.12&&p.body.position.y>.35)
+   if(ms===730)assert.ok(heel(right).y<.025&&heel(left).y>.2&&p.body.position.y<.2)
+   if(ms===854)assert.ok(heel(left).y<.015&&heel(right).y>.035)
+   if(ms===1100){
+    replant=toe(left)
+    assert.ok(replant.y<.004&&heel(left).y<.004&&toe(right).y>.07)
+   }
+   if(ms>=1100&&ms<=1240)assert.ok(toe(left).distanceTo(replant)<.005)
+   if(ms===1240)assert.ok(toe(right).y<.004&&heel(right).y<.004&&p.body.position.y>.6)
+  }
+  assert.ok(p.body.position.y>.83)
+ })
+}
+
 for(const [air,range,yaw] of [[.72,3.13,0],[.36,1.74,1.18],[.108,.74,-1.75]]){
  test('Airborne dropkick keeps the jump pose, chambers, extends both boots and braces on landing at '+air,()=>{
   const p=rig(0),target=rig(1),state={air,rise:0,elapsed:1,look:0,tilt:0}

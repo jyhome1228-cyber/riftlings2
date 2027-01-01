@@ -1,3 +1,5 @@
+import {runningChain,runningFoot} from './running-punch.js'
+import {flyingSidePose} from './flying-side.js'
 import {driveHeel,resetShoulders,clavicle,spotStrike,cover,arcHook,kickChain,hookChain,clubChain,carryChain,jumpChain,brakeStride,takeWeight,braceHit} from './kinetics.js'
 import {pace,runTorso,runArms,recovery} from './stride.js'
 import {Vector3 as V,Quaternion as Q,MathUtils} from 'three'
@@ -314,7 +316,7 @@ export function createPose({p,dist,state}){
  const {seated,seating=0,rise,crouch,air,guarded,elapsed,look,tilt,seatX,holding,reachTime,throwTime}=state()
  const {root,body,head,torso,limbs}=o,me=o===p
  resetShoulders(o)
- const swing=o.swing?.dive?null:o.swing
+ const swing=o.swing?.book||o.swing?.dive||o.swing?.flyingSide?null:o.swing
  const item=me?holding:o.holding,reach=.78-((me?reachTime:o.reachTime)||0)
  const tail=(me?throwTime:o.throwTime)||0,throwing=tail>0,toss=throwing?.54-tail:0
  const heavy=!!item?.bulky
@@ -334,6 +336,7 @@ export function createPose({p,dist,state}){
  const spin=swing?.type==='되돌려차기',raw=driving?0:swing?.t||0,hitAt=swing?.contact||(spin?.58:.43)
  const t=raw<hitAt?.43*raw/hitAt:.43+.57*(raw-hitAt)/(1-hitAt),knee=swing?.type==='니킥',leg=swing?.leg,side=swing?.side??-1,fly=swing?.type==='날아차기'
  const hook=swing&&!leg&&!driving&&!swing.rear&&!club
+ const rush=hook&&me&&swing.running&&swing.type?.endsWith('훅')
  const grounded=hook||leg&&!club&&(knee||swing.type==='발차기')
  const leap=!me&&fly&&swing.airborne
  const height=leap?kickHeight(raw):0
@@ -488,7 +491,7 @@ export function createPose({p,dist,state}){
  if(flow>0)runTorso(o,w,flow)
  if(catching)takeWeight(o,response,recoil,bodyBlow)
  if(driving)clubChain(o,clubPhase(swing.t,o.club,swing.style),swing.style)
- else if(hook)hookChain(o,t,side,aim)
+ else if(hook&&!rush)hookChain(o,t,side,aim)
  else if(grounded&&leg)kickChain(o,t,side,knee)
  else if(fly&&me&&!club)jumpChain(o,t,side)
  else if((frame||finish)&&!cup&&!seat&&!down)carryChain(o,frame||finish,reach,toss,walk,dip,depth,pitch?1-ss(toss,0,.11):1)
@@ -579,7 +582,8 @@ export function createPose({p,dist,state}){
   torso.rotation.set(-.291*lean,-side*(.39*rotate+.22*lean),side*.224*lean,'YXZ')
   head.rotation.set(-.285*lean,-side*(.668*rotate+.338*lean),side*.185*lean,'YXZ')
  }
- if(sprint){
+ if(rush)runningChain(o,t,side,aim)
+ else if(sprint){
   // Drive off the rear foot; hips travel before the upper body unwinds.
   body.position.z+=sprint*(leg?.031:.044)
   body.position.y+=sprint*(leg?.039:-.016)
@@ -827,7 +831,8 @@ export function createPose({p,dist,state}){
    footPitch+=.272*toeOff-.143*step
    y+=(catchSide?.142:.106)*step+.052*toeOff
   }
-  if(seat&&!me){
+  if(rush)runningFoot(o,l,t,active,x,y,z,toe,footPitch)
+  else if(seat&&!me){
    support(thigh,shin,shoe,body,lerp(x,j*.14,seat),lerp(y,.061,seat),
     lerp(z,.407+j*.038,seat),toe,footPitch)
   }else support(thigh,shin,shoe,body,x,y,z,toe,footPitch,1-seat)
@@ -1140,6 +1145,7 @@ export function createPose({p,dist,state}){
   }
   l.curl?.()
  }
+ if(o.swing?.flyingSide)flyingSidePose(o)
  if(down&&!o.tumble)knockdown(o,1.65-down)
  o.floor.position.set(o.pos.x,.009,o.pos.z)
  }

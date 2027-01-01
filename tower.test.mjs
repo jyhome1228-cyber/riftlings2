@@ -86,7 +86,7 @@ test('First hook: staff speaks before following and retaliating',()=>{
  assert.ok(state().elapsed>boss.quietUntil)
 })
 test('E handles a floor drop, re-grip, both door directions and ordinary objects',()=>{
- const {state,byId,counter,use,step,walk,stop,until,tap,hit}=session(false)
+ const {state,byId,counter,use,step,walk,stop,until,tap,hit,kick}=session(false)
  counter()
  const {p,club}=state()
  assert.equal(state().action,'club')
@@ -124,7 +124,9 @@ test('E handles a floor drop, re-grip, both door directions and ordinary objects
  until(s=>s.action==='pick')
  use();step(26);assert.ok(state().holding)
  const thrown=state().holding
- hit();step(11);assert.ok(!state().holding&&!thrown.dropped)
+ if(['책','다이어리','서류철'].includes(thrown.label))kick()
+ else hit()
+ step(11);assert.ok(!state().holding&&!thrown.dropped)
 })
 
 test('A right-left combination trips Kim once, then he returns to his feet',()=>{
@@ -310,7 +312,7 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
  assert.equal(state().p.swing.type,'날아차기')
 })
 
-test('Full touch sprint still drops to the floor on a miss, recovers without turning and cannot double-hit',()=>{
+test('Full touch sprint opens with a single-foot kick on hit and miss, with no second contact',()=>{
  const {state,counter,step,byId,kick,jump,stop,until}=session(true)
  counter();state().lookDownAisle()
  const {p,kim,camera}=state()
@@ -321,11 +323,11 @@ test('Full touch sprint still drops to the floor on a miss, recovers without tur
  byId('stick').onpointerdown({pointerId:2,clientX:77,clientY:389})
  kick();stop()
  const swing=p.swing
- assert.ok(swing.dive&&!swing.target)
+ assert.ok(swing.flyingSide&&!swing.dive&&!swing.target)
  step(6);kick();jump()
  assert.equal(p.swing,swing)
  until(()=>swing.t>.52)
- assert.ok(!swing.landed&&p.down&&p.body.position.y<.31)
+ assert.ok(!swing.landed&&!p.down&&p.body.position.y>.7)
  assert.ok(p.pos.z>6.2&&state().floors.valid(p.pos.x,p.pos.z))
  until(()=>!p.swing)
  assert.ok(!p.down&&p.body.position.y>.74&&kim.hp===hp)
@@ -333,11 +335,11 @@ test('Full touch sprint still drops to the floor on a miss, recovers without tur
  // Reverse the stick and land an actual running kick in the same session.
  byId('stick').onpointerdown({pointerId:3,clientX:77,clientY:277})
  until(()=>p.pos.distanceTo(kim.pos)<2.58)
- assert.equal(byId('special').textContent,'드롭킥')
+ assert.equal(byId('special').textContent,'날아차기')
  kick();stop()
  until(()=>p.swing?.done)
- assert.equal(kim.hp,hp-40)
- assert.ok(p.down&&kim.down&&p.swing.landed)
+ assert.equal(kim.hp,hp-36)
+ assert.ok(!p.down&&!kim.down&&p.swing.landed)
  assert.ok(camera.quaternion.angleTo(heading)<1e-6)
 })
 
@@ -958,7 +960,7 @@ for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(inpu
  assert.equal(state().yaw,yaw)
 })
 
-for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobile?'Touch':'PC')+(moving?' advance':'')+' | jump into a two-foot dropkick, one contact, shoulder landing and buffered roll',()=>{
+for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobile?'Touch':'PC')+(moving?' advance':'')+' | jump into a single-foot kick, buffered hook and two-foot finish',()=>{
  const {state,counter,step,jump,kick,hit,until,walk,stop,byId}=session(mobile)
  counter();state().lookDownAisle();step(8)
  const {p,kim,camera}=state(),heading=camera.quaternion.clone()
@@ -968,26 +970,38 @@ for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobi
  jump();step(7)
  const at=p.body.position.y
  assert.ok(at>1.27)
- assert.equal(byId('special').textContent,'드롭킥')
+ assert.equal(byId('special').textContent,'날아차기')
  if(moving){hit();stop()}else kick()
  const s=p.swing
- assert.ok(s.dive&&s.airborne&&s.target===kim)
+ assert.ok(s.flyingSide&&!s.dive&&s.airborne&&s.target===kim)
  assert.equal(s.type,'날아차기')
  assert.equal(state().air,0)
  step()
- assert.ok(Math.abs(p.body.position.y-at)<.13,'transition continues the jump')
+ assert.ok(Math.abs(p.body.position.y-at)<.14,'transition continues the jump')
  until(()=>s.done)
- assert.ok(s.landed&&kim.down&&p.down)
- assert.equal(kim.hp,80)
+ assert.ok(s.landed&&!kim.down&&!p.down)
+ assert.equal(kim.hp,88)
+ hit()
+ until(()=>p.swing?.linked)
+ assert.ok(!p.down&&!kim.down)
+ until(()=>p.swing?.done)
+ assert.equal(kim.hp,72)
+ // Link a jumping finish after the hook. Rolling out remains optional.
+ until(()=>!p.swing)
+ jump();step(3);kick()
+ assert.ok(p.swing?.dive&&p.swing.airborne)
+ const finish=p.swing
+ until(()=>finish.done)
+ assert.ok(finish.landed&&kim.down&&p.down)
+ assert.equal(kim.hp,32)
  assert.equal(kim.tumble,'dive')
  const soles=p.limbs.map(l=>l.shoe.localToWorld(p.pos.clone().set(0,-.037,.16)))
  assert.ok(soles.every(f=>f.y>1.09&&f.distanceTo(kim.pos.clone().setY(f.y))<.36),'both shoes reach the jacket')
  assert.ok(soles[0].distanceTo(soles[1])>.115)
- assert.ok(Math.abs(kim.root.rotation.y-.43)<.01,'the first contact does not snap the victim around')
  kick();hit();step(3)
- assert.equal(p.swing,s);assert.equal(kim.hp,80)
+ assert.equal(p.swing,finish);assert.equal(kim.hp,32)
  walk(true);jump();step(2);jump();stop()
- assert.ok(s.rollOut&&!p.roll)
+ assert.ok(finish.rollOut&&!p.roll)
  until(()=>p.roll)
  assert.ok(!p.swing&&!p.down&&p.roll.windup)
  assert.ok(p.body.position.y<.44,'roll starts from the floor')
@@ -1348,7 +1362,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | golf prompt and 
 })
 
 test('A thrown book breaks its target workstation, but the adjoining desk stays intact',()=>{
- const {state,counter,step,tap,use,hit,until,byId}=session(false)
+ const {state,counter,step,tap,use,kick,until,byId}=session(false)
  counter()
  const {p,blocks,items}=state()
  state().lookDownAisle()
@@ -1360,7 +1374,7 @@ test('A thrown book breaks its target workstation, but the adjoining desk stays 
  const desk=blocks.find(r=>r[0]===-2.17&&r[1]===2.1).station
  const neighbor=blocks.find(r=>r[0]===-4.25&&r[1]===2.1).station
  p.pos.set(-2.23,0,4.66)
- step(29);hit()
+ step(29);kick()
  until(()=>!state().holding,24)
  assert.equal(held.thrower,p)
  until(()=>desk.collapsed,70)

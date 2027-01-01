@@ -1,5 +1,7 @@
 import {skipHiddenBranch,jointShadows} from './actor-render.js'
 import {furnitureCamera,furniture} from './furniture-camera.js'
+import {sprintCamera} from './sprint-camera.js'
+import {runUp,punchTravel,sideTravel} from './run-attack.js'
 import {swingCamera} from './swing-camera.js'
 import {gripCamera} from './grip-camera.js'
 import {kickCamera} from './kick-camera.js'
@@ -36,6 +38,11 @@ import {fullSwingWeapon,traceWeapon,followThroughEnd,weaponOffset,weaponSwing,ne
 import {meleeRack} from './melee-weapons.js'
 import {gestures,advanceMove,inLane,evading} from './gestures.js'
 import {agilityPose,windup} from './agility.js'
+import {isBook,bookStrikePose,bookGap,bookPoint} from './book-strike.js'
+import {rearTarget,rearPose,rearContact} from './rear-slap.js'
+import {batThrow,canThrowBat} from './bat-throw.js'
+import {beginFlyingSide} from './flying-side.js'
+import {followDamage,followHit,followPose,groundStrike,groundTarget} from './follow-hit.js'
 import {beginDive,diveTravel,divePose,landDive,cancelDive,contactDust} from './dropkick.js'
 import {collarHold,collarTarget} from './collar.js'
 import {knockdown,tumblePose} from './tumble.js'
@@ -71,7 +78,7 @@ import {doorSound} from './door.js'
 import {createPose,carryFrame} from './motion.js'
 import {createLockers} from './lockers.js'
 import {createPropFX,detailBook} from './props.js'
-import {advanceFlight,launch,propImpulse,swingImpulse,allowWallTravel,wallContact,rebound,staggerToDesk,spillOver,thud} from './impulse.js'
+import {advanceFlight,launch,rushImpulse,propImpulse,swingImpulse,allowWallTravel,wallContact,rebound,staggerToDesk,spillOver,thud} from './impulse.js'
 import {candidates,chairInTrack,selectable,bodyContact,breakableAhead,launchVelocity} from './interact.js'
 import {buildFloors,liftZ} from './floors.js'
 import {routing,insults} from './pursuit.js'
@@ -503,6 +510,12 @@ const nearWeapon=()=>!p.club&&!holding&&!story.locked&&!attackBusy()&&!lockers.a
 const clubNear=()=>!!nearWeapon()
 const weaponName=()=>p.club?.name||nearWeapon()?.node.name||'무기'
 const freeForTool=(x,z)=>floors.valid(x,z)&&!blocks.some(([a,b,w,h])=>abs(x-a)<w+.045&&abs(z-b)<h+.045)
+const tossBat=batThrow({scene,rack,p,npcs,floors,tables,free:freeForTool,clear:canSee,
+ hit:(k,projectile)=>damage(p,k,'던지기',projectile),
+ desk:aim=>tables.hit(aim,true,audio),
+ glass:hit=>hitPane(hit,1.84),
+ release:item=>{thud(audio,'swish',1.08);officeNoise('던지기',null,item.node)},
+ land:()=>thud(audio,'wood',.5)})
 function dropStaffWeapon(o){
  if(o.staffWeapon&&o.club)rack.drop(o,current,PI-o.root.rotation.y,freeForTool)
 }
@@ -567,7 +580,7 @@ function notifyStory(touch){
   hidden:!!(story.locked||ended||!p.hp||floors.choosing||floors.riding||walkHome.active||crossed||lockers.active||roadLoad)})
 
  const guide=$('counterKeys')
- guide.hidden=!(active&&phase==='counter'&&dist(kim)<3.2&&!collar.target&&!p.swing&&!holding&&!drinking&&!throwTime&&!furnitureShot.active)
+ guide.hidden=!(active&&phase==='counter'&&dist(kim)<3.2&&!collar.target&&!p.swing&&!holding&&!drinking&&!throwTime&&!furnitureShot.active&&!sprintShot.active&&!p.sprinting)
  if(!guide.hidden)guide.dataset.input=touch?'touch':'keys'
  const mode=active&&(!guide.hidden?'counter':title&&phase==='message'?'seek':'')
  const cue=$('objective')
@@ -681,6 +694,7 @@ function arrive(floor){
  if(floor===1)for(const cup of reception)if(!cup.absent){
   items.push(cup);cup.node.visible=true
  }
+ tossBat.reset()
  rack.leave(staff)
  occupants.enter(floor);syncVanities();speaker=null
  rack.enter(floor,staff)
@@ -695,7 +709,7 @@ function witness(victim){
  if(walkHome.active||crossed)return
  if(current!==1||floors.riding||!lobby.alert(victim,guards,p,canSee,elapsed))return
  for(const [i,g] of guards.entries()){
-  g.time=2;g.msg=['거기 멈추세요!','고객님, 뒤로 가세요!','무슨 일이야!'][i]
+  g.time=2;g.msg=g.boss?g.line:['거기 멈추세요!','고객님, 뒤로 가세요!','무슨 일이야!'][i]
   g.cd=.75+.2*i;g.delay=.13+i*.11
  }
  securityNotice=1.8
@@ -1064,7 +1078,7 @@ const clock=()=>max(last,performance.now())
 let nextEvade=0,spinQueued=false
 const advancing=()=>intent().y>.38
 function canManeuver(){
- return !collar.target&&!p.swing?.dive&&!story.locked&&!ended&&p.hp&&!rise&&!seated&&!holding&&!drinking&&!throwTime&&
+ return !collar.target&&!p.swing?.dive&&!p.swing?.flyingSide&&!story.locked&&!ended&&p.hp&&!rise&&!seated&&!holding&&!drinking&&!throwTime&&
   !lockers.active&&!floors.riding&&!floors.choosing&&!p.roll&&!p.dodge
 }
 function evade(side){
@@ -1136,7 +1150,11 @@ function strike(right){
   else collar.slam()
   return
  }
- if(p.swing?.dive)return
+ if(p.swing?.dive||p.swing?.batThrow||p.swing?.hardSlap)return
+ if(p.swing?.flyingSide){
+  if(!right)queueHook=true
+  return
+ }
  if(p.club&&!air){
   taps.clear()
   return attack(right)
@@ -1171,6 +1189,7 @@ function clubStyle(right){
 }
 function swingClub(style,follow=null){
  if(p.swing){
+  if(p.swing.tossNext)return
   if(p.swing.club&&p.club.userData.kind==='bat'&&!guarded&&style!=='outward')
    style=['outward','sweep','overhead','sweep'][p.swing.beat||0]
   clubQueued=style;return
@@ -1186,11 +1205,42 @@ function swingClub(style,follow=null){
  const arc=npcs.filter(o=>o.hp&&!o.down&&dist(o)<(o===follow?2.41:2.1)+offset&&canSee(o.pos,p.pos)&&
   forward(o)>dist(o)*.15&&(!surface||forward(o)>dist(o)*.77&&dist(o)<surface.distance-.13))
  const score=o=>dist(o)-.51*forward(o)
- const target=follow&&arc.includes(follow)&&forward(follow)>0?follow:arc.sort((a,b)=>score(a)-score(b))[0]
+ const target=follow&&arc.includes(follow)&&forward(follow)>0?follow:arc.sort((a,b)=>score(a)-score(b))[0]||
+  groundTarget(p,{type:'골프채',club:true,style,offset,glassAim:surface},npcs,canSee,blocks,fx,fz)
  if(target)face(p,target)
  else p.root.rotation.y=PI-yaw
  crouch=false;combo=overheadUntil=0
  p.swing={type:'골프채',style,target,following:!!follow&&target===follow,glassAim:target?null:surface,t:0,duration:weaponSwing(p.club,style).duration,leg:false,side:-1,club:true,weapon:p.club,offset}
+}
+// Light bound items stay in the hand through impact. A second command
+// can be buffered during pickup or follow-through without releasing twice.
+function bookAttack(right){
+ if(throwTime)return
+ if(p.swing?.book){
+  p.swing.nextBook=right?'throw':'hit'
+  return
+ }
+ if(p.swing)return
+ if(reachTime>0){pendingThrow=right?'throw':'hit';return}
+ if(right)return throwItem()
+ const fx=S(yaw),fz=-C(yaw)
+ let target=null,best=Infinity
+ for(const o of npcs){
+  if(!o.hp||o.down||o.windowFlight||o.friendly||o.ally)continue
+  const d=dist(o),near=(o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz
+  if(d>1.49||d<.16||near<d*.35||!canSee(p.pos,o.pos))continue
+  if(blocks.some(([x,z,w,h])=>{
+   for(let i=.14;i<d-.16;i+=.1)
+    if(abs(p.pos.x+(o.pos.x-p.pos.x)*i/d-x)<w&&abs(p.pos.z+(o.pos.z-p.pos.z)*i/d-z)<h)return true
+   return false
+  }))continue
+  const score=d-.35*near/d
+  if(score<best){target=o;best=score}
+ }
+ if(target)face(p,target)
+ else p.root.rotation.y=PI-yaw
+ combo=0;cancelCombo();finishTarget=null
+ p.swing={book:holding,side:-1,target,type:'책치기',leg:false,t:0,contact:.45,duration:.48}
 }
 function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  if(p.roll||p.dodge)return
@@ -1199,30 +1249,50 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
  if(seated||ended)return stand()
  if(!p.hp||rise||throwTime||floors.riding||story.locked)return
  p.combatUntil=elapsed+2.2
- if(holding)return throwItem()
+ if(holding)return isBook(holding)?bookAttack(kick):throwItem()
+ if(p.club&&!air&&kick&&canThrowBat(p.club)){
+  if(p.swing?.club){p.swing.tossNext=true;clubQueued=false;return}
+  if(!p.swing){
+   combo=overheadUntil=0;cancelCombo();finishTarget=null
+   return tossBat.start(current,PI-yaw,pitch)
+  }
+  return
+ }
  if(p.club&&!air)return swingClub(queuedStyle||clubStyle(kick),follow)
  if(p.swing&&air&&!p.swing.airborne){p.swing=null;cancelCombo()}
  if(p.swing){if(kick&&!p.swing.leg){chainKick=true;queueHook=false}else if(!kick&&p.swing.type?.endsWith('훅')){chainKick=false;queueHook=true};return}
  crouch=false
- const input=intent(),running=!air&&!turnKick&&input.moving&&sprintKey(),spin=!!air&&!kick&&(p.stationaryJump||turnKick)
+ const input=intent(),running=!air&&!turnKick&&!follow&&input.moving&&sprintKey(),spin=!!air&&!kick&&(p.stationaryJump||turnKick)
  const flying=!!air&&!spin
  const heading=yaw+((running||flying&&input.moving)?Math.atan2(input.x,input.y):0)
  const fx=S(heading),fz=-C(heading)
- const dive=!p.club&&(running&&kick||flying)
- const reach=dive?3.02:spin?1.24:air?2.52:running?(kick?2.06:1.67):kick?1.5:1.24
- let windowHit=floors.glassAt(p.pos,fx,fz,reach,air?1.49:kick?1.14:1.42,.084)
+ const finish=kick&&!turnKick&&canFinish()&&finishTarget
+ const aheadOfPunch=finish&&((finish.pos.x-p.pos.x)*fx+(finish.pos.z-p.pos.z)*fz)>.48*dist(finish)
+ const dive=!!aheadOfPunch
+ const slap=kick&&!dive&&!running&&!air&&!turnKick&&rearTarget(p,npcs,yaw,blocks,canSee)
+ if(slap){
+  face(p,slap);taps.clear();cancelCombo();combo=0;finishTarget=null
+  p.swing={type:'오른훅',target:slap,rear:true,hardSlap:true,side:-1,t:0,contact:.49,duration:.54}
+  return
+ }
+ const sideKick=!p.club&&!dive&&(running&&kick||flying)
+ const leap=dive||sideKick
+ const momentum=running&&runUp(p,PI-heading)
+ const reach=leap?3.02:spin?1.24:air?2.52:running?(kick?2.06:1.67):kick?1.5:1.24
+ let windowHit=floors.glassAt(p.pos,fx,fz,reach,sideKick?1.62:air?1.49:kick?1.14:1.42,.084)
  const surface=breakableAhead(items,p.pos,fx,fz,max(reach,1.4),canSee,.155)
  if(surface&&(!windowHit||surface.distance<windowHit.distance))windowHit=surface
  const table=kick&&!air&&!turnKick?deskAhead(tables.desks,p.pos,fx,fz,1.52,canSee):null
  if(table&&(!windowHit||table.distance<windowHit.distance))windowHit=table
- const type=spin?'되돌려차기':air?'날아차기':turnKick?'뒤돌려차기':kick?(!running&&!windowHit&&kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
+ const type=spin?'되돌려차기':air||sideKick?'날아차기':dive?'발차기':turnKick?'뒤돌려차기':kick?(!running&&!windowHit&&kneeAvailable(closest())?'니킥':'발차기'):combo>0?'왼훅':'오른훅'
  const leg=type.endsWith('차기')||type==='니킥'
- const range=dive?3.14:spin?1.33:air?2.58:running?(leg?2.4:1.94):leg?1.64:1.35
+ const range=leap?3.14:spin?1.33:air?2.58:running?(leg?2.4:1.94):leg?1.64:1.35
  const target=npcs.filter(o=>{
   if(!o.hp||o.down)return false
   const d=dist(o),ahead=(o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz
   // Only commit to a dropkick inside a clear run-up, never through a desk.
-  if(dive){
+  if(leap){
+   if(dive&&o!==finish)return false
    const lateral=Math.abs((o.pos.x-p.pos.x)*fz-(o.pos.z-p.pos.z)*fx)
    if(lateral>.9||ahead<d*.67||o.seatBlend||o.riseAt)return false
    for(let i=.2;i<d-.22;i+=.119){
@@ -1232,7 +1302,11 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
   }
   return d<range&&(!windowHit||d<windowHit.distance&&ahead>d*.77)&&
    (ahead>d*(running?.54:.1))&&canSee(o.pos,p.pos)
- }).sort((a,b)=>strikeRank(a)-strikeRank(b))[0]
+ }).sort((a,b)=>strikeRank(a)-strikeRank(b))[0]||
+  (!leap&&!running&&!air&&!turnKick&&groundTarget(p,{type,leg,glassAim:windowHit},npcs,canSee,blocks,fx,fz))
+ // A blocked lane cannot turn an unrelated opponent into a finisher.
+ if(dive&&!target){finishTarget=null;return attack(kick,turnKick)}
+ finishTarget=null
  const glassAim=target?null:windowHit
  if(target)face(p,target)
  else if(glassAim){
@@ -1243,17 +1317,18 @@ function attack(kick,turnKick=false,queuedStyle=null,follow=null){
   }
   p.root.rotation.y=Math.atan2(glassAim.point.x-p.pos.x,glassAim.point.z-p.pos.z)
  }else p.root.rotation.y=PI-heading
- if(air&&!dive)air=max(air,spin?.67:.59)
+ if(air&&!leap)air=max(air,spin?.67:.59)
  combo=0
  const rear=type==='오른훅'&&isRearOpener(p,target)
- p.swing={type,target,glassAim,airborne:!!air,spin:turnKick&&!air,t:0,rear,
+ p.swing={type,target,glassAim,momentum:dive||momentum&&!rear,airborne:!!air,flyingSide:sideKick,linked:!!follow,spin:turnKick&&!air,t:0,rear,
   contact:spin?.58:turnKick?.56:flying?.46:rear?.49:.43,
   duration:spin?.66:turnKick?.76:flying?.64:rear?.49:leg?.56:running?.42:.39,leg,running,side:type==='왼훅'?1:-1}
  if(spin||turnKick){p.swing.sweeping=true;p.swing.struck=0}
  if(flying)p.swing.fast=!!(p.jumpedRunning||sprintKey())
- if(dive){
+ if(leap){
   taps.clear();cancelCombo()
-  beginDive(p,air)
+  if(dive)beginDive(p,air)
+  else beginFlyingSide(p,air)
   air=0
  }
 }
@@ -1512,7 +1587,10 @@ function release(o,drop=false){
  if(!it)return
  const angle=o===p?PI-yaw:o.root.rotation.y
  it.owner=null
- if(o===p){holding=null;reachTime=0;pendingThrow=false;if(drop)throwTime=0}
+ if(o===p){
+  if(p.swing?.book)p.swing=null
+  holding=null;reachTime=0;pendingThrow=false;if(drop)throwTime=0
+ }
  else{o.holding=null;o.reachTime=0;o.cd=.91;if(drop)o.throwTime=0}
  const pos=it.node.position,reach=pos.clone().sub(o.pos),r=hypot(reach.x,reach.z)
  const radius=it.bulky?max(it.halfWidth,it.halfDepth)+.045:.145
@@ -1556,7 +1634,11 @@ function updateItems(dt,moreSteps){
  if(holding){
   attach(p,holding)
   reachTime=max(0,reachTime-dt)
-  if(!reachTime&&pendingThrow){pendingThrow=false;throwTime=.54}
+  if(!reachTime&&pendingThrow){
+   const cmd=pendingThrow;pendingThrow=false
+   if(cmd==='hit'&&isBook(holding))bookAttack(false)
+   else throwTime=.54
+  }
   if(!p.hp||throwTime>0&&throwTime<=.23)release(p,!p.hp)
  }
  throwTime=max(0,throwTime-dt)
@@ -1657,9 +1739,13 @@ if(pulseToggle&&touchGPU&&typeof globalThis.navigator?.vibrate==='function'){
   pulseToggle.textContent=enabled?'진동 켜짐':'진동 꺼짐'
  }
 }
-let chainCount=0,chainUntil=0,hitAnimation
+let chainCount=0,chainUntil=0,hitAnimation,finishTarget,finishUntil=0
+function canFinish(){
+ if(!finishTarget?.hp||finishTarget.down||finishTarget.seatBlend||elapsed>=finishUntil||p.club||holding)return false
+ return dist(finishTarget)<3.14&&canSee(p.pos,finishTarget.pos)
+}
 function resetChain(){
- chainCount=chainUntil=0
+ chainCount=chainUntil=finishUntil=0;finishTarget=null
  $('streak').hidden=true
 }
 function hitCue(o,k,feel,blocked){
@@ -1685,7 +1771,7 @@ function hitCue(o,k,feel,blocked){
  }
  label.dataset.kind=blocked?'guard':k===p?'received':feel.kind
  if(!reduceMotion.matches){
-  if(feel.kind==='dive'){
+  if(feel.kind==='dive'||o===p&&k&&p.swing?.momentum&&!blocked){
    const puff=contactDust(strikePoint(o),o.root.rotation.y)
    scene.add(puff.line)
    traces.push(puff)
@@ -1752,27 +1838,36 @@ function recovery(){
  $('secondWind').dataset.stage='safe'
  clearControls(true)
 }
-function damage(o,k,type,prop=null){
+function damage(o,k,type,prop=null,follow=null){
  if(!k.hp||k===p&&(elapsed<protectedUntil||lockers.active||floors.riding||evading(p,type)))return
  if(collar.target&&(k===p||k===collar.target))collar.release()
  const projectile=o===p&&type==='던지기'&&furniture(prop)?prop.kind:null
  const cast=o===p&&!prop&&(type==='메치기'||type==='내동댕이')
- const punish=o===p&&!prop&&!k.swing&&elapsed<k.openUntil&&(type.endsWith('훅')||type.endsWith('차기')||type==='니킥')
- const defended=!punish&&k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
+ const punish=!follow&&o===p&&!prop&&!k.swing&&elapsed<k.openUntil&&(type.endsWith('훅')||type.endsWith('차기')||type==='니킥')
+ const hardSlap=o===p&&!prop&&o.swing?.hardSlap&&type==='오른훅'
+ const defended=!hardSlap&&!punish&&k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
  const punch=o===p&&!prop&&type.endsWith('훅')?punchStyle(o.swing):''
  const blocked=defended||k===p&&guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting
  const swing=type==='골프채'?weaponSwing(o.swing.weapon,o.swing.style):null
  const rear=o===p&&o.swing?.rear&&type==='오른훅'
+ const opener=o===p&&!prop&&o.swing?.flyingSide&&type==='날아차기'
  const dive=o===p&&o.swing?.dive&&(type==='발차기'||type==='날아차기')&&!prop
  const perfect=blocked&&k===p&&!prop&&o.swing&&elapsed-guardStart<=.235
  if(perfect){
   guardStart=-Infinity
   o.sequence=null;o.cd=max(o.cd,1.24);o.openUntil=elapsed+1.12
  }
- let amount=perfect?0:blocked?1:dive?40:prop?.bulky?(o===p?30:13):o===p?({'메치기':30,'내동댕이':28,'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18})[type]+(o.swing?.running&&!prop?4:0):o.swing?.power??(o.security?(o.boss?10:7):o.join?4:5+(o.i%5))
+ let amount=perfect?0:blocked?1:hardSlap?38:dive?40:prop?.bulky?(o===p?30:13):o===p?({'책치기':23,'메치기':30,'내동댕이':28,'구르기':10,'뒤돌려차기':30,'오른훅':16,'왼훅':19,'골프채':swing?.damage,'니킥':22,'발차기':24,'날아차기':32,'되돌려차기':34,'던지기':18})[type]+(o.swing?.running&&!prop?4:0):o.swing?.power??(o.security?(o.boss?10:7):o.join?4:5+(o.i%5))
  if(punish){amount+=9;k.openUntil=0}
- k.hp=max(0,k.hp-amount);k.hit=blocked?.12:.34;k.react=type;k.count++;k.guardedHit=!!blocked
- if(rear){k.react='뒤통수';k.guardedHit=false}
+ if(follow&&!blocked)amount=followDamage(amount,follow.grounded)
+ if(follow)k.followAt=elapsed
+ if(o===p&&!prop&&type.endsWith('훅')&&!blocked&&!follow&&!rear&&!o.swing?.momentum){
+  finishTarget=k;finishUntil=elapsed+.92
+ }
+ k.hp=max(0,k.hp-amount)
+ if(!follow){k.hit=blocked?.12:.34;k.react=type;k.guardedHit=!!blocked}
+ k.count++
+ if(rear&&!follow){k.react='뒤통수';k.guardedHit=false}
  if(k.routine)k.routine.root.visible=false
  if(k!==p)k.time=2.3
  if(k!==p){
@@ -1785,25 +1880,29 @@ function damage(o,k,type,prop=null){
   }
  }
  const sweep=o===p&&!prop&&o.swing?.sweeping&&o.swing.type===type
+ const rush=!follow&&o===p&&!blocked&&!k.seatBlend&&!prop&&o.swing?.momentum&&o.swing.type===type?
+  (dive?'dropkick':type.endsWith('훅')?'sprintPunch':null):null
  const a=prop?Math.atan2(prop.velocity.x,prop.velocity.z):sweep?kickDirection(o,k,o.swing):o.root.rotation.y+(swing?.deflection||0)
  if(sweep)o.swing.struck++
- if(o===p&&current!==1&&current!==7&&!blocked&&(cast||sweep||type==='날아차기'||swing||prop?.bulky))
+ if(o===p&&current!==1&&current!==7&&!blocked&&(rush||cast||sweep||type==='날아차기'||swing||prop?.bulky))
   scatterWitnesses(staff,p,k,elapsed,canSee)
  if(k.flee)k.flee=null
- if(k.sprinter){k.runUp=null;k.followKick=0}
- const heavy=cast||type==='낚시가방'||type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
- k.pushAngle=a;k.lost=false;k.search=null
+ if(k.sprinter&&!follow){k.runUp=null;k.followKick=0}
+ if(k.boss&&!k.golf&&!follow&&!blocked){k.sequence=null;k.feintEnd=0}
+ const heavy=rush||cast||type==='낚시가방'||type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
+ if(!follow)k.pushAngle=a
+ k.lost=false;k.search=null
  // Honour a return already buffered at contact. A single full stroke
  // can instead send a standing opponent all the way into the scenery.
  const tool=swing&&o.swing.weapon?.userData.kind
  const drive=o===p&&!blocked&&!k.seatBlend&&swing&&tool!=='umbrella'&&
    !(clubQueued&&k.hp&&o.swing.style==='sweep'&&k.hp>k.maxHP*.5)
- const fall=drive?(o.swing.style==='overhead'?'fold':'sweep'):o===p&&!blocked&&(cast?(type==='메치기'?'cast':'slam'):dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,projectile||o.swing?.style,prop?.bulky,elapsed))
- if(o===p)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
- const kinetic=k!==p&&!k.seatBlend&&!blocked
+ const fall=follow||opener&&k.hp?null:hardSlap&&!k.seatBlend?'hook':rush==='sprintPunch'?'rush':drive?(o.swing.style==='overhead'?'fold':'sweep'):o===p&&!blocked&&(cast?(type==='메치기'?'cast':'slam'):dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,projectile||o.swing?.style,prop?.bulky,elapsed))
+ if(o===p&&!follow)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
+ const kinetic=!follow&&k!==p&&!k.seatBlend&&!blocked
  if(kinetic){
   if(k.holding)release(k,true)
-  if(o===p&&(!prop||projectile))catchImpact(k,a,type,projectile||punch||o.swing?.style,elapsed)
+  if(o===p&&(!prop||projectile))catchImpact(k,a,type,rush||projectile||punch||o.swing?.style,elapsed)
   else k.root.rotation.y=a+PI
   k.swing=null;k.cd=max(k.cd,heavy?.53:.32);k.nextThrow=max(k.nextThrow||0,elapsed+.38)
   if(fall){
@@ -1828,9 +1927,16 @@ function damage(o,k,type,prop=null){
   }
   if(projectile)propImpulse(flight,projectile)
   if(prop?.kind==='laptop')flight.range+=.28
-  if(dive){flight.range=3.73;flight.duration=.62}
+  if(hardSlap){flight.range=1.31;flight.duration=.35}
+  else if(opener&&k.hp){
+   // Catch the blow on the back foot. The front foot can still plant
+   // for a punch before the opponent gets across the aisle.
+   flight.range=.282;flight.duration=.239;flight.kick=false
+   k.cd=max(k.cd,.69)
+  }else if(rush)rushImpulse(flight,rush)
+  else if(dive){flight.range=3.73;flight.duration=.62}
   else if(o.swing?.running&&!prop)flight.range+=.38
-  if(o===p&&!prop&&type.endsWith('훅')&&!walkHome.active){
+  if(o===p&&!prop&&!rush&&!o.swing?.linked&&type.endsWith('훅')&&!walkHome.active){
    const edge=deskAhead(tables.desks,k.pos,flight.x,flight.z,1.98,canSee)
    staggerToDesk(flight,edge)
   }
@@ -1841,12 +1947,12 @@ function damage(o,k,type,prop=null){
    flight.carry=fall==='fold'?.41:Math.min(2.63,.78+flight.range*.78)
    flight.range*=.37;flight.duration=fall?.183:.148
   }
- }else k.recoil=k.seatBlend?0:blocked?.036:heavy?.33:.135
+ }else if(!follow)k.recoil=k.seatBlend?0:blocked?.036:heavy?.33:.135
  if(!blocked&&k===p&&holding&&heavy)release(p,true)
  // The cloth releases now. The floor, desk or window owns the heavy
  // stop and camera impulse later. Award the action only once.
  if(cast)thud(audio,'swish',type==='메치기'?.82:.61)
- const feel=cast?{kind:'throw',weight:.18,stop:0}:strikeFeedback(audio,rear?'뒤통수':type==='낚시가방'?'의자':type,{blocked,dive,tool,drive,projectile,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,style:punch||o.swing?.style,received:k===p})
+ const feel=follow?strikeFeedback(audio,type,{blocked,graze:true}):cast?{kind:'throw',weight:.18,stop:0}:strikeFeedback(audio,rear?'뒤통수':type==='낚시가방'?'의자':type,{blocked,dive,rush,tool,drive,projectile,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,hardSlap,style:punch||o.swing?.style,received:k===p})
  freeze=max(freeze,sweep&&o.swing.struck>1?.026:feel.stop)
  hitCue(o,k,feel,blocked)
  $('hit').textContent=(k===p?'피격':dive?'드롭킥':type==='메치기'?'앞으로 던지기':punch||(o.swing?.running&&!prop?'러닝 '+type:type))+'  −'+amount;notice=.53
@@ -1854,14 +1960,19 @@ function damage(o,k,type,prop=null){
   $('hit').textContent=(o.swing.airborne?'점프 회전킥':'뒤돌려차기')+' · '+o.swing.struck+'명 적중'
   notice=.94
  }
- if(rear)$('hit').textContent='뒤통수 후려치기  −'+amount
+ if(rear)$('hit').textContent=(hardSlap?'뒤통수 강타':'뒤통수 후려치기')+'  −'+amount
+ if(type==='책치기')$('hit').textContent=(o.swing.book.label==='책'?'책':o.swing.book.label)+' 후려치기  −'+amount
+ if(prop?.kind==='baseball'||prop?.kind==='bat'||prop?.kind==='timber')$('hit').textContent=prop.label+' 적중  −'+amount
  if(perfect){$('hit').textContent='정확한 가드  ·  지금 반격!';notice=1}
  else if(blocked)$('hit').textContent='가드  −1'
  else if(punish){$('hit').textContent='반격  −'+amount;notice=.8}
+ if(opener)$('hit').textContent='한 발 날아차기  −'+amount
+ if(rush==='sprintPunch')$('hit').textContent='러닝 스트레이트  −'+amount
  if(projectile)$('hit').textContent=prop.label+' 적중  −'+amount
  if(swing&&!blocked){
   $('hit').textContent=swing.label+'  −'+amount
  }
+ if(follow&&!blocked)$('hit').textContent=(follow.grounded?'다운 추가타':'스친 타격')+'  −'+amount
  if(o===p&&!blocked)officeNoise(type,k,swing?o.swing.weapon:prop)
  if(k.security||k.unarmedGuard)k.msg='뒤로 물러나세요!'
  if(k===p){$('damage').style.opacity=1;setTimeout(()=>$('damage').style.opacity=0,135)}
@@ -1898,10 +2009,16 @@ function pose(o,dt){
   for(const limb of o.limbs)limb.curl?.()
  }
  if(o===p&&o.swing?.dive)divePose(o)
- else if(o===p)agilityPose(o)
+ else if(o===p){
+  agilityPose(o)
+  if(o.swing?.hardSlap)rearPose(o)
+  else if(o.swing?.book)bookStrikePose(o)
+  else if(o.swing)groundStrike(o)
+ }
  if(o.street)walkHome.pose(o)
- if(o!==p){impactPose(o,elapsed);fitWallPose(o)}
+ if(o!==p){impactPose(o,elapsed);followPose(o,elapsed);fitWallPose(o)}
  if(o.caseRig)casePose(o)
+ if(o===p&&!holding&&!throwTime)tossBat.recover(o)
 }
 function directLane(a,b){
  const n=Math.ceil(a.distanceTo(b)/.23)
@@ -1931,6 +2048,7 @@ function navigate(o,target,dt,speed,flank=false){
 }
 
 function chase(o,dt){
+ if(p.swing?.hardSlap&&p.swing.target===o&&!p.swing.done&&!o.swing&&!o.flight&&!o.down){o.moving=false;return}
  if(o.golf&&!o.count){
   if(!story.waiting)o.moving=false
   return
@@ -1946,12 +2064,13 @@ function chase(o,dt){
  }
  if(o.director&&!o.count)return
  const alerted=story.phase==='brawl'&&missions.current?.floor===current&&staff.some(b=>b.boss&&b.count)
- if((o.sprinter||o.staffWeapon&&o.club)&&!o.count&&alerted&&!floors.riding&&!floors.inCab&&
+ if((o.sprinter||o.staffWeapon&&o.club)&&!o.count&&
+    (alerted||o.sprinter==='mz'&&story.phase==='brawl'&&missions.current?.floor===current&&p.pos.z> -18.9)&&!floors.riding&&!floors.inCab&&
     !lockers.active&&p.hp&&p.pos.z< -7.7&&
     dist(o)<(o.sprinter?4.8:2.75)&&canSee(o.pos,p.pos)){
   o.join=true;o.count=1;o.lost=false;o.witness=o.flee=null
   o.quietUntil=elapsed+(o.staffWeapon?.76:.35);o.time=1.3
-  o.msg=o.staffWeapon?'거기 서!':o.sprinter==='mz'?'저랑 한 판 떠요!':'대리님, 벌써 퇴근하세요?'
+  o.msg=o.staffWeapon?'거기 서!':o.line
   o.record.incidentActive=true
  }
  if(walkHome.active&&!o.count){
@@ -1998,6 +2117,9 @@ function chase(o,dt){
    return
   }
   if(d<(o.client?4.1:2.9)&&canSee(o.pos,p.pos)&&!lockers.active){
+   // A quiet approach from behind should not spin an idle colleague
+   // around before the rear-strike prompt has a chance to appear.
+   if(!o.client&&(p.pos.x-o.pos.x)*S(o.root.rotation.y)+(p.pos.z-o.pos.z)*C(o.root.rotation.y)<-.3*d)return
    speak(o)
    const delta=Math.atan2(p.pos.x-o.pos.x,p.pos.z-o.pos.z)-o.root.rotation.y
    o.root.rotation.y+=Math.atan2(S(delta),C(delta))*(1-Math.exp(-8*dt))
@@ -2143,7 +2265,7 @@ function breakDesk(impact,o=null,f=null){
   catchImpact(o,f.angle,'책상','collision',elapsed)
   o.down=1.65;o.tumble='desk';o.swing=null;o.hit=0;o.block=0;o.cd=2.04
   o.root.rotation.y=f.angle+PI
-  const feel=strikeFeedback(audio,'책상',{collision:true,finisher:broken,cast:f.cast,drive:f.tool})
+  const feel=strikeFeedback(audio,'책상',{collision:true,finisher:broken,cast:f.cast,drive:f.tool,rush:f.rush})
   if(f.cast||f.tool)crashTime=.43
   freeze=max(freeze,feel.stop)
   hitCue(p,null,feel,false)
@@ -2162,7 +2284,7 @@ function surfaceImpact(o,f,surface){
  catchImpact(o,f.angle,type,'collision',elapsed)
  o.down=1.65;o.tumble=surface;o.swing=null;o.hit=0;o.time=0;o.block=0;o.cd=2.02
  o.root.rotation.y=f.angle+PI
- const feel=strikeFeedback(audio,type,{collision:true,finisher:true,cast:f.cast,drive:f.tool})
+ const feel=strikeFeedback(audio,type,{collision:true,finisher:true,cast:f.cast,drive:f.tool,rush:f.rush})
  crashTime=.46;freeze=max(freeze,feel.stop)
  hitCue(p,null,feel,false)
  if(notice<=0||!$('hit').textContent.includes('명 적중')){
@@ -2189,7 +2311,8 @@ const flightRules={
  glassAt:floors.glassAt,
  atSill:(pos,z)=>z>.19&&pos.z>6.8||z<-.19&&pos.z<entrance+1,
  crash(o,hit,f){
-  if(!hitPane(hit,f.tool?(f.tool==='bat'?1.96:f.tool==='mop'?1.68:1.84):1.4))return false
+  if(f.rush)hit.rush=f.rush
+  if(!hitPane(hit,f.rush?(f.rush==='dropkick'?2:1.87):f.tool?(f.tool==='bat'?1.96:f.tool==='mop'?1.68:1.84):1.4))return false
   if(hit.pane.exterior)rebound(f,'glass',0,-Math.sign(f.z))
   else f.surface='glass'
   surfaceImpact(o,f,'glass')
@@ -2198,7 +2321,7 @@ const flightRules={
  land(o,f){
   if(f.tool&&!f.deskImpact&&!f.surface){
    // A single landing thump follows the weapon crack, including a KO.
-   thud(audio,'land',f.stroke==='overhead'?.96:.88)
+   thud(audio,'land',f.rush==='dropkick'?.75:f.stroke==='overhead'?.96:.88)
    f.carry=f.stroke==='overhead'?.31:.68
    if(!o.hp)pose(o,0)
   }
@@ -2395,7 +2518,7 @@ function update(dt,moreSteps=false){
  p.moving=false
  p.pace=T.MathUtils.damp(p.pace||0,sprint?1:0,sprint?23:25,dt)
  if((p.roll||p.dodge)&&canMove)advanceEvade(dt)
- else if(canMove&&(x||y)){
+ else if(canMove&&!p.swing?.momentum&&(x||y)){
   const a=yaw+Math.atan2(x,y),s=p.swing
   const ox=p.pos.x,oz=p.pos.z
   let speed=(WALK_SPEED+(RUN_SPEED-WALK_SPEED)*p.pace)*dt*min(1,hypot(x,y))
@@ -2415,6 +2538,7 @@ function update(dt,moreSteps=false){
  }
  p.sprinting=sprint&&(p.moving||!!p.swing?.running)
  if(p.sprinting&&!p.swing)p.combatUntil=0
+ tossBat.step(dt)
  for(const o of all)react(o,dt)
  if(current>=2&&current<=6&&p.hp&&!lockers.active&&!floors.riding&&!floors.choosing)
   tactics.update(staff,items,p,elapsed,flankFree,canSee,unoccupied,collar.target)
@@ -2433,7 +2557,9 @@ function update(dt,moreSteps=false){
   o.phase+=dt*(o===p?9+4*p.pace:5)*o.stride
  let posed=false
  const s=o.swing
- if(s){
+ if(s?.batThrow){
+  tossBat.wind(dt,pose);posed=true
+ }else if(s){
  const contact=s.contact||.43
  const fullStroke=s.club&&fullSwingWeapon(s.weapon)&&s.style!=='overhead'
  if(o===p&&s.club&&!s.warned&&(fullStroke?s.t*s.duration>.08:s.t>.12)){s.warned=true;officeNoise('스윙',null,s.weapon)}
@@ -2441,24 +2567,27 @@ function update(dt,moreSteps=false){
   s.whoosh=true
   thud(audio,'swish',s.club?1.14:s.leg?.88:s.rear?.77:.52)
  }
+ const runPunch=o===p&&s.momentum&&!s.dive&&!s.flyingSide
+ if(runPunch)punchTravel(o,dt,move)
  if(s.dive)diveTravel(o,dt,move)
- if(!s.dive&&s.glassAim&&s.t<contact){
+ if(s.flyingSide)sideTravel(o,dt,move)
+ if(!s.dive&&!s.flyingSide&&!runPunch&&s.glassAim&&s.t<contact){
   const aim=s.glassAim,forward=o.root.rotation.y
   const space=(aim.point.x-o.pos.x)*S(forward)+(aim.point.z-o.pos.z)*C(forward)
   const reach=aim.desk?.83:s.club?1.47+s.offset:s.type==='되돌려차기'?.85:s.leg?.89:.595
   const step=T.MathUtils.clamp(space-reach,-dt*(aim.desk?3.5:2.1),dt*(s.running?6.4:s.leg?5.4:4.6))
   move(o,S(forward)*step,C(forward)*step)
  }
- if(!s.dive&&o===p&&s.type==='날아차기'&&!s.target&&!s.glassAim){
+ if(!s.dive&&!s.flyingSide&&o===p&&s.type==='날아차기'&&!s.target&&!s.glassAim){
   const step=flightSpeed(s)*dt
   move(o,S(o.root.rotation.y)*step,C(o.root.rotation.y)*step)
  }
- else if(!s.dive&&s.target?.hp&&!s.target.down&&s.t<contact){
+ else if(!s.dive&&!s.flyingSide&&!runPunch&&s.target?.hp&&!s.target.down&&s.t<contact){
   face(o,s.target)
   const d=o.pos.distanceTo(s.target.pos)
   // The head extends about 1.55m at impact. Leave space for the
   // jacket instead of driving the shaft through the opponent's chest.
-  const reach=s.bag?1.4:s.club?1.735+s.offset:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:s.rear?.655:.695
+  const reach=s.book?.82:s.bag?1.4:s.club?1.735+s.offset:s.type==='니킥'?.55:s.type==='되돌려차기'?.985:s.type==='날아차기'?.98:s.leg?.995:s.rear?.655:.695
   if(d<(s.bag?2.14:s.following?2.52+s.offset:s.running?(s.leg?2.48:2.03):s.airborne?2.88:s.club?2.2+s.offset:s.leg?2.2:1.56)){
    const remaining=max(dt,(contact-s.t)*s.duration)
    const step=T.MathUtils.clamp((d-reach)*dt/remaining,-dt*(s.club?3.65:3),dt*(s.running?7.1:s.leg?6:5))
@@ -2475,6 +2604,7 @@ function update(dt,moreSteps=false){
   const traced=traceWeapon(s.weapon)
   if(traced)traceClub(o,s,npcs,canSee,clubContact)
   const victims=traced||s.glassAim?[]:swingVictims(o,npcs,s.style,canSee)
+  if(victims.length)s.contactHandled=true
   for(const victim of victims)damage(p,victim,'골프채')
   if(traced?s.glassAim&&!s.trace?.hits.size:!victims.length){
    const hit=floors.glassAt(o.pos,S(a),C(a),1.88+s.offset,1.31,.085)
@@ -2496,7 +2626,7 @@ function update(dt,moreSteps=false){
  }else if(o===p&&!s.target&&!s.club){
   // The contact pose has already updated the hand/foot matrices. Sample
   // that point again so moving glass cannot break from an earlier aim.
-  const tip=strikePoint(o,s),dx=tip.x-o.pos.x,dz=tip.z-o.pos.z
+  const tip=s.book?bookPoint(o):strikePoint(o,s),dx=tip.x-o.pos.x,dz=tip.z-o.pos.z
   const hit=floors.glassAt(o.pos,dx,dz,hypot(dx,dz)+.098,tip.y,.065)
   const prop=s.glassAim?.prop
   if(hit&&tip.distanceTo(hit.point)<.1)hitPane(hit,s.leg?(s.type==='발차기'?1.29:1.72):.56)
@@ -2505,9 +2635,16 @@ function update(dt,moreSteps=false){
    smash(prop,tip,new V(S(a)*6,1,C(a)*6))
   }
  }
- const landed=!s.club&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&
-  (s.bag?caseGap(o,s):contactGap(o,s))<=.065
+ let landed=s.hardSlap?rearContact(o,blocks,canSee):!s.club&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&
+  (s.book?bookGap(o):s.bag?caseGap(o,s):contactGap(o,s))<=(s.book?.125:.065)
  if(landed)damage(o,s.target,s.type)
+ else if(s.book&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&bookGap(o)<.34){
+  damage(o,s.target,s.type,null,{grounded:false})
+ }else if(o===p&&!s.hardSlap&&!s.sweeping&&!(s.club&&traceWeapon(s.weapon))){
+  const follow=followHit(o,s,npcs,canSee,blocks)
+  if(follow){damage(o,follow.target,s.type,null,follow);landed=true}
+ }
+ if(runPunch||s.flyingSide)s.landed=!!landed
  if(s.dive)landDive(o,!!landed)
  }
  if(s.club&&traceWeapon(s.weapon)&&!posed&&s.t>=.268&&s.t<=.63){
@@ -2515,24 +2652,32 @@ function update(dt,moreSteps=false){
   if(o===p)traceClub(o,s,npcs,canSee,clubContact)
   else traceClub(o,s,[p],canSee,()=>damage(o,p,'골프채'))
  }
+ if(o===p&&s.club&&traceWeapon(s.weapon)&&s.t>=.63&&!s.followChecked){
+  s.followChecked=true
+  const follow=followHit(o,s,npcs,canSee,blocks)
+  if(follow)damage(o,follow.target,s.type,null,follow)
+ }
  if(s.sweeping){
   if(!posed){pose(o,dt);posed=true}
   heelSweep(o,s,npcs,canSee,k=>damage(o,k,s.type))
  }
  if(o===p&&s.dive&&s.rollOut&&s.t>=.54){
   cancelDive(p);evade(0)
- }else if(s.t>=1||o===p&&s.done&&s.t>(s.club?followThroughEnd(s.weapon,s.style):.72)&&(chainKick||queueHook||clubQueued||spinQueued)){
+ }else if(s.t>=1||o===p&&s.done&&s.t>(s.club?followThroughEnd(s.weapon,s.style):s.linkAt||.72)&&(chainKick||queueHook||clubQueued||spinQueued||s.nextBook||s.tossNext)){
  if(s.dive)cancelDive(o)
  else o.swing=null
  if(o===p){
   if(s.club&&s.style==='sweep')overheadUntil=elapsed+.49
-  if(spinQueued){spinQueued=chainKick=clubQueued=queueHook=false;attack(true,true)}
+  if(s.tossNext&&canThrowBat(p.club)){clubQueued=false;attack(true)}
+  else if(s.nextBook&&s.book===holding)bookAttack(s.nextBook==='throw')
+  else if(spinQueued){spinQueued=chainKick=clubQueued=queueHook=false;attack(true,true)}
   else if(clubQueued){const style=clubQueued;clubQueued=false;attack(false,false,style,s.target)}
+  else if(queueHook&&s.flyingSide){queueHook=false;combo=0;attack(false,false,null,s)}
   else if(queueHook&&s.type?.endsWith('훅')){queueHook=false;combo=s.type==='오른훅'?.5:0;attack(false)}
   else if(chainKick){chainKick=false;attack(true)}
   else if(s.type==='오른훅')combo=.5
-  if(p.swing&&p.swing!==s&&!p.swing.dive&&(p.swing.club||p.swing.type?.endsWith('훅'))){
-   const beat=p.swing.beat=((s.beat||0)+1)%4
+  if(p.swing&&p.swing!==s&&!p.swing.dive&&!p.swing.batThrow&&(p.swing.club||p.swing.type?.endsWith('훅'))){
+   const beat=p.swing.beat=s.flyingSide?0:((s.beat||0)+1)%4
    p.swing.duration*=[1,.84,.94,1.12][beat]
    p.swing.link=windup(p)
   }
@@ -2617,17 +2762,17 @@ function actionHints(touch,action,attacking){
  hudText($('turn'),air?'점프 회전킥':'뒤돌려차기')
  if(touch){
   const pad=$('actionRow').dataset
-  const state=air?'air':holding?'throw':seated?'seated':lockers.active?'inside':story.locked?'intro':'free'
+  const state=air?'air':isBook(holding)?'book':holding?'throw':seated?'seated':lockers.active?'inside':story.locked?'intro':'free'
   if(pad.state!==state)pad.state=state
   const cue=action||'none'
   if(pad.action!==cue)pad.action=cue
   // No object cycling while the player can't actually change pickups.
   if(hidden||holding||p.club||seated||air)$('next').hidden=true
  }
- const back=!walkHome.active&&!hidden&&!p.club&&!holding&&!combo&&isRearOpener(p,closest())
+ const back=!hidden&&!p.club&&!holding&&!canFinish()&&rearTarget(p,npcs,yaw,blocks,canSee)
  if(back){
-  if(touch)$('jab').textContent='후려치기'
-  else $('tip').textContent='좌클릭  뒤통수 후려치기'
+  if(touch)$('special').textContent='뒤통수'
+  else $('tip').textContent='우클릭  뒤통수 강타'
  }
  const rear=back&&!touch?'yes':''
  if($('tip').dataset.rear!==rear)$('tip').dataset.rear=rear
@@ -2642,14 +2787,16 @@ function actionHints(touch,action,attacking){
   $('actionFill').style.width=Math.round(actionMove.t*100)+'%'
   if(phase.dataset.phase!==stage)phase.dataset.phase=stage
  }
- const mode=dispute.actor?'escape':collar.target?'grip':drinking?'coffee':holding?'carry':air?'air':p.club?'club':p.sprinting?'run':p.swing?'fight':seated?'seat':'walk'
+ const mode=dispute.actor?'escape':collar.target?'grip':drinking?'coffee':isBook(holding)?'book':holding?'carry':air?'air':canThrowBat(p.club)?'bat':p.club?'club':back?'rear':p.swing?.flyingSide?'fly':canFinish()?'finish':p.sprinting?'run':p.swing?'fight':seated?'seat':'walk'
  const bar=$('shortcuts')
- const airKick=p.club?'날아차기':'드롭킥'
+ const airKick=canFinish()?'드롭킥':'날아차기'
  if(mode!==bar.dataset.mode){
   bar.dataset.mode=mode
   const moves=mode==='escape'?['E','뿌리치기']:mode==='grip'?['좌클릭','내리꽂기','우클릭','던지기','Shift','빠르게 이동','E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
+    mode==='book'?['좌클릭','후려치기','우클릭','던지기','F','내려놓기']:mode==='bat'?['좌클릭','휘두르기','우클릭','던지기','Q + 좌클릭','내려찍기']:mode==='rear'?['우클릭','뒤통수 강타','좌클릭','훅']:
     mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?['우클릭',airKick,'좌클릭',p.stationaryJump?'되돌려차기':airKick,'T','점프 회전킥']:
-    mode==='run'?['좌클릭','러닝 훅','우클릭','드롭킥','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
+    mode==='fly'?['좌클릭','착지 후 훅']:mode==='finish'?['우클릭','드롭킥','좌클릭','연속 훅']:
+    mode==='run'?['좌클릭','러닝 스트레이트','우클릭','날아차기','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
     mode==='coffee'?['좌클릭','마시기 취소']:['Shift','달리기','Space','점프','좌클릭','훅','우클릭','발차기','C / Z','앉기 / 웅크리기']
   for(let i=0;i<5;i++){
    const slot=$('slot'+i)
@@ -2674,10 +2821,10 @@ function controls(touch,area,glazing){
  $('crouch').classList.toggle('available',!!chair)
  hide($('seatAction'),touch||(!seated&&!chair)||rise||!!seating)
  hudText($('seatLabel'),seated?'일어나기':'의자 앉기')
- const airKick=p.club?'날아차기':'드롭킥'
+ const airKick=canFinish()?'드롭킥':'날아차기'
  const nextPunch=p.swing?.type?.endsWith('훅')?punchStyle({type:'오른훅',beat:((p.swing.beat||0)+1)%4}):''
- if(!collar.target)hudText($('jab'),holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):nextPunch||(combo?'왼훅':'훅'))
- if(!collar.target)hudText($('special'),holding?'던지기':air?airKick:p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':p.swing?.dive||p.sprinting?'드롭킥':kneeAvailable(target)?'니킥':'발차기')
+ if(!collar.target)hudText($('jab'),isBook(holding)?'후려치기':holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):nextPunch||(combo?'왼훅':'훅'))
+ if(!collar.target)hudText($('special'),holding?'던지기':air?airKick:canThrowBat(p.club)?'던지기':p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':p.swing?.dive||canFinish()?'드롭킥':p.sprinting||p.swing?.flyingSide?'날아차기':kneeAvailable(target)?'니킥':'발차기')
  hudText($('jump'),p.swing?.dive&&p.swing.airborne&&p.swing.done&&p.swing.t<.81?'구르기 ×2':air&&advancing()&&elapsed>=nextEvade?'구르기':'점프')
  const prefix=touch?'':'E  '
  function prompt(){
@@ -2702,9 +2849,11 @@ function controls(touch,area,glazing){
   }
   if(drinking)return '커피 마시는 중'
   if(action==='sip')return itemName(holding,staff)+' · '+prefix+'마시기 +'+min(refill,p.maxHP-p.hp)+' HP'
+  if(action==='drop'&&isBook(holding))return holding.label+(touch?' · 후려치기 또는 던지기':' · 좌클릭 후려치기　우클릭 던지기')
   if(action==='drop')return itemName(holding,staff)+' · '+(touch?'놓기  /  던지기':'E 놓기　좌클릭 던지기')
   if(floors.inCab&&floors.locked)return '승강기 앞 지원 인력을 제압하세요'
   if(action==='club')return prefix+weaponName()+' 집기'
+  if(action==='putClub'&&canThrowBat(p.club))return touch?'휘두르기 · 던지기':'좌클릭 휘두르기　우클릭 던지기'
   if(action==='putClub')return touch?'스윙 두 번 · 내려찍기':'E '+weaponName()+' 놓기　좌클릭 연타 내려찍기　우클릭 바깥 스윙'
   if(action==='pick')return itemName(item,staff)+' · '+prefix+'집기'+(!touch&&!$('next').hidden?'　R 바꾸기':'')
   if(current===1){
@@ -2727,8 +2876,11 @@ function controls(touch,area,glazing){
  if(!ended&&p.hp){
   if(p.roll)$('tip').textContent='앞구르기'+(p.roll.hits.size?'  ·  '+p.roll.hits.size+'명 다운':'')
   else if(p.dodge)$('tip').textContent=p.dodge.side<0?'왼쪽 회피':'오른쪽 회피'
+  else if(p.swing?.batThrow)$('tip').textContent='방망이 던지기'
+  else if(p.swing?.book)$('tip').textContent=holding.label+' 후려치기'
   else if(p.swing?.club)$('tip').textContent=weaponSwing(p.club,p.swing.style).label+(clubQueued?'　→　'+weaponSwing(p.club,clubQueued).label:'')
   else if(p.swing?.dive)$('tip').textContent=p.swing.rollOut?'착지 후 앞구르기':p.swing.t>.55?'일어나는 중':p.swing.landed?'드롭킥  ·  동시 다운':'드롭킥'
+  else if(p.swing?.flyingSide)$('tip').textContent=queueHook?'착지 후 훅 예약':'한 발 날아차기  ·  '+(touch?'훅':'좌클릭')+'으로 연계'
   else if(p.swing?.spin||p.swing?.type==='날아차기')$('tip').textContent=p.swing.type
  }
  return action
@@ -2736,10 +2888,15 @@ function controls(touch,area,glazing){
 // Keep the grip, flight path and landing in frame in the optional side view.
 // The bearing follows the player, so a knocked-back target cannot drag the
 // camera across the room. If both shoulders are blocked, retain normal view.
-const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera(),kickShot=kickCamera(),gripShot=gripCamera(),swingShot=swingCamera(),furnitureShot=furnitureCamera()
+const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera(),kickShot=kickCamera(),gripShot=gripCamera(),swingShot=swingCamera(),furnitureShot=furnitureCamera(),sprintShot=sprintCamera()
 const shotClear=(from,to)=>walkHome.active?walkHome.clip(from,to):min(floors.clip(from,to),lockers.clip(from,to))
 function actionCamera(){
  const s=p.swing,r=p.roll,club=s?.club,high=s?.style==='overhead',fly=s?.type==='날아차기'
+ if(floors.riding||floors.choosing||seated||collar.target||drinking||holding||air||dispute.actor)sprintShot.clear()
+ else if(sprintShot.apply(camera,p,npcs,elapsed,shotClear,motionCue.view,canSee)){
+  punchShot.clear();kickShot.clear();gripShot.clear();swingShot.clear();furnitureShot.clear()
+  return true
+ }
  if(floors.riding||floors.choosing||seated||collar.target||drinking)furnitureShot.clear()
  else if(furnitureShot.apply(camera,p,holding,reachTime,throwTime,yaw,elapsed,shotClear,motionCue.view)){
   punchShot.clear();kickShot.clear();gripShot.clear();swingShot.clear()
@@ -2784,7 +2941,7 @@ function routeHUD(){
  marker.hidden=true;end.hidden=true
  if(walkHome.active||floors.riding||floors.choosing||!p.hp||ended)return
  const {x,z}=p.pos
- if(story.locked||p.swing||p.roll||p.down||collar.target||dispute.actor||lockers.active||furnitureShot.active||
+ if(story.locked||p.swing||p.roll||p.down||collar.target||dispute.actor||lockers.active||furnitureShot.active||sprintShot.active||
     seated||rise||floors.inCab||floors.near(p.pos)||!$('objective').hidden)return
  const goal=missions.current
  if(goal?.floor===current){
@@ -2856,7 +3013,7 @@ function view(){
  hudText($('where'),won?'우리 집':walkHome.active?walkHome.area:floors.riding?floors.level+' · 이동 중':floors.floor+'F · '+area)
  if(chainCount&&(elapsed>=chainUntil||ended||floors.riding))resetChain()
  const action=controls(touch,area,glazingAhead)
- const attacking=collar.target||p.sprinting||p.swing||p.roll||p.dodge||air>0||throwTime||(!holding&&furnitureShot.active)
+ const attacking=collar.target||p.sprinting||p.swing||p.roll||p.dodge||air>0||throwTime||(!holding&&furnitureShot.active)||sprintShot.active
  if(!walkHome.active&&!ended&&!story.locked&&attacking&&!holding&&!floors.inCab&&!selected){
   if(!p.roll&&!p.dodge&&!p.swing?.club&&!p.swing?.spin&&p.swing?.type!=='날아차기'&&
      (!action||action==='pick'||action==='club'||action==='putClub'))$('tip').textContent=''
@@ -2869,10 +3026,11 @@ function view(){
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
  const turning=rise&&riseTurn&&!reduceMotion.matches?S(PI*rise)**2:0
  const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom+(1-zoom)*.67*turning,carZ,floors.riding,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
- if(!cinema||lockers.active){furnitureShot.clear();punchShot.clear();kickShot.clear();gripShot.clear();swingShot.clear()}
+ if(!cinema||lockers.active){sprintShot.clear();furnitureShot.clear();punchShot.clear();kickShot.clear();gripShot.clear();swingShot.clear()}
  const close=cinema&&!lockers.active&&actionCamera()
+ document.body.classList.toggle('sprintShot',close&&sprintShot.active)
  document.body.classList.toggle('furnitureShot',close&&furnitureShot.active)
- document.body.classList.toggle('kickShot',close&&(kickShot.active||gripShot.active||swingShot.active||furnitureShot.active))
+ document.body.classList.toggle('kickShot',close&&(kickShot.active||gripShot.active||swingShot.active||furnitureShot.active||sprintShot.active))
  if(floors.focus)panelLens.apply(floors.focus,floors.side)
  p.root.visible=floors.focus<.18&&(close||range>.84)
  lockers.view(camera,p,yaw,pitch)
@@ -2927,7 +3085,7 @@ function view(){
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
  // The shoulder-view occlusion check uses a different eye distance.
  // Keep the tracked pair visible through the side shot and its follow-through.
- o.root.visible=(close&&(p.swing?.target===o||gripShot.target===o||swingShot.target===o||furnitureShot.target===o))||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56))
+ o.root.visible=(close&&(p.swing?.target===o||gripShot.target===o||swingShot.target===o||furnitureShot.target===o||sprintShot.target===o))||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56))
  if(o.root.visible&&o.poseLag&&o.hp&&(o.refreshRig||dist(o)<=5||o.count||o.swing)){pose(o,o.poseLag);o.refreshRig=false;o.poseLag=0}
  if(!o.root.visible||close||lockers.active||o.down||!o.hp){if(!o.tag.hidden)o.tag.hidden=true;continue}
  let v=tagPosition.copy(o.pos);v.y=(o===collar.target?2.21:o.role==='clean'?1.86:2.02)-.43*(o.seatBlend||0);v.project(camera)
@@ -3177,7 +3335,7 @@ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
  if(e?.pointerId!=null&&stickControl!==e.pointerId)return
  stickControl=null;joyX=joyY=0;touchRun=false;stick.classList.remove('running');stick.firstChild.style.transform=''}
 $('tip').onclick=()=>{
- if($('tip').dataset.rear==='yes')return strike(false)
+ if($('tip').dataset.rear==='yes')return strike(true)
  if(interaction())return interact()
  if(floors.glassAt(p.pos,S(yaw),-C(yaw),1.23,1.42,.076))return strike(false)
  if(closest())strike(!air&&kneeAvailable(closest()))
@@ -3311,7 +3469,9 @@ if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
  mission:missions.index,goal:missions.current,done:missions.done,maxHP:p.maxHP,
  coffees:reserve.count,emergencySip:!!drinking?.reserve,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
  tool:p.club?.userData.profile||p.club?.userData.kind||'',stroke:p.swing?.style||'',strokeT:p.swing?.t||0,toolHits:p.swing?.trace?.hits.size||0,
- carrying:holding?.kind||'',reachTime,throwTime,furnitureView:furnitureShot.active,
+ sprint:p.sprinting,pace:p.pace||0,stride:p.stride,runView:sprintShot.active,momentum:!!p.swing?.momentum,
+ bookStrike:!!p.swing?.book,batFlight:tossBat.active,hardSlap:!!p.swing?.hardSlap,dive:!!p.swing?.dive,flyingSide:!!p.swing?.flyingSide,finish:!!canFinish(),runT:p.swing?.t||0,runLanded:!!p.swing?.landed,runImpact:kim.flight?.rush||'',
+ hips:p.body.position.y,carrying:holding?.kind||holding?.label||'',reachTime,throwTime,furnitureView:furnitureShot.active,
  wreckage:items.filter(it=>it.absent&&it.broken&&furniture(it)).map(it=>it.kind),
  thrownByPlayer:items.find(it=>it.thrower===p&&it.live&&!it.dropped&&furniture(it))?.kind||'',
  toolView:swingShot.active,toolPrompt:nearWeapon()?.node?.name||'',kimVisible:kim.root.visible,

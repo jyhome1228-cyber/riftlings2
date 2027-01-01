@@ -267,7 +267,7 @@ export function strikeGlass(hit,power,fx,audio){
  sound(audio,shatter)
  if(shatter){
   restoreGlass(p,{damage:p.damage,mark:{at,seed}})
-  fx.burst({x:c.x,y:c.y,z:c.z,width:p.width,height:p.height,axis:p.axis,hitX:point.x,hitY:point.y,hitZ:point.z,dx,dz,power})
+  fx.burst({x:c.x,y:c.y,z:c.z,width:p.width,height:p.height,axis:p.axis,hitX:point.x,hitY:point.y,hitZ:point.z,dx,dz,power,rush:hit.rush})
  }else if(!p.cracks)restoreGlass(p,{damage:p.damage,mark:{at,seed}})
  return true
 }

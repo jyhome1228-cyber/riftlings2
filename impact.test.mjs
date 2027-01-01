@@ -182,3 +182,27 @@ test('Chair frame and display casing have different transients, each separate fr
   assert.ok(Math.abs(data[0])===0&&Math.abs(data.at(-1))===0)
  }
 })
+
+test('Running blows and their secondary impacts have distinct transients. Guards keep the light tap',()=>{
+ const {ctx,sources}=recorder()
+ for(const [type,rush,options] of [
+  ['오른훅','sprintPunch',{style:'스트레이트',running:true}],
+  ['발차기','dropkick',{dive:true,running:true}],
+  ['책상','sprintPunch',{collision:true,drive:'sprintPunch'}],
+  ['유리','dropkick',{collision:true,drive:'dropkick'}]
+ ]){
+  const base=strikeFeedback(null,type,options),heavy=strikeFeedback(ctx,type,{...options,rush})
+  assert.equal(heavy.kind,base.kind)
+  assert.ok(heavy.stop>base.stop&&heavy.stop<=.11)
+  assert.deepEqual(strikeFeedback(null,type,{...options,rush,blocked:true}),strikeFeedback(null,type,{blocked:true}))
+  const buffer=sources.at(-1).buffer
+  for(const i of [0,1]){
+   const channel=buffer.getChannelData(i)
+   assert.ok(channel.every(s=>Math.abs(s)<.81))
+   assert.ok(channel.some(s=>Math.abs(s)>.3))
+   assert.ok(!channel[0]&&!channel.at(-1))
+  }
+  ctx.currentTime+=.5
+ }
+ assert.equal(new Set(sources.map(src=>src.buffer)).size,4)
+})

@@ -2,9 +2,11 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Vector3} from 'three'
 import {tumblePose,knockdown} from './tumble.js'
-import {launch,propImpulse} from './impulse.js'
+import {launch,propImpulse,rushImpulse} from './impulse.js'
 import {catchImpact,impactPose} from './impact-pose.js'
 import {createPose} from './motion.js'
+import {groundStrike,followPose} from './follow-hit.js'
+import {strikePoint} from './contact.js'
 
 function joint(parent,x,y){
  const n=new Group()
@@ -31,6 +33,71 @@ function dummy(tumble,react='오른훅',angle=0){
  return o
 }
 const y=(joint,dy=0,z=0)=>new Vector3(0,dy,z).applyMatrix4(joint.matrixWorld).y
+
+test('A grounded follow-up lowers the planted fighter and meets the jacket before the defender rises',()=>{
+ for(const type of ['오른훅','왼훅','발차기']){
+  const p=dummy(null),target=dummy('hook'),state={air:0,rise:0,look:0,tilt:0,elapsed:0}
+  p.root.rotation.y=0;p.pos.set(0,0,0);p.i=0;p.hp=target.hp=90
+  target.pos.set(0,0,.78);target.frame(.71)
+  const pose=createPose({p,state:()=>state,dist:()=>.78})
+  const s=p.swing={target,type,contact:.43,t:0,duration:.42,side:type==='왼훅'?1:-1,leg:type==='발차기'}
+  const joints=p.limbs.flatMap(l=>[l.arm,l.elbow,l.thigh,l.knee,l.shoe])
+  const previous=joints.map(n=>n.quaternion.clone())
+  for(let i=0;i<=100;i++){
+   s.t=i/100;state.elapsed=.0042*i
+   pose(p,.0042);groundStrike(p)
+   p.root.updateMatrixWorld(true)
+   for(const [j,n] of joints.entries()){
+    if(i)assert.ok(n.quaternion.angleTo(previous[j])<.34)
+    previous[j].copy(n.quaternion)
+   }
+   for(const l of p.limbs)assert.ok(Math.min(y(l.shoe,-.061,.19),y(l.shoe,-.061,-.067))>-.002)
+   if(i===43){
+    const jacket=target.torso.localToWorld(new Vector3(0,.105,0))
+    jacket.y+=.124
+    assert.ok(strikePoint(p).distanceTo(jacket)<.05)
+    target.followAt=state.elapsed
+   }
+   if(i>=43){
+    const t=.0042*(i-43)
+    target.frame(.71+t);followPose(target,state.elapsed)
+    assert.ok(Math.abs(target.down-(.94-t))<1e-6)
+   }
+  }
+ }
+})
+
+test('A full run-up lifts the defender, carries the pose into a desk or pane and settles without foot clipping',()=>{
+ const angle=-1.39
+ for(const kind of ['sprintPunch','dropkick'])for(const [surface,index] of [[null,0],['desk',12],['glass',25]])for(const turn of [-.49,.49]){
+  const boots=kind==='dropkick',o=dummy(boots?'dive':'rush',boots?'발차기':'오른훅',angle)
+  o.root.rotation.y-=turn;o.hit=.34;o.hp=90
+  o.frame(0)
+  catchImpact(o,angle,o.react,kind,0)
+  rushImpulse(launch(o,o.react,angle),kind)
+  o.impactSide=1
+  const joints=[o.root,o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.shoe])]
+  const prev=joints.map(n=>n.quaternion.clone())
+  for(let i=0;i<=index+84;i++){
+   if(surface&&i===index){
+    catchImpact(o,angle,surface==='desk'?'책상':'유리','collision',i/120)
+    o.tumble=surface;o.root.rotation.y=angle+Math.PI
+    if(surface==='desk')o.flight.deskImpact={}
+    else o.flight.surface=surface
+   }
+   const t=(i>=index?i-index:i)/120
+   if(t>=(surface==='desk'?.432:surface==='glass'?.325:.407))o.flight=null
+   o.frame(t);impactPose(o,i/120);o.root.updateMatrixWorld(true)
+   for(const [j,node] of joints.entries()){
+    assert.ok(node.quaternion.angleTo(prev[j])<.35)
+    prev[j].copy(node.quaternion)
+   }
+   for(const l of o.limbs)assert.ok(Math.min(y(l.fingers,-.074),y(l.shoe,-.056,.179),y(l.shoe,-.056,-.048))>-.01)
+   if(!surface&&i===18)assert.ok(boots?o.body.position.y>1.25:o.body.position.y>1.1&&o.body.position.y<1.22)
+  }
+  assert.ok(o.body.position.y<.25)
+ }
+})
 
 test('A hook lands on the back, a trip lands on hands and knees, then both rise',()=>{
  for(const action of ['hook','roll']){

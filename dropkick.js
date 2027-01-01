@@ -12,6 +12,29 @@ const goal=new Vector3(),ankle=new Vector3(),palm=new Vector3(),pole=new Vector3
 // One clock drives the shoe contact, hit stop, two landings and recovery.
 // The striker rolls off a shoulder and can move before the victim stands.
 const duration=1.49,hit=.328,land=.708
+// Choose the shoe reaching the ground in the actual sprint cycle. Keep
+// the ball of this foot in world space as the root runs over it. If the
+// foot is recovering in the air, allow a short step into the plant.
+function sprintFoot(o){
+ let foot,score=-Infinity
+ for(const l of o.limbs){
+  const toe=l.shoe.localToWorld(new Vector3(0,-.061,.19))
+  o.root.worldToLocal(palm.copy(toe))
+  const cost=palm.z-1.36*palm.y
+  if(cost<=score)continue
+  score=cost
+  const stamp=clamp(.023+.161*palm.y,.023,.078)
+  const depth=clamp(palm.z,.077,.558)
+  const lift=palm.y>.04?.018:.004
+  const release=clamp(.042+depth*.093+lift,stamp+.029,.116)
+  palm.z=depth
+  palm.y=0
+  o.root.localToWorld(palm)
+  foot={j:l.j,pivot:palm.clone(),stamp,release}
+ }
+ return foot
+}
+
 export function beginDive(o,air=0){
  const s=o.swing
  s.dive=true
@@ -24,6 +47,7 @@ export function beginDive(o,air=0){
   s.takeoff={y:s.windup.hip.y,velocity:clamp((air*2-.72)*4.75,-1.72,3.42),
    height:1.133+.185*ss(air,0,.39)}
  }
+ if(s.running&&!s.takeoff&&o.body.position.y>.5)s.plant=sprintFoot(o)
  s.heading=o.root.rotation.y
  s.slide=0
 }
@@ -102,7 +126,7 @@ export function contactDust(origin,heading){
 // The trailing palm takes weight first; the other arm counterbalances.
 function brace(o,l,t,w,roll,rise){
  const {arm,elbow,hand,j}=l
- const lead=j===1
+ const lead=j===1,run=o.swing.plant
  const brace=ss(t,lead?.366:.417,lead?.675:.724)
  const gather=ss(t,lead?.928:.91,lead?1.147:1.189)
  const trail=pulse(t,.978,1.159,1.397)
@@ -111,10 +135,19 @@ function brace(o,l,t,w,roll,rise){
  // The arm on the landing side opens first. Keep the opposite arm
  // flexed over the ribs instead of extending both arms symmetrically.
  const riseHand=lead?.059+.239*ss(t,.868,.999):.186+.394*roll
+ // The lower hand absorbs the first load as the rear shoulder rolls
+ // across the mat. Keep the other palm clear to let the elbow tuck.
+ if(run)hand.quaternion.slerp(q.identity(),w)
  palm.copy(arm.position).applyQuaternion(q.copy(inverse).invert()).add(o.body.position)
  palm.x=lerp(palm.x+j*(.113+(lead?.315:.155)*sweep+.015*gatherArm),j*(.484-.184*gather),brace)
  palm.y=lerp(palm.y-.304+(lead?.137:.429)*sweep+.061*gatherArm,riseHand+.865*rise,brace)
  palm.z=lerp(palm.z+.263-(lead?.081:-.047)*sweep-(lead?.22:.16)*gatherArm-(lead?.16:.21)*sweep*(1-ss(t,hit,.48)),-.367+(lead?.29:.631)*gather+(lead?.018:-.034)*trail,brace)
+ if(run){
+  const load=pulse(t,.611,.714,.871)
+  palm.z-=lead?.024*load:.097*load
+  palm.x+=j*(lead?.026:.037)*load
+  if(!lead)palm.y-=.041*load
+ }
  palm.sub(o.body.position).applyQuaternion(inverse)
  const radius=palm.distanceTo(arm.position)
  if(radius>.474)palm.sub(arm.position).setLength(.474+.105*Math.tanh((radius-.474)/.105)).add(arm.position)
@@ -137,7 +170,7 @@ function rotate(node,x,y,z,w){
 
 export function divePose(o){
  const {swing:s,body,torso,head}=o
- const t=s.t*duration
+ const t=s.t*duration,foot=s.plant
  const w=1-ss(t,1.242,duration)
  const push=s.takeoff?0:pulse(t,0,.064,.179)
  const reach=ss(t,s.takeoff?.012:.057,hit)
@@ -171,7 +204,18 @@ export function divePose(o){
  const y0=s.takeoff?
   lerp(s.takeoff.y,peak,ss(u,0,1))+s.takeoff.velocity*hit*u*(1-u)**2:
   .828-.105*push+.326*(1-(1-u)**2)
- const y=y0-(peak-.18)*clamp((t-hit)/(land-hit),0,1)**2+.052*bounce+.178*curl+.534*rise
+ let y=y0-(peak-.18)*clamp((t-hit)/(land-hit),0,1)**2+.052*bounce+.178*curl+.534*rise
+ // Give on the supporting knee before driving the hips up. Decelerate
+ // through the final few centimetres instead of stopping on a single tick.
+ const sink=foot?pulse(t,0,foot.release*.78,.173):0
+ const thrust=foot?pulse(t,.118,.243,hit):0
+ const snap=foot?pulse(t,.201,.275,hit):0
+ const absorb=foot?pulse(t,.557,.726,.914):0
+ const shift=foot?pulse(t,.965,1.118,1.364):0
+ if(foot){
+  y-=.15*sink+.033*thrust+.017*absorb+.026*shift
+  if(t>land-.036&&t<land+.036)y+=.036*(1-Math.abs(t-land)/.036)**2
+ }
  // The chest trails the accelerating pelvis, then moves forward
  // over the support palm and planted foot on the way back upright.
  const recoilWeight=s.landed?pulse(t,hit+.012,.476,.691):0
@@ -188,6 +232,21 @@ export function divePose(o){
  ankle.copy(goal).sub(body.position).sub(palm.set(-.108,0,0).applyQuaternion(body.quaternion))
  const distance=ankle.length()
  if(distance>.001)body.position.addScaledVector(ankle,drive*clamp(distance-.836,-.118,.137)/distance)
+ if(foot){
+  // Drive the pelvis before the chest. The shoulders counter-rotate,
+  // unload at the hit, and turn the leading shoulder toward the floor.
+  const side=foot.j
+  const turn=pulse(t,.034,.147,hit),ribs=pulse(t,.087,.199,hit)
+  body.position.x+=w*(side*(.071*sink-.037*thrust)-.065*shift+.024*absorb)
+  body.position.z+=w*(.043*sink+.039*thrust-.019*absorb+.033*shift)
+  body.rotation.y+=w*(side*(.191*turn-.086*snap)-.118*absorb+.089*shift)
+  body.rotation.z+=w*(side*(.093*sink-.065*thrust)-.099*absorb-.061*shift)
+  torso.rotation.y+=w*(side*(-.262*ribs+.095*snap)+.216*absorb-.142*shift)
+  torso.rotation.z+=w*(side*(.086*thrust-.098*sink)-.085*absorb+.077*shift)
+  torso.rotation.x+=w*(.193*sink-.072*thrust-.116*absorb+.199*shift)
+  head.rotation.x+=w*(-.117*sink+.054*thrust+.162*absorb-.107*shift)
+  head.rotation.y+=w*(side*.071*ribs-.107*absorb+.088*shift)
+ }
  inverse.copy(body.quaternion).multiply(torso.quaternion).invert()
  for(const l of o.limbs){
   const {j,thigh,knee,shoe}=l,lead=j<0
@@ -212,7 +271,19 @@ export function divePose(o){
   const height=lerp(lerp(tuck,goal.y-(lead?0:.074),kick),h,recoil)+check*(lead?.042:.093)
   const anklePitch=.431*lift+.103*coil-(1.405-.226*check)*extend*(1-gather)
   const pitch=lerp(anklePitch,.04*gather,rise)+.129*pulse(t,lead?1.09:1.13,lead?1.17:1.192,1.27)
-  support(thigh,knee,shoe,body,x,height,depth,j*(.053+.133*smack),pitch,w,kick*(1-gather))
+  const yaw=j*(.053+.133*smack)
+  if(foot&&t>.518){
+   // Set the nearer heel first, then replant the lead sole under the
+   // hips. The other leg travels around the first before pushing upright.
+   const fold=pulse(t,.533,lead?.711:.663,lead?.973:.903)
+   const plant=ss(t,lead?.863:.968,lead?1.101:1.239)
+   const roll=pulse(t,lead?.816:.734,lead?.949:.92,lead?1.096:1.198)
+   support(thigh,knee,shoe,body,
+    x+j*(.055*fold+.026*roll),
+    lerp(height-(lead?.032:.014)*fold+.042*roll-(lead?0:.068)*pulse(t,1.021,1.107,1.205),.062,plant),
+    lerp(depth-(lead?.072:.052)*fold+(lead?0:.055)*pulse(t,1.002,1.113,1.227),lead?.197:-.061,plant),
+    yaw+j*(.081*fold-.054*plant),lerp(pitch+.256*fold-.142*roll+(lead?0:.437)*pulse(t,1.032,1.138,1.239),0,plant),w,kick*(1-gather))
+  }else support(thigh,knee,shoe,body,x,height,depth,j*(.053+.133*smack),pitch,w,kick*(1-gather))
   // The right shoulder opens on takeoff. The opposite shoulder takes
   // the landing before the hips start rolling into the recovery.
   clavicle(l,w*(j*.014*braceSide+.017*chamber),w*(.023*roll-.026*drive+j*.027*braceSide))
@@ -223,7 +294,7 @@ export function divePose(o){
   if(s.takeoff){
    body.position.x=lerp(body.position.x,s.windup.hip.x,from)
    body.position.z=lerp(body.position.z,s.windup.hip.z,from)
-  }else body.position.lerp(s.windup.hip,from)
+  }else body.position.lerp(s.windup.hip,foot?1-ss(t,0,.074):from)
   for(const [socket,rest] of s.windup.shoulders)socket.lerp(rest,from)
   for(const [node,rotation,previous] of s.windup.rotations){
    const a=node.quaternion,sign=a.dot(previous)<0?-1:1
@@ -233,6 +304,26 @@ export function divePose(o){
   }
   if(!from)s.windup=null
  }
- body.position.y+=max(0,ground(o))
+ if(foot&&t<.206){
+  const {thigh,knee,shoe}=o.limbs.find(l=>l.j===foot.j)
+  const drive=ss(t,foot.stamp,foot.release+.031)
+  const tilt=.602*drive
+  const pivot=.19*cos(tilt)-.061*sin(tilt)
+  o.root.worldToLocal(ankle.copy(foot.pivot))
+  const turn=foot.j*(.062+.087*drive)
+  const grip=ss(t,0,foot.stamp)*(1-ss(t,foot.release-.007,.206))
+  ankle.set(ankle.x-pivot*sin(turn),.061*cos(tilt)+.19*sin(tilt),ankle.z-pivot*cos(turn))
+  palm.copy(thigh.position).applyQuaternion(body.quaternion).add(body.position)
+  const d=ankle.distanceTo(palm)
+  if(d>.762)ankle.lerp(palm,1-(.762+.054*Math.tanh((d-.762)/.054))/d)
+  support(thigh,knee,shoe,body,ankle.x,ankle.y,ankle.z,turn,tilt,grip)
+ }
+ let correction=ground(o)
+ if(foot)for(const l of o.limbs){
+  const toe=l.shoe.localToWorld(ankle.set(0,-.061,.19)).y
+  const heel=l.shoe.localToWorld(ankle.set(0,-.061,-.067)).y
+  correction=max(correction,-toe,-heel)
+ }
+ body.position.y+=max(0,correction)
  for(const l of o.limbs)l.curl?.()
 }

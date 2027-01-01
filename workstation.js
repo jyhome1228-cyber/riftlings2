@@ -83,6 +83,9 @@ function floorContact(m){
  }
  return .018-lowest
 }
+function rushHit(tool){
+ return tool==='sprintPunch'||tool==='dropkick'
+}
 function surface(d,u){
  const lean=u*d.side,z=d.localZ??d.z,y=d.topY??.755
  const bounce=sin(PI*u)
@@ -98,25 +101,29 @@ function surface(d,u){
  }
  if(d.fragments){
   const drive=d.wound?.tool,cast=d.wound?.cast||drive
-  const open=smoothstep(u,cast?.013:.04,cast?.57:.74)
-  d.top.visible=u<.054
-  d.fragments.visible=u>=.054
+  // During a running impact the near edge gives way first. The other
+  // half levers up before the support buckles and both panels settle.
+  const run=rushHit(drive),boots=drive==='dropkick'
+  const open=smoothstep(u,run?.006:cast?.013:.04,run?.43:cast?.57:.74)
+  d.top.visible=u<(run?.027:.054)
+  d.fragments.visible=!d.top.visible
   // The impulse carries both panels in the strike direction. The struck
   // side hits the floor first and rebounds once before the frame settles.
   d.fragments.position.set(d.x+(d.wound?.dx||0)*.098*open,0,z+(d.wound?.dz||0)*.098*open)
   for(const [i,m] of d.fragments.children.entries()){
    const side=i?1:-1
-   const landing=side===-d.side?(drive?.678:.746):.877
+   const first=side===-d.side
+   const landing=first?(run?.56:drive?.678:.746):run?.92:.877
    const phase=min(1,u/landing)
    const recoil=sin(PI*smoothstep(u,landing,1))
-   const snap=cast?sin(PI*open)*(drive?1.25:1):0
+   const snap=cast?sin(PI*open)*(run?(boots?1.56:1.38):drive?1.25:1):0
    m.rotation.set(.18*u+side*.12*open+.19*(d.wound?.dz||0)*snap,.10*side*open,
     (side*.26+.11*lean)*open+side*.044*recoil+(.17*side-.16*(d.wound?.dx||0))*snap)
    // Fall independently, stopping each torn face at the actual
    // underside, rather than leaving both fragments suspended.
    const landed=floorContact(m)
    const fall=lerp(y,landed,phase)+(drive?.074:.036)*recoil+
-    (drive&&side===d.side?.099*snap:0)
+    (drive&&!first?(run?.15:.099)*snap:0)
    m.position.set(side*min(.21,d.rect[2]*.31)*open,max(landed,fall),side*min(.12,d.rect[3]*.32)*open)
   }
  }
@@ -282,21 +289,23 @@ export function workstations({stations,fixtures=[],scene,items,blocks,oak,hideSl
   if(d.lines.visible)tear(d)
  }
  function spill(d,dx,dz){
-  const furniture=d.wound.tool==='chair'||d.wound.tool==='monitor'
+  const run=rushHit(d.wound.tool)
+  const furniture=run||d.wound.tool==='chair'||d.wound.tool==='monitor'
   for(const it of items){
    const v=it.node.position
    if(it.absent||it.kind==='chair'||it.owner||it.b||it.broken&&it.kind==='pot'||v.y<(d.topY??.755)||!over(d,v))continue
    hideSlot(it)
    retrieve(it.mount);it.mount=null
    if(it.coffee)setFull(it,false)
-   const lift=d.wound.tool?1.51:d.wound.cast?1.38:1
+   const lift=run?(d.wound.tool==='dropkick'?1.78:1.62):d.wound.tool?1.51:d.wound.cast?1.38:1
    const speed=new T.Vector3(dx*.92*lift+1.6*(v.x-d.x),(.63+Math.random()*.81)*lift,dz*.85*lift+1.86*(v.z-d.z))
    Object.assign(it,{live:true,debris:true,contacts:[],thrower:null,elapsed:0,dropped:false,velocity:speed,impactPlayed:true})
    const kicked=it.kind==='monitor'&&!it.broken&&furniture
    if(kicked){
     // Lift the foot over the moving tabletop. The off-centre collision
     // twists the stand towards the unharmed side while the panel tumbles.
-    speed.set(1.84*dx+.49*d.side*dz,2.41,1.84*dz-.49*d.side*dx)
+    const thrust=run?(d.wound.tool==='dropkick'?2.24:1.94):1.84
+    speed.set(thrust*dx+.49*d.side*dz,run?2.27:2.41,thrust*dz-.49*d.side*dx)
    }
    it.b=toss(it.node,speed,it)
    if(kicked){
