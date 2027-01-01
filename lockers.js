@@ -5,7 +5,7 @@ import {knuckles} from './combat.js'
 const {sin,cos,abs,PI}=Math
 const {clamp,smoothstep:smooth,lerp}=T.MathUtils
 const V=T.Vector3
-const slots=[[-3.89,-7.32,'01'],[3.89,-7.32,'02'],[2.42,-22.39,'03']]
+const slots=[[-3.89,-7.32,'01'],[3.89,-7.32,'02'],[4.81,-7.32,'03']]
 
 // Fine powder-coat stipple. Long, faint scratches catch the light across
 // the enamel, while the louvers retain their own dark, unpainted undersides.
@@ -210,10 +210,15 @@ export function createLockers({scene,mesh,batch}){
  const start=new V(),step=new V(),eye=new V(),focus=new V(),grip=new V()
  const tilt=new T.Quaternion(),look=new T.Matrix4()
  function near(pos){
-  return cases.find(({x,z})=>{
-   const dx=pos.x-x,dz=pos.z-z
-   return dz>.408&&dz<1.66&&abs(dx)<1.03&&Math.hypot(dx,dz-.37)<1.45
-  })||null
+  // The two doors on the right share an approach. Pick the closest door.
+  let closest=null,reach=1.45
+  for(const item of cases){
+   const dx=pos.x-item.x,dz=pos.z-item.z
+   if(dz<=.408||dz>=1.66||abs(dx)>=1.03)continue
+   const distance=Math.hypot(dx,dz-.37)
+   if(distance<reach){closest=item;reach=distance}
+  }
+  return closest
  }
  function clip(from,to){
   // Slab intersection with a narrow shoulder clearance around each case.

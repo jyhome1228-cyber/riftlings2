@@ -59,12 +59,37 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | campaign, all se
   assert.equal(run.index,i+1)
   step(3)
   assert.ok(npcs.some(o=>!o.boss&&o.hp))
-  if(run.done)break
+  assert.equal(byId('missionNotice').hidden,false)
+  assert.ok(byId('missionCleared').textContent.includes(boss.name))
+  assert.equal(byId('waypoint').hidden,false)
+  if(run.done){
+   assert.match(byId('missionNext').textContent,/정문/)
+   assert.match(byId('waypoint').textContent,/정문/)
+   break
+  }
   const {floor,department}=run.current
+  assert.ok(byId('missionNext').textContent.includes(floor+'층 '+department))
+  assert.ok(byId('waypoint').textContent.includes(floor+'층'))
   assert.equal(byId('missionPlace').textContent,floor+'층 '+department+' 호출')
+  if(i===0){
+   p.pos.set(0,0,-3);step(3)
+   assert.match(byId('waypoint').textContent,/복도 출입문/)
+   p.pos.set(0,0,-6.91);step(2)
+   assert.equal(state().action,'door')
+   assert.match(byId('waypoint').textContent,/문 열기/)
+   use()
+   until(s=>s.floors.portals[0].open)
+   assert.match(byId('waypoint').textContent,/2층행 엘리베이터/)
+   p.pos.set(4,0,-12);step(2)
+   assert.match(byId('waypoint').textContent,/문 열기|복도 출입문/)
+   p.pos.set(0,0,-23.72);step(2)
+   assert.equal(byId('waypoint').hidden,false)
+   assert.match(byId('waypoint').textContent,/2층.*안으로/)
+  }
   p.pos.set(0,0,-24.7)
   until(s=>s.floors.choosing)
   assert.deepEqual(byId('landings').children.filter(b=>!b.disabled).map(b=>+b.dataset.level),[floor])
+  assert.equal(byId('landings').children.find(b=>+b.dataset.level===floor).dataset.next,'yes')
   tap('Digit'+(floor%7+1));assert.ok(!floors.riding)
   ride(floor)
  }

@@ -1,0 +1,55 @@
+/* Show the clear in the existing mission slot, away from damage and dialogue. */
+#floorMission:has(#missionNotice:not([hidden])){
+ background:linear-gradient(115deg,#ff8707,#ffcb57);color:var(--carbon);
+ grid-template-columns:auto;justify-items:center;padding-inline:24px
+}
+#floorMission[data-stage=done]:has(#missionNotice:not([hidden])){
+ background:linear-gradient(115deg,#55e9a9,#a9ffd3)
+}
+#floorMission:has(#missionNotice:not([hidden])) :is(#missionStep,#missionPlace,#missionGoal){display:none}
+#missionNotice{display:grid;gap:2px;text-align:center;font-weight:850;letter-spacing:-.045em}
+#missionCleared{font-size:13px}
+#missionCleared::before{
+ content:'';display:inline-block;width:11px;height:6px;border:solid currentColor;
+ border-width:0 0 3px 3px;transform:rotate(-45deg);margin:0 6px 3px 0
+}
+#missionNext{font-size:18px;font-weight:950}
+#floorMission[data-stage=return]{--tone:#83f8bb}
+@media (max-width:1080px){
+ #missionNext{font-size:16px}
+}
+@media (pointer:coarse),(max-width:780px){
+ #floorMission:has(#missionNotice:not([hidden])){padding-inline:14px}
+ #missionCleared{font-size:12px}
+ #missionNext{font-size:14px}
+}
+@media (max-width:780px) and (min-width:721px),(max-width:370px){
+ #floorMission[data-stage=call] #missionStep,
+ body:has(#reserveCoffee:not([hidden])) #missionStep{display:none}
+ #floorMission[data-stage=call],
+ body:has(#reserveCoffee:not([hidden])) #floorMission{grid-template-columns:auto}
+}
+@media (max-width:361px){
+ #missionNext{font-size:12px}
+}
+/* One lit destination, or a clear way back out of the cab while locked. */
+#console #assignment{color:var(--cream);background:#09141d}
+#landings button[data-next=yes]:enabled{
+ color:var(--carbon);background:linear-gradient(115deg,var(--ember),#ffd369);
+ clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)
+}
+#landings button[data-next=yes]:enabled :is(span,small){color:inherit;font-weight:850}
+#landings button[data-next=yes]:enabled strong{--lit:#ffc75b;color:var(--cream)}
+#landings button[data-next=yes]:enabled:is(:hover,:focus-visible){background:#ffde8f;outline-color:var(--carbon)}
+#console:has(#assignment:not([hidden])):not(:has(#landings button:enabled)) #closeLift{
+ color:#ffcb69;background:#ffc45715
+}
+#console:has(#assignment:not([hidden])):not(:has(#landings button:enabled)) #closeLift svg{color:inherit}
+/* The marker's anchor is on its bottom edge. Reserve the row above it. */
+#waypoint{--waypoint-clearance:103px}
+@media (pointer:coarse),(max-width:720px){
+ #waypoint{--waypoint-clearance:82px}
+}
+@media (max-width:660px){
+ #waypoint{--waypoint-clearance:128px}
+}

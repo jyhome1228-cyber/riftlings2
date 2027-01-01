@@ -6,7 +6,7 @@ export function towerUI(floors,{travel,reset,orient,chime,route,population=n=>ro
  const heading=()=>{
   const next=route.current
   if(!next)return '목적층 선택'
-  return next.floor===floors.floor?next.target+' 제압 후 이동':next.floor+'층 '+next.department+' 호출'
+  return next.floor===floors.floor?next.target+' 제압 후 이동 가능':'다음 목적지 · '+next.floor+'층 '+next.department
  }
  // Rows are paired in the same order as the illuminated keys in the car.
  for(const n of [7,5,6,3,4,1,2]){
@@ -33,7 +33,7 @@ export function towerUI(floors,{travel,reset,orient,chime,route,population=n=>ro
    b.dataset.locked=!route.permits(n)&&n!==floors.floor?'yes':'no'
    b.classList?.remove('selected')
    const count=population(n)
-   const next=route.current?.floor===n
+   const next=!b.disabled&&route.current?.floor===n
    b.dataset.next=next?'yes':'no'
    const detail=n===floors.floor?'현재 층':next?'호출':b.disabled?'잠김':n===1?'출구':''
    b.lastChild.textContent=count+'명'+(detail?' · '+detail:'')
@@ -43,7 +43,8 @@ export function towerUI(floors,{travel,reset,orient,chime,route,population=n=>ro
   if(assignment){
    assignment.hidden=route.done
    assignment.textContent=route.done?'':route.current.floor===floors.floor?
-    '닫기를 눌러 미션으로 돌아가세요':route.current.target+' 제압  ·  '+(route.index+1)+' / '+route.total
+    '다른 층 잠김 · 「그대로 내리기」를 누르세요':
+    route.current.floor+'층 버튼을 누르세요 · '+route.current.target+' 제압'
   }
   $('levelReadout').textContent=floors.level
   $('liftTitle').textContent=heading()
@@ -90,7 +91,8 @@ export function towerUI(floors,{travel,reset,orient,chime,route,population=n=>ro
    if(last!==stamp){
     last=stamp
     $('rideLevel').textContent=floors.level
-    $('rideWhere').textContent=n+'층 '+departments[n]
+    const target=route.current?.floor===n?route.current.target:''
+    $('rideWhere').textContent=n+'층 '+departments[n]+(target?' · '+target:'')
     $('rideState').textContent=state==='closing'?'문 닫힘':state==='arriving'?'도착':floors.direction>0?'올라가는 중':'내려가는 중'
     car.dataset.state=state
     car.dataset.dir=floors.direction>0?'up':'down'

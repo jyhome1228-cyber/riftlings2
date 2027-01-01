@@ -1,3 +1,4 @@
+import {coffeeStation} from './vending-machine.js'
 import {skipHiddenBranch,jointShadows} from './actor-render.js'
 import {furnitureCamera,furniture} from './furniture-camera.js'
 import {sprintCamera} from './sprint-camera.js'
@@ -584,7 +585,8 @@ function notifyStory(touch){
   if(story.waiting)$('tip').textContent=''
  }
  const goal=missions.current
- missionHUD.update({index:missions.index,total:missions.total,floor:goal?.floor,
+ missionHUD.update({elapsed,current,cinematic:!!(sprintShot.active||furnitureShot.active||kickShot.active||gripShot.active||swingShot.active),
+  index:missions.index,total:missions.total,floor:goal?.floor,
   department:goal?.department,target:goal?.target,here:goal?.floor===current,done:missions.done,
   hidden:!!(story.locked||ended||!p.hp||floors.choosing||floors.riding||walkHome.active||crossed||lockers.active||roadLoad)})
 
@@ -869,6 +871,8 @@ function interaction(){
  if(lockers.active)return 'exit'
  if(selected&&choices.includes(selected)&&(!selectionOrigin||p.pos.distanceTo(selectionOrigin)<=.72))return 'pick'
  if(floors.inCab&&!floors.locked)return floors.boarding?'':'lift'
+ if(drinking)return ''
+ if(atDispenser())return 'vend'
  if(floors.near(p.pos))return 'door'
  if(holding?.coffee&&!holding.empty&&p.hp<p.maxHP)return 'sip'
  if(holding)return 'drop'
@@ -902,7 +906,7 @@ function interact(){
  if(action==='talk')return walkHome.interact()
  if(action==='home')return comeHome()
  if(action==='lift')return floors.request()
- if(action==='sip')return drinkCoffee()
+ if(action==='sip'||action==='vend')return drinkCoffee()
  if(action==='exit'||action==='hide'){
   if(lockers.toggle(p,audio,(x,z)=>!staff.some(o=>o.hp&&hypot(x-o.pos.x,z-o.pos.z)<.58))){
    crouch=false;guarded=false;combo=0;chainKick=queueHook=false
@@ -1443,25 +1447,43 @@ function drinkReserve(){
   $('hit').textContent=!reserve.count?'비상 커피를 다 마셨습니다':!reserve.gain(p)?'체력이 80% 미만일 때 마실 수 있습니다':holding?'손에 든 물건을 먼저 놓으세요':'동작이 끝나면 마실 수 있습니다'
   notice=1.35;return
  }
+ beginServing()
+}
+// The public side of each machine faces away from the lift. A narrow
+// footprint keeps the adjacent door, locker and the lift sill usable.
+function atDispenser(){
+ if(holding||drinking||ended||!p.hp||p.down||p.flight||story.locked||floors.choosing||
+    floors.riding||floors.inCab||seated||rise||lockers.active||collar.target||dispute.actor||
+    air||p.roll||p.dodge||roadLoad||walkHome.active||throwTime||p.swing||pendingThrow)return false
+ const {x,z,front}=coffeeStation(current)
+ const depth=(p.pos.z-z)*front
+ if(depth<=.52||depth>=1.51||abs(p.pos.x-x)>=.79)return false
+ // The washroom switch shares the right edge of the office landing.
+ if(current===1)return true
+ if(p.pos.x>2.7)return false
+ return !floors.near(p.pos)||depth<=1.27||C(yaw)>.65
+}
+function beginServing(machine=null){
  // Reuse a single hand prop. It is never a world pickup or a throwable,
  // even if the player cancels the drink or is knocked out mid-sip.
  if(!spareCup){
   const node=reception[0].node.clone()
-  node.name='비상 커피'
   scene.add(node)
-  spareCup={node,kind:'coffee',label:'비상 커피',reserve:true,surface:node.children.slice(1,-1)}
+  spareCup={node,kind:'coffee',surface:node.children.slice(1,-1)}
  }
  const resume=p.club||null
  if(resume)takeOffClub()
  const cup=spareCup
  setFull(cup,true)
- cup.start=p.torso.localToWorld(new V(-.167,.168,.154))
+ cup.absent=false
+ cup.node.name=machine?'자판기 커피':'비상 커피'
+ cup.start=machine?machine.cup.clone():p.torso.localToWorld(new V(-.167,.168,.154))
  cup.rot=p.root.quaternion.clone()
  cup.node.position.copy(cup.start);cup.node.quaternion.copy(cup.rot)
  cup.node.visible=true;cup.owner=p
- holding=cup;selected=null;reachTime=.43
+ holding=cup;selected=null;reachTime=machine?.77:.43
  guarded=false;combo=0;crouch=chainKick=queueHook=false
- drinking={cup,reserve:true,resume,t:0,settle:reachTime}
+ drinking={cup,reserve:!machine,vending:!!machine,resume,t:0,settle:reachTime}
  thud(audio,'swish',.34)
 }
 function coffeeNear(){
@@ -1479,6 +1501,7 @@ function coffeeNear(){
 function drinkCoffee(){
  if(collar.target)return
  if(drinking)return
+ if(atDispenser()&&p.hp<p.maxHP)return beginServing(coffeeStation(current))
  const cup=coffeeNear()
  if(!cup||p.hp>=p.maxHP){
   if(!ended&&!floors.riding&&!floors.choosing){
@@ -1498,7 +1521,7 @@ function finishDrink(restore){
  if(!drinking)return
  const {cup,fromDesk,resume}=drinking
  p.drinkPhase=null;drinking=null
- if(cup.reserve){
+ if(cup===spareCup){
   cup.node.visible=false;cup.owner=null
   if(holding===cup){holding=null;reachTime=0;pendingThrow=false}
  }
@@ -1531,7 +1554,7 @@ function advanceDrink(dt){
   reachTime=0;pendingThrow=false
   swallow(audio)
   refreshUntil=elapsed+1.52
-  $('healed').textContent=(d.reserve?'비상 커피':'커피')+'  +'+amount+' HP'
+  $('healed').textContent=(d.reserve?'비상 커피':d.vending?'자판기 커피':'커피')+'  +'+amount+' HP'
  }
  finishDrink(true)
 }
@@ -1555,18 +1578,35 @@ function coffeeUI(touch,action){
   $('sipHint').textContent='커피'
   $('drink').disabled=true
  }else $('drink').disabled=false
- const cup=!drinking&&p.hp<p.maxHP?coffeeNear():null
+ const vending=action==='vend'
+ // The desk uses two presses. At the lift, show the single-step dispenser
+ // binding in the field guide as well as on the actual action button.
+ const machine=coffeeStation(current)
+ const inHall=vending||drinking?.vending||!holding&&abs(p.pos.x)<3&&abs(p.pos.z-machine.z)<5.4
+ hudText($('coffeeSource'),inHall?'자판기 커피':'책상 커피')
+ hudText($('coffeeKeys'),inHall?'E':'E → E')
+ hudText($('coffeeTouch'),inHall?'자판기 · 커피 마시기':'커피 집기 → 마시기')
+ floors.vending.update(vending,drinking?.vending,p.hp<p.maxHP)
+ const cup=!vending&&!drinking&&p.hp<p.maxHP?coffeeNear():null
  const button=$('drink')
- button.hidden=drinking?!!drinking.reserve:!cup
+ button.hidden=drinking?!!drinking.reserve:!cup&&!vending
+ if(vending){
+  const gain=min(serving,p.maxHP-p.hp)
+  button.disabled=!gain
+  hudText($('sipHint'),touch?'커피 마시기':'자판기 커피')
+  hudText($('sipValue'),gain?'+'+gain+' HP':'체력 가득')
+ }
  const pickup=cup&&action==='pick'&&nearestItem()===cup
- hide($('sipKey'),!pickup&&action!=='sip')
+ hide($('sipKey'),!pickup&&action!=='sip'&&!vending)
  hudText($('sipKey'),pickup?'E → E':'E')
  if(cup&&!button.hidden){
   const gain=min(serving,p.maxHP-p.hp)
   $('sipHint').textContent=touch?'커피':'커피 마시기'
   $('sipValue').textContent='+'+gain+' HP'
  }
- $('healed').hidden=elapsed>=refreshUntil||!p.hp||floors.choosing
+ const healed=elapsed<refreshUntil&&p.hp&&!floors.choosing&&!drinking
+ $('healed').hidden=!healed
+ if(healed&&vending)button.hidden=true
  if(drinking)$('tip').textContent='커피 마시는 중'
 }
 function throwItem(){
@@ -2816,7 +2856,7 @@ function actionHints(touch,action,attacking){
  hudText($('turn'),air?'점프 회전킥':'뒤돌려차기')
  if(touch){
   const pad=$('actionRow').dataset
-  const state=air?'air':isBook(holding)?'book':holding?'throw':seated?'seated':lockers.active?'inside':story.locked?'intro':'free'
+  const state=drinking?.cup===spareCup?'drink':air?'air':isBook(holding)?'book':holding?'throw':seated?'seated':lockers.active?'inside':story.locked?'intro':'free'
   if(pad.state!==state)pad.state=state
   const cue=action||'none'
   if(pad.action!==cue)pad.action=cue
@@ -2830,7 +2870,7 @@ function actionHints(touch,action,attacking){
  }
  const rear=back&&!touch?'yes':''
  if($('tip').dataset.rear!==rear)$('tip').dataset.rear=rear
- hide($('tip'),!primary.hidden&&!back&&!$('tip').textContent.includes('한 걸음')&&$('tip').textContent!==blockedLabel)
+ hide($('tip'),action==='vend'||!!drinking?.vending||!primary.hidden&&!back&&!$('tip').textContent.includes('한 걸음')&&$('tip').textContent!==blockedLabel)
  const phase=$('actionProgress'),actionMove=p.swing
  const showPhase=!!(actionMove&&!attackBusy())
  hide(phase,!showPhase)
@@ -2879,9 +2919,9 @@ function controls(touch,area,glazing){
  const action=interaction(),target=closest(),item=nearestItem(),door=floors.near(p.pos)
  const label={escapeGrip:'뿌리치기',grab:'멱살 잡기',letGo:'내려놓기',frontDoor:'문 열기',retry:'다시 시작',stand:'일어나기',hide:'숨기',exit:'나오기',
   street:'건물 밖으로',home:'공동현관 열기',talk:walkHome.active?walkHome.label:'',
-  lift:'층 선택',sip:'커피 마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
+  lift:'층 선택',vend:'커피 마시기',sip:'커피 마시기',door:door?.label,drop:'놓기',putClub:p.club?.name+' 놓기',club:action==='club'?weaponName()+' 집기':'',pick:'집기'}[action]
  hudText($('sit'),touch&&action==='pick'&&item?item.label+' 집기':label||'사용')
- $('sit').classList.toggle('interact',!!action)
+ $('sit').classList.toggle('interact',!!action&&action!=='vend'&&!drinking)
  hide($('crouch'),!!(seated||rise||floors.riding))
  const chair=nearbyChair()
  hudText($('crouch'),chair?'의자 앉기':crouch?'일어서기':'웅크리기')
@@ -2890,7 +2930,7 @@ function controls(touch,area,glazing){
  hudText($('seatLabel'),seated?'일어나기':'의자 앉기')
  const airKick=canFinish()?'드롭킥':'날아차기'
  const nextPunch=p.swing?.type?.endsWith('훅')?punchStyle({type:'오른훅',beat:((p.swing.beat||0)+1)%4}):''
- if(!collar.target)hudText($('jab'),returnReady()?'반격':isBook(holding)?'후려치기':holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):nextPunch||(combo?'왼훅':'훅'))
+ if(!collar.target)hudText($('jab'),drinking?.cup===spareCup?'공격':returnReady()?'반격':isBook(holding)?'후려치기':holding?'던지기':air?(p.stationaryJump?'되돌려차기':airKick):p.club?(clubStyle(false)==='overhead'?'내려찍기':'스윙'):nextPunch||(combo?'왼훅':'훅'))
  if(!collar.target)hudText($('special'),holding?'던지기':air?airKick:canThrowBat(p.club)?'던지기':p.club?'바깥 스윙':p.swing?.spin?'뒤돌려차기':p.swing?.dive||canFinish()?'드롭킥':p.sprinting||p.swing?.flyingSide?'날아차기':kneeAvailable(target)?'니킥':'발차기')
  hudText($('jump'),p.swing?.dive&&p.swing.airborne&&p.swing.done&&p.swing.t<.81?'구르기 ×2':air&&advancing()&&elapsed>=nextEvade?'구르기':'점프')
  const prefix=touch?'':'E  '
@@ -2915,6 +2955,7 @@ function controls(touch,area,glazing){
    return prefix+door.name+' · '+door.label+(glazing&&!door.open?'   |   공격으로 깨기':'')
   }
   if(drinking)return '커피 마시는 중'
+  if(action==='vend')return p.hp>=p.maxHP?'체력이 가득 찼습니다':prefix+'자판기에서 커피 마시기'
   if(action==='sip')return itemName(holding,staff)+' · '+prefix+'마시기 +'+min(refill,p.maxHP-p.hp)+' HP'
   if(action==='drop'&&isBook(holding))return holding.label+(touch?' · 후려치기 또는 던지기':' · 좌클릭 후려치기　우클릭 던지기')
   if(action==='drop')return itemName(holding,staff)+' · '+(touch?'놓기  /  던지기':'E 놓기　좌클릭 던지기')
@@ -2933,6 +2974,7 @@ function controls(touch,area,glazing){
   if(target)return target.name+'　'+(air?airKick:combo?'왼훅':'오른훅')
   if(area==='남자화장실'||area==='여자화장실')return '안쪽 칸이나 출입문 가까이 가세요'
   if(area==='회의실'||area==='탕비실')return '복도로 돌아가세요'
+  if(p.pos.z< -7.65&&missions.current?.floor===current)return departments[current]+' 사무실에서 '+missions.current.target+' 찾기'
   if(p.pos.z< -7.65)return area==='승강기 홀'?
    C(yaw)<0?'복도 끝 '+departments[current]:'엘리베이터에 탑승하세요'
    :C(yaw)<0?'직진 · '+departments[current]:'직진 · 엘리베이터'
@@ -3003,28 +3045,48 @@ function actionCamera(){
  return false
 }
 const beacon=new V()
+// Aim at the next reachable doorway. A pointer straight through glass or
+// through the side of the lift is especially misleading in the side rooms.
+function roomExit(pos){
+ const {x,z}=pos
+ if(z> -8||z<liftZ-13)return
+ if(z> -18){
+  if(abs(x)>2.06)return floors.portals[x>0?1:2]
+ }else if(abs(x)>3){
+  // The inner cubicle and outer washroom doors share a centre line.
+  return floors.portals.find(d=>d.cross&&d.z< -18&&Math.sign(d.x)===Math.sign(x)&&
+   (abs(x)>5.36?abs(d.x)>5:abs(d.x)<5))
+ }
+}
 function routeHUD(){
  const marker=$('waypoint'),end=$('dayEnd')
  marker.hidden=true;end.hidden=true
  if(walkHome.active||floors.riding||floors.choosing||!p.hp||ended)return
  const {x,z}=p.pos
  if(story.locked||p.swing||p.roll||p.down||collar.target||dispute.actor||lockers.active||furnitureShot.active||sprintShot.active||
-    seated||rise||floors.inCab||floors.near(p.pos)||!$('objective').hidden)return
- const goal=missions.current
- if(goal?.floor===current){
-  const target=npcs.find(o=>o.boss&&o.hp)
-  if(target&&dist(target)>3.6){
-   if(current!==1&&z< -7.65&&target.pos.z> -7.65)waypoint(marker,0,-7.5,'사무실 출입문')
-   else waypoint(marker,target.pos.x,target.pos.z,target.name)
-  }
-  return
- }
+    seated||rise||floors.inCab||!$('objective').hidden)return
+ const goal=missions.current,here=goal?.floor===current
  if(current!==1){
-  if(z> -7.65)waypoint(marker,0,-8,'복도 출입문')
-  else waypoint(marker,0,liftZ-13,'엘리베이터')
+  const room=roomExit(p.pos)
+  const entry=floors.portals[0]
+  const door=room||((here?z<entry.z:z>entry.z)?entry:null)
+  if(door){
+   const near=door.near(p.pos),through=door.open||door.damaged||door.moving&&!door.closing
+   const label=room||!here?'복도 출입문':'사무실 출입문'
+   if(near&&!through)return waypoint(marker,door.x,door.z,touchControls.matches?'문 열기':'E  문 열기',true)
+   if(!near||room)return waypoint(marker,door.x,door.z,near?'복도로 이동':label,true)
+  }
+  if(!here){
+   const floor=(goal?.floor||1)+'층'
+   const atLift=z<liftZ-10.5&&abs(x)<1.56
+   return waypoint(marker,0,liftZ-14.7,atLift?floor+' · 안으로 이동':floor+'행 엘리베이터',true)
+  }
+ }
+ if(here){
+  const target=npcs.find(o=>o.boss&&o.hp)
+  if(target&&dist(target)>3.6)waypoint(marker,target.pos.x,target.pos.z,target.name)
   return
  }
- if(current!==1||z>liftZ-16.5)return
  if(z<entrance){
   hudText($('where'),route.region(p.pos))
   $('score').textContent=route.inside?'101호  ·  퇴근 완료':'새봄빌라 101호'
@@ -3036,17 +3098,19 @@ function routeHUD(){
  if(!exitClear())return
  waypoint(marker,...route.aim(p.pos))
 }
-function waypoint(marker,gx,gz,label){
+function waypoint(marker,gx,gz,label,close=false){
  const {x,z}=p.pos
  const d=hypot(gx-x,gz-z)
- if(d<1.3)return
+ if(!close&&d<1.3)return
  beacon.set(gx,z>entrance?2.19:1.78,gz).project(camera)
  const angle=Math.atan2(gx-x,z-gz)-yaw
  const visible=beacon.z>0&&beacon.z<1&&abs(beacon.x)<.77
  const dir=S(angle)>0?'→':'←'
- hudText(marker,(visible?'':dir+'  ')+label+'  '+Math.round(d)+' m')
- marker.style.left=(visible?50+beacon.x*50:S(angle)>0?81:19)+'%'
- marker.style.top=(visible?T.MathUtils.clamp(46-beacon.y*50,32,59):39)+'%'
+ hudText(marker,(visible?'':dir+'  ')+label+(d<1.5?'':'  '+Math.round(d)+' m'))
+ const left=visible?50+beacon.x*50:S(angle)>0?81:19
+ const top=visible?T.MathUtils.clamp(46-beacon.y*50,32,59):39
+ marker.style.left='clamp(min(50%, 94px), '+left+'%, max(50%, 100% - 94px))'
+ marker.style.top='max('+top+'%, calc(var(--top) + var(--waypoint-clearance)))'
  marker.hidden=false
 }
 const updateContext=contextHUD($,document.body,()=>{if(ended)location.reload()})
@@ -3122,7 +3186,7 @@ function view(){
  const hideDuringDialogue=hideGuide||story.waiting
  if(fieldGuide.hidden!==hideDuringDialogue)fieldGuide.hidden=hideDuringDialogue
  showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
-  currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused),touch)
+  action==='vend'||drinking||currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused),touch)
  let used=[]
  let bubbles=0,labels=0
  const cueVisible=!$('objective').hidden
@@ -3584,7 +3648,7 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
  training:readPractice?.(),
  mission:missions.index,goal:missions.current,done:missions.done,maxHP:p.maxHP,
- coffees:reserve.count,emergencySip:!!drinking?.reserve,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
+ coffees:reserve.count,emergencySip:!!drinking?.reserve,vending:!!drinking?.vending,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
  tool:p.club?.userData.profile||p.club?.userData.kind||'',stroke:p.swing?.style||'',strokeT:p.swing?.t||0,toolHits:p.swing?.trace?.hits.size||0,
  sprint:p.sprinting,pace:p.pace||0,stride:p.stride,runView:sprintShot.active,momentum:!!p.swing?.momentum,
  guarded,cover:p.block||0,guardImpact:p.guardImpact||0,counter:!!p.swing?.counter,canCounter:returnReady(),

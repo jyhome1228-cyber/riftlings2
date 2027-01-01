@@ -1,7 +1,8 @@
+import {vendingMachines} from './vending-machine.js'
 import {buildStreet} from './street.js'
 import {commute,entrance,apartment} from './commute.js'
 import {pane,castGlass} from './glass.js'
-import {glazing} from './surfaces.js'
+import {glazing,softPatch} from './surfaces.js'
 import * as T from 'three'
 import {buildCorridor} from './corridor.js'
 import {fitDesk} from './workstation.js'
@@ -73,12 +74,14 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   fitDesk(r,lobby,pieces,batch,'lobby',z)
  }
  lobby.position.z=cab.position.z=liftZ
+ const vending=vendingMachines({hall,lobby,mesh,batch,liftZ,softPatch})
  for(const item of doors)item.door.position.z+=liftZ
  for(const g of [hall,lobby,cab]){
   batch(g)
   g.traverse(m=>{if(m.isMesh)m.receiveShadow=!m.material.transparent})
  }
  const shell=[
+  ...vending.rects,
   [-6.99,-15.5,.06,7.5,3.55],[6.99,-15.5,.06,7.5,3.55],
   ...[-1,1].flatMap(i=>[
    [i*4.2,liftZ-13,2.8,.1,3.55],[i*1.56,liftZ-14.7,.05,1.7,3.16],
@@ -188,7 +191,7 @@ export function buildFloors(scene,mesh,batch,city,steel,white,oak,oval,groupAt,t
   if(p.x< -2.06)return '탕비실'
   return '복도'
  }
- return Object.assign(car,{interiors,route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
+ return Object.assign(car,{vending,interiors,route,animate,valid,clear,clip,zone,stationary,moving,portals,panes,glassAt,near:p=>portals.find(d=>d.near(p))})
 }
 
 // Read the current bounds on every query. Sliding panels and displaced
