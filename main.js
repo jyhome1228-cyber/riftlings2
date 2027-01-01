@@ -7,6 +7,7 @@ import {gripCamera} from './grip-camera.js'
 import {kickCamera} from './kick-camera.js'
 import {punchCamera} from './punch-camera.js'
 import {campaign,startingHP} from './missions.js'
+import {fightHUD} from './fight-hud.js'
 import {missionView} from './mission-view.js'
 import {punchStyle} from './punch-style.js'
 import {dressBoss,duel,casePose,caseGap} from './bosses.js'
@@ -451,6 +452,7 @@ for(const item of items)if(item.slot)skipHiddenBranch(item.node)
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval,exitClear:()=>exitClear()})
 const lobby=lobbyEncounter(),missions=campaign(),missionHUD=missionView($)
+const battle=fightHUD($,p,reduceMotion,new V())
 const exitClear=()=>current===1&&missions.done
 function lobbyNotice(shown,touch){
  const panel=$('lobbyCue')
@@ -1754,6 +1756,7 @@ function resetChain(){
 }
 function hitCue(o,k,feel,blocked){
  const label=$('hit'), counter=$('streak')
+ battle.contact(o,k,feel,blocked,elapsed)
  if(!blocked&&feel.weight>=.5){
   if(!reduceMotion.matches&&touchGPU&&pulseToggle&&!pulseToggle.hidden&&elapsed-lastPulse>.13&&
      pulseToggle.getAttribute?.('aria-pressed')==='true'&&(k===p||o===p)){
@@ -1770,6 +1773,7 @@ function hitCue(o,k,feel,blocked){
   chainUntil=elapsed+1.33
   if(chainCount>1){
    counter.textContent=chainCount+' 연속 타격'
+   battle.count(chainCount)
    counter.hidden=false
   }
  }
@@ -2763,7 +2767,7 @@ function vitals(){
  const count=lobby.active?guards:npcs
  let down=0
  for(const o of count)if(!o.hp)down++
- hudText($('hp'),p.hp+' HP');$('bar').style.width=(100*p.hp/p.maxHP)+'%'
+ hudText($('hp'),p.hp+' HP')
  const small=innerWidth<530
  const label=walkHome.active?'행인':lobby.active?'보안팀':current===7?'임원':small?'인원':'층 인원'
  const people=count.length-down
@@ -3093,13 +3097,21 @@ function view(){
  // Suppress labels at the window instead of drawing names through the warning.
  const edge=ended||fallState||floors.choosing||floors.riding||lockers.active||!p.hp||current===1||z<3.95?null:nearbyOpening()
  const dangerAtEdge=edge&&(collar.target||Math.hypot(edge.x-p.pos.x,edge.z-p.pos.z)<=2.45)
- let threats=0
+ let threats=0,nearest=null,closest=36
  visibleOrder.length=0
  for(const actor of npcs){
   actor.hudDistanceSq=actor.pos.distanceToSquared(p.pos)
-  if(actor.hp&&actor.hudDistanceSq<36&&(actor.count||actor.swing||actor.security&&lobby.active))threats++
+  if(actor.hp&&actor.hudDistanceSq<36&&(actor.count||actor.swing||actor.security&&lobby.active)){
+   threats++
+   if(actor.hudDistanceSq<closest&&!actor.record.windowGone&&canSee(p.pos,actor.pos)){
+    nearest=actor
+    closest=actor.hudDistanceSq
+   }
+  }
   visibleOrder.push(actor)
  }
+ battle.update(elapsed,camera,npcs,collar.target||(story.phase==='counter'?kim:nearest),
+  ended||!p.hp||story.locked||floors.riding||floors.choosing||!!fallState||lockers.active)
  for(let o of visibleOrder.sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||a.hudDistanceSq-b.hudDistanceSq)){
  if(o.street&&!o.count&&Math.abs(o.pos.z-p.pos.z)>21){o.root.visible=o.floor.visible=false;o.tag.hidden=true;continue}
  if(o.record.windowGone){
@@ -3128,7 +3140,7 @@ function view(){
  const show=!(touch&&dangerAtEdge&&!collar.target)&&!(touch&&chat.current&&!brawling)&&(o===currentSpeaker||speaking||brawling||caption)&&o.root.visible&&o.hp&&canSee(p.pos,o.pos)&&v.z<1&&v.z>0&&abs(v.x)<.99&&dist(o)<(o.security&&lobby.active?13.2:o.client||o.reinforcement?5.1:5.65)&&v.y<1.01&&v.y>-.96
  hide(o.tag,close||lockers.active||!!o.down||!show)
  if(o.tag.hidden)continue
- const margin=speaking?min(124,innerWidth*.31):caption?min(89,innerWidth*.245):o.age?86:52
+ const margin=speaking?min(124,innerWidth*.31):caption?min(89,innerWidth*.245):brawling||o.age?86:52
  x=max(margin,min(innerWidth-margin,x))
  const compact=innerHeight<=500
  const narrow=innerWidth<691&&!compact
@@ -3156,7 +3168,9 @@ function view(){
  hide(meter,!brawling)
  if(meter.firstChild)meter.firstChild.style.width=o.hp/o.maxHP*100+'%'
  const opening=o.hp&&!o.swing&&o.openUntil>elapsed
- const label=(opening?'빈틈!  ':o.displayName||o.name)+(brawling?' · '+o.hp+' HP':'')
+ const status=opening?'opening':brawling?'fight':'idle'
+ if(o.tag.dataset.status!==status)o.tag.dataset.status=status
+ const label=(opening?'빈틈!  ':'')+(o.displayName||o.name)+(brawling?' · '+o.hp+' HP':'')
  if(o.tag.childNodes[1].nodeValue!==label)o.tag.childNodes[1].nodeValue=label
  }
  const falling=windowFallActive()

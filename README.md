@@ -1,6 +1,12 @@
 # RIFTLINGS · 회사탈출기
 
-Three.js와 cannon-es로 제작한 3인칭 사무실 액션 게임. index.html, arcade.css, riftlings-logo.webp, office-punch.webp, office.js, seoul.webp, seoul.mp3를 같은 폴더에 두고 웹 서버를 통해 여세요. WebGL2가 필요합니다.
+Three.js와 cannon-es로 제작한 3인칭 사무실 액션 게임. index.html, arcade.css, battle.css, riftlings-logo.webp, office-punch.webp, office.js, seoul.webp, seoul.mp3를 같은 폴더에 두고 웹 서버를 통해 여세요. WebGL2가 필요합니다.
+
+## 전투 화면
+
+- 왼쪽은 박 대리, 오른쪽은 최근에 타격을 주고받은 상대입니다. 가까운 적이 여럿일 때도 방금 맞붙은 상대가 우선 표시됩니다. 각 체력바의 밝은 잔상은 직전에 잃은 체력입니다.
+- 상단 중앙에서 현재 목표와 전체 임무 진행 순서를 확인합니다. 좁은 화면에서는 목표가 체력바 아래로 이동합니다.
+- 연속 적중 시 왼쪽에 횟수가 표시됩니다. 주황은 적중, 하늘색은 가드, 빨강은 피격입니다. 기기에서 동작 줄이기를 켜면 충격 섬광과 체력 잔상 애니메이션이 꺼집니다.
 
 ## 시작 메뉴
 

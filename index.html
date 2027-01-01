@@ -5,8 +5,9 @@
 <meta name="theme-color" content="#070910">
 <link rel="preload" as="image" href="riftlings-logo.webp" fetchpriority="high">
 <link rel="preload" as="image" href="office-punch.webp" fetchpriority="high">
-<link rel="stylesheet" href="arcade.css">
-<link rel="preload" href="office.js?v=41.2.1" as="script" fetchpriority="high">
+<link rel="stylesheet" href="arcade.css?v=compact1">
+<link rel="preload" as="style" href="battle.css?v=1">
+<link rel="preload" href="office.js?v=41.3.0-fight" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>RIFTLINGS · 회사탈출기</title>
 <style>
@@ -668,6 +669,14 @@ body[data-call=seek] .tag,body[data-call=seek] #tip{display:none!important}
 <div id="edgeHint" hidden><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 2 17 16H1Z"/><path d="M9 7v4m0 1v1.5"/></svg><span id="edgeText"></span><small id="edgeRange"></small></div>
 <section id="endCard" hidden role="dialog" aria-modal="true" aria-labelledby="resultTitle"><article><small id="resultFloor"></small><h2 id="resultTitle"></h2><p id="resultDetail"></p><button id="restart"><kbd>E</kbd>다시 출근하기</button></article></section>
 <div id="damage"></div>
+<svg id="contactFx" aria-hidden="true" width="160" height="160" viewBox="-80 -80 160 160">
+ <g fill="currentColor">
+  <path d="M-78 21 -23 1 -40 -10 -14 -7 -48 -52 -8 -19 -12 -33 3 -12 29 -67 16 -16 44 -31 24 -8 78 -20 33 0 50 4 17 8 44 46 9 20 7 42 -4 20 -32 66 -18 18 -46 33 -23 9Z"/>
+  <path d="m-69 -38 26 11 -10 -8zm8 76 18 -10 -8 8zM37 -45l14 -20 -3 12zM53 17l24 15 -19 -6zM-28 -41l-4 -20 8 20zM32 43l7 15 -11 -11zM-8 41l-4 26 8 -26z"/>
+ </g>
+ <path fill="#fff9d9" d="M-55 15 -11 0 -21 -8 -6 -6 -27 -32 0 -9 14 -34 8 -7 45 -16 15 0 27 4 8 5 23 26 2 10 -18 41 -10 11 -25 18 -15 7Z"/>
+ <path fill="white" d="M-36 -9 -7 -3 0 -22 3 -4 25 -19 5 1 34 10 6 5 2 24 -3 6 -20 16 -7 1Z"/>
+</svg>
 <style>
 /* The pause control occupies the existing brand row, clear of captions. */
 #pauseGame,#pauseLift{color:var(--paper);border:0;pointer-events:auto;display:flex;align-items:center;gap:9px;box-shadow:none}
@@ -727,12 +736,17 @@ header{justify-content:flex-end;gap:5px}
   </div>
  </article>
 </dialog>
-<header><button type="button" id="pauseGame" aria-haspopup="dialog" aria-label="일시정지 (P)" title="일시정지 (P)">RIFTLINGS<kbd>P</kbd></button><div class="identity">박 대리<small id="hp">180 HP</small></div><i><em id="bar"></em></i><button id="voice" type="button" title="음악·대화음 끄기 (M)" aria-pressed="true" aria-label="음악·대화음 끄기 (M)">
+<header><button type="button" id="pauseGame" aria-haspopup="dialog" aria-label="일시정지 (P)" title="일시정지 (P)">RIFTLINGS<kbd>P</kbd></button><div class="identity">박 대리<small id="hp">180 HP</small></div><i class="lifeMeter" id="playerMeter"><span id="playerLoss"></span><em id="bar"></em></i><button id="voice" type="button" title="음악·대화음 끄기 (M)" aria-pressed="true" aria-label="음악·대화음 끄기 (M)">
 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path fill="currentColor" d="M3 9H7L12 5V19L7 15H3Z"/><path class="sound" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="silent" d="M16 9L22 15M16 15L22 9"/></svg>
 </button>
 </header>
-<aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button></aside>
+<aside><button id="contacts" title="박 대리의 연락처 열기 (N)" aria-label="박 대리의 연락처 열기" aria-haspopup="dialog"><span id="where">3F 디자인팀</span><small><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="2" width="14" height="16" rx="1"/><path d="M1 6H6M1 10H6M1 14H6M8 14Q11 9 14 14"/><circle cx="11" cy="8" r="2"/></svg><span id="score">층 인원</span></small></button>
+ <div id="battleRival" hidden>
+  <div class="identity"><small id="rivalHp"></small><strong id="rivalName"></strong><b id="rivalRole"></b></div>
+  <i class="lifeMeter"><span id="rivalLoss"></span><em id="rivalBar"></em></i>
+ </div>
+</aside>
 <div id="officeArrival" hidden role="status"><small>서울</small>샘숭숭전자 <b>3층 디자인팀</b></div>
 <div id="fieldGuide" hidden>
  <div class="keys"><span>커피 회복 <b>+25</b> <kbd>H</kbd></span><span>의자 · 모니터 집기 <kbd>F</kbd></span><span>던지기 <kbd>좌클릭</kbd></span><span>전체 조작법 <kbd>I</kbd></span></div>
@@ -758,8 +772,8 @@ header{justify-content:flex-end;gap:5px}
 <p>붙잡히면 E 또는 뿌리치기를 누르세요. 마지막 대결을 마치면 1층 정문으로 나가서 집으로 돌아가세요.</p>
 </div></dialog>
 
+<div class="feedback"><div id="streak" hidden></div><div id="hit"></div></div>
 <div class="prompts">
- <div class="feedback"><div id="hit"></div><div id="streak" hidden></div></div>
  <div id="grip" hidden><strong id="gripName"></strong><span><kbd id="gripKey"></kbd><b id="gripMove"></b></span><span id="gripThrow"><kbd>우클릭</kbd>던지기</span><span id="gripDrop"><kbd>E</kbd>내려놓기</span></div>
  <div id="tip"></div>
  <div id="actionProgress" hidden><span id="actionPhase"></span><i><em id="actionFill"></em></i></div>
@@ -882,7 +896,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=41.2.1" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
+<script defer src="office.js?v=41.3.0-fight" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}
@@ -1232,5 +1246,6 @@ body.kickShot :is(#fieldGuide,#shortcuts){display:none}
  body.kickShot .notices #notification:not([data-remote=yes]) #words{font-size:clamp(15px,1.95vw,22px);margin-top:2px}
 }
 </style>
+<link rel="stylesheet" href="battle.css?v=1">
 </body>
 </html>
