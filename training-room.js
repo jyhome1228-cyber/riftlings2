@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {createBatcher} from './gpu.js'
+import {projectView} from './display.js'
+import {frameShoulder} from './shoulder.js'
 
 const {PI}=Math
 function artwork(w,h,paint){
@@ -99,9 +101,11 @@ function bagWrap(g,w,h){
 // An independent studio. Only the CPU image of the already loaded panorama
 // is sampled. Actors, props and their shadow rigs remain owned by the caller.
 export function trainingRoom(skyline){
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.075,30)
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.047,90)
+ const lane=.39
  const set=new T.Group(),cube=new T.BoxGeometry(),plane=new T.PlaneGeometry()
  scene.background=new T.Color(0x131925)
+ set.rotation.y=lane
  scene.add(set)
  const mats=new Map()
  function part(color,x,y,z,w,h,d,geometry=cube){
@@ -185,14 +189,13 @@ export function trainingRoom(skyline){
  front.position.set(2.4,2.6,3.5)
  const ambient=new T.HemisphereLight(0xeaf1ff,0xacabbf,1.46)
  scene.add(rim,front,ambient)
- function resize(aspect){
-  const radius=4.54*Math.max(1,.82/aspect)
-  camera.position.set(radius*.084,.91+radius*.172,radius)
-  camera.lookAt(0,.91,0)
-  camera.aspect=aspect
-  camera.updateProjectionMatrix()
+ const clear=()=>1
+ function follow(player,aspect){
+  if(camera.aspect!==aspect)projectView(camera,aspect)
+  // Same shoulder, pitch and boom as the office. Face the sparring lane
+  // slightly across the mat so the next blow stays visible behind the guard.
+  frameShoulder(camera,player.pos,-lane,.16,0,0,0,false,clear,clear)
  }
- resize(16/9)
  function dispose(){
   set.traverse(m=>{
    if(!m.isMesh)return
@@ -202,5 +205,5 @@ export function trainingRoom(skyline){
   })
   scene.remove(set,rim,front,ambient)
  }
- return {scene,camera,resize,dispose}
+ return {scene,camera,follow,dispose}
 }

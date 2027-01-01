@@ -35,7 +35,7 @@
 #boot h1 img{display:block;width:100%;height:auto;font-size:22px;color:var(--orange)}
 #boot .titleActions{
  position:relative;width:77%;margin:clamp(10px,2dvh,28px) auto 0;
- height:calc(var(--row) * 3 + var(--rows-gap) * 2)
+ min-height:calc(var(--row) * 4 + var(--rows-gap) * 3)
 }
 #titleMenu{display:grid;gap:var(--rows-gap)}
 #titleMenu button{
@@ -70,7 +70,7 @@
 #titleMix[aria-pressed=true] .mute,#titleMix[aria-pressed=false] .waves{display:none}
 #titleMix:not(.selected)[aria-pressed=false] #titleSound{color:#c4c6d4}
 #boot .titleKeys{
- position:absolute;left:11%;top:calc(100% + 2dvh);display:flex;align-items:center;
+ margin:2dvh 0 0 11%;display:flex;align-items:center;
  color:#dddfeb;font-size:clamp(12px,.6vw,14px);font-weight:600;white-space:nowrap;
 }
 #boot .titleKeys kbd{
@@ -81,6 +81,18 @@
 #boot .titleKeys kbd:first-child{margin-right:.18em}
 #boot .titleKeys kbd:last-child{margin-left:1.45em}
 #titleMenu[hidden]+.titleKeys{display:none}
+#tutorialPrompt{
+ width:min(400px,92vw);padding:clamp(18px,4vw,30px);text-align:center;
+ color:var(--ivory);background:linear-gradient(130deg,#191b27,#0e1019 68%);
+ border:1px solid #ffedcb40;border-top:4px solid var(--orange);box-shadow:0 22px 64px #03020aad
+}
+#tutorialPrompt::backdrop{background:#03040ccc}
+#tutorialQuestion{transform:skewX(-9deg);font-size:clamp(21px,6vw,27px);font-weight:950;letter-spacing:-.055em;margin:0}
+#tutorialNote{margin-top:8px;font-size:clamp(13px,3.6vw,15px);color:#d3d6e0}
+#tutorialPrompt .tutorialChoices{display:flex;gap:10px;margin-top:clamp(14px,4dvh,26px)}
+#tutorialPrompt button{flex:1;background:#272c3b;min-height:48px;font-size:18px;font-weight:900}
+#tutorialPrompt button:focus{background:var(--orange);color:var(--black);outline:0}
+#tutorialPrompt button:hover{border-color:var(--ivory)}
 #loadingPanel{
  display:grid;align-items:center;grid-template-columns:1fr auto;position:absolute;
  top:6%;left:3%;width:94%;gap:7px 0;color:var(--ivory);text-shadow:0 1px 4px black;
@@ -262,7 +274,7 @@ body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10d
  body #pauseMenu .pauseHead{min-height:76px;padding-block:10px;margin-bottom:2px;gap:6px;background-position:62% 14%}
 }
 
-/* On first entry the office stays paused behind an independent sparring ring. */
+/* The office stays paused while the tutorial runs. */
 #boot.practicing{background:transparent;transition:none}
 #boot.practicing :is(.cover,.titleArt),#boot.practicing:before,#boot.practicing:after{display:none}
 #training{
@@ -291,7 +303,7 @@ body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10d
  left:50%;transform:translateX(-50%);text-align:center;word-break:keep-all
 }
 #drillInfo>div{display:flex;justify-content:center;align-items:center;gap:.65em;font-size:clamp(22px,min(3.45vw,4.2dvh),40px)}
-#drillKey{display:block;font:inherit;font-size:.7em;font-weight:900;white-space:nowrap;line-height:1.65;border:0;border-radius:0;
+#drillKey{display:block;flex:none;height:auto;font:inherit;font-size:.7em;font-weight:900;white-space:nowrap;line-height:1.65;border:0;border-radius:0;
  background:linear-gradient(100deg,#ff780a,#ffc148);color:#161016;padding:1px .9em;
  clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);margin:0;box-shadow:none}
 #drillName{font-weight:900;text-shadow:0 1px 5px #04060e}
@@ -327,21 +339,28 @@ body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10d
  #boot .titleActions{margin-top:.8dvh}
  #boot .cover h1{width:min(80%,max(0px,170dvh - 260px))}
 }
+@media(orientation:portrait),(max-width:740px){
+ #drillCue{top:max(15%,var(--pad-y) + 50px);width:max-content;max-width:95vw;white-space:normal;text-align:center;word-break:keep-all}
+}
 @media(orientation:portrait),(max-width:590px){
- #drillCue{top:15%;max-width:95vw;white-space:normal;text-align:center;word-break:keep-all}
  #drillInfo{left:50%;transform:translateX(-50%);max-width:94vw;text-align:center;bottom:calc(max(var(--pad-y),env(safe-area-inset-bottom)) + 88px)}
  #drillInfo>div{justify-content:center;font-size:21px}
  #drillHint{font-size:14px}
  #drillButtons{right:50%;transform:translateX(50%);white-space:nowrap}
 }
 @media (pointer:coarse){
- #training:is([data-step="1"],[data-step="4"],[data-step="5"],[data-step="6"]) #drillKey{display:none}
+ #training:is([data-step="4"],[data-step="5"],[data-step="6"],[data-step="7"],[data-step="8"]) #drillKey{display:none}
 }
-@media (max-width:590px) and (orientation:landscape){
+@media (min-width:480px) and (max-width:590px) and (orientation:landscape){
  #drillInfo{left:var(--pad-x);bottom:var(--pad-y);transform:none;text-align:left;max-width:calc(100vw - 195px)}
  #drillInfo>div{font-size:17px;justify-content:flex-start}
  #drillHint{font-size:12px}
  #drillButtons{right:var(--pad-x);transform:none}
  #drillButtons button{padding:0 10px;min-width:62px;height:46px}
- #drillCue{top:18%;font-size:13px}
+ #drillCue{font-size:13px}
+}
+@media(max-width:340px){
+ .drillTop{width:146px}
+ .drillTag{font-size:16px;gap:8px}
+ #training #skipDrill{padding-inline:12px}
 }

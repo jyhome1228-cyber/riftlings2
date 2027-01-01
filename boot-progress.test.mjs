@@ -27,8 +27,13 @@ test('boot: coalesce tiny tasks and paint graphics stages before enabling start'
 
 function setup(t,reduced=true,lesson={}){
  const classes=()=>{const set=new Set();return {add:s=>set.add(s),remove:s=>set.delete(s),contains:s=>set.has(s)}}
- const control=()=>({classList:classes(),focus(){this.onfocus?.()},click(){if(!this.disabled)this.onclick()},setAttribute(k,v){this[k]=v}})
- const controls=Object.fromEntries(['titleMenu','startGame','skipTitle','titlePractice','titleGuide','titleMix','titleSound','loadingPanel'].map(k=>[k,control()]))
+ const control=()=>({classList:classes(),focus(){document.activeElement=this;this.onfocus?.()},click(){if(!this.disabled)this.onclick()},setAttribute(k,v){this[k]=v}})
+ const controls=Object.fromEntries(['titleMenu','startGame','skipTitle','titlePractice','titleGuide','titleMix','titleSound','loadingPanel','tutorialYes','tutorialNo'].map(k=>[k,control()]))
+ controls.tutorialPrompt={
+  open:false,
+  showModal(){this.open=true;controls.tutorialYes.focus()},
+  close(){this.open=false;controls.startGame.focus()}
+ }
  controls.titleMenu.hidden=true
  const guide={open:false,scrollTop:80,showModal(){this.open=true}},closeGuide=control(),place={hidden:true}
  const state={started:0,unlocked:0,sound:true},copy={}
@@ -121,16 +126,23 @@ test('Repeated start and skip inputs during reveal cannot start the office twice
 })
 
 
-for(const first of [true,false])test('Only first entry starts practice automatically, and the menu can replay it (first='+first+')',t=>{
+for(const direct of [true,false])test('Tutorial starts via menu or by accepting the first prompt (direct='+direct+')',t=>{
  let leave,entries=0
- const {key,state,startGame,skipTitle,titlePractice,root}=setup(t,true,{
-  first:()=>first,train:done=>{entries++;leave=done}
+ const {key,state,startGame,skipTitle,titlePractice,tutorialPrompt,root}=setup(t,true,{
+  first:()=>true,train:done=>{entries++;leave=done}
  })
- if(!first){
+ if(direct){
   key('ArrowDown')
   assert.ok(titlePractice.classList.contains('selected'))
+ }else{
+  key('Enter')
+  assert.ok(tutorialPrompt.open)
+  key('Enter',{repeat:true})
+  assert.equal(entries,0)
+  assert.equal(state.unlocked,0)
  }
  key('Enter')
+ assert.ok(!tutorialPrompt.open)
  assert.equal(entries,1)
  startGame.click()
  assert.equal(entries,1)
@@ -145,6 +157,29 @@ for(const first of [true,false])test('Only first entry starts practice automatic
  skipTitle.click()
  t.mock.timers.tick(10)
  assert.equal(state.started,1)
+})
+test('Decline starts the introduction once. Escape returns without recording a choice.',t=>{
+ let declined=0
+ const {key,state,root,tutorialPrompt,tutorialNo,tutorialYes,guide}=setup(t,true,{
+  first:()=>true,train:()=>assert.fail('unexpected tutorial'),decline:()=>declined++
+ })
+ key('Enter')
+ key('KeyI')
+ assert.ok(!guide.open)
+ key('Escape')
+ assert.ok(!tutorialPrompt.open)
+ assert.equal(declined,0)
+ assert.equal(state.unlocked,0)
+ key('Enter')
+ key('ArrowRight')
+ assert.equal(document.activeElement,tutorialNo)
+ key('Space')
+ assert.ok(!tutorialPrompt.open)
+ tutorialYes.click()
+ tutorialNo.click()
+ assert.equal(declined,1)
+ assert.equal(state.unlocked,1)
+ assert.ok(root.classList.contains('reading'))
 })
 test('Returning players go straight to the opening from Game Start',t=>{
  let entries=0

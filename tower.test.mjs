@@ -346,7 +346,7 @@ test('Full touch sprint opens with a single-foot kick on hit and miss, with no s
  assert.ok(camera.quaternion.angleTo(heading)<1e-6)
 })
 
-test('E selects named coffee, drinks once and removes the cup',()=>{
+test('One E press drinks the named desk coffee and removes the cup',()=>{
  const {counter,state,walk,stop,use,step,until,tap,byId}=session(false)
  counter();state().lookDownAisle()
  state().p.pos.x=-.63
@@ -357,11 +357,13 @@ test('E selects named coffee, drinks once and removes the cup',()=>{
   tap('KeyR');step()
  }
  assert.match(byId('tip').textContent,/의 커피/)
+ assert.equal(state().action,'sip')
+ assert.equal(byId('sipKey').hidden,false)
  use();step(25)
  const cup=state().holding
  assert.ok(cup.coffee)
- assert.equal(state().action,'sip')
- use();step(31)
+ assert.equal(state().drinking.cup,cup)
+ step(31)
  assert.equal(state().p.hp,180)
  assert.ok(cup.empty)
  assert.ok(!state().holding&&!cup.owner&&cup.absent&&!cup.node.visible)
@@ -631,9 +633,14 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | coffee restores 
  counter()
  const {p,club,kim,floors,items}=state()
  p.hp-=6
+ step()
+ assert.equal(state().action,'club')
+ assert.equal(byId('sipKey').hidden,true,'E still equips the nearby club')
  use();step()
  assert.ok(p.club===club)
- button('KeyH','drink')
+ assert.equal(state().action,'sip')
+ assert.equal(byId('sipKey').hidden,false)
+ button('KeyE','drink')
  const cup=state().holding
  assert.equal(cup?.kind,'coffee')
  assert.ok(!p.club&&state().drinking.resume)
@@ -973,6 +980,7 @@ for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobi
  const at=p.body.position.y
  assert.ok(at>1.27)
  assert.equal(byId('special').textContent,'날아차기')
+ if(!mobile)assert.equal(byId('key0').textContent,'좌클릭')
  if(!mobile||moving){hit();stop()}else kick()
  const s=p.swing
  assert.ok(s.flyingSide&&!s.dive&&s.airborne&&s.target===kim)

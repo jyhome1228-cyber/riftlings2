@@ -1,3 +1,9 @@
+export function projectView(camera,aspect){
+ camera.aspect=aspect
+ camera.fov=aspect<.82?72:58
+ camera.updateProjectionMatrix()
+}
+
 // Avoid replacing the multisampled drawing buffer on every resize event.
 // Keep the HUD at CSS resolution. Shed supersampling on sustained GPU stalls.
 export function display(renderer,camera,{reset,notice,retry,compact=false,mobile=false}){
@@ -20,8 +26,7 @@ export function display(renderer,camera,{reset,notice,retry,compact=false,mobile
   // floor selector must repaint once before it can reuse the frame again.
   repaint=true
   w=x;h=y;ratio=next
-  camera.aspect=x/y;camera.fov=camera.aspect<.82?72:58
-  camera.updateProjectionMatrix()
+  projectView(camera,x/y)
   if(renderer.setDrawingBufferSize){
    renderer.setDrawingBufferSize(x,y,ratio)
    canvas.style.width=x+'px';canvas.style.height=y+'px'
