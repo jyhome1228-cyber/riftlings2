@@ -463,6 +463,17 @@ export function createPose({p,dist,state}){
  head.rotation.set((bodyBlow?.127:-.284)*snap+.095*absorb+.07*effort+.082*base-.17*dip,
   .697*snap*twist-torso.rotation.y*.54-body.rotation.y*.49*turn,.221*snap*twist,'XYZ')
  head.rotation.x-=.205*dash+.082*landing
+ // Raise the forearms above the idle boxing pose and tuck the chin.
+ // Back off the lead shoulder and yield through the knees under a block.
+ const highGuard=me&&!swing&&!loaded&&!down&&!seat&&!lift&&!running?o.block:0
+ if(highGuard){
+  body.position.y-=highGuard*(.046+.027*absorb)
+  body.position.z-=highGuard*(.018+.048*absorb)
+  torso.rotation.x+=highGuard*(.126-.08*absorb)
+  torso.rotation.y+=highGuard*.139
+  head.rotation.x+=highGuard*.082
+  head.rotation.y-=highGuard*.126
+ }
  if(landing&&o.kickLanding&&!o.swing?.dive){
   // Catch on the non-striking side. The chest keeps travelling while
   // the hips sink back, then both settle over the planted feet.
@@ -980,6 +991,11 @@ export function createPose({p,dist,state}){
   if((o.block>.01||stance>.01)&&!loaded){
    const v=max(o.block,stance*.94)
    goal.set(j*(.145+.027*wind),.514+.124*o.block+.04*j,.28+.043*j)
+   if(highGuard){
+    goal.y+=(.079-.022*j)*highGuard
+    goal.x-=j*.028*highGuard
+    goal.z-=(.044-.009*j)*highGuard
+   }
    if(absorb){
     const give=absorb*(j===recoil?1:.56)
     goal.z-=.072*give

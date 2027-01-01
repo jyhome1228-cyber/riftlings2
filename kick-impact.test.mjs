@@ -3,7 +3,7 @@ import test from 'node:test'
 import {launch,advanceFlight,allowWallTravel,wallContact,rebound} from './impulse.js'
 import {session} from './tower-session.mjs'
 
-test('3F right click sends Kim into one real window and drops him inside the sill',()=>{
+test('3F K kick sends Kim into one real window and drops him inside the sill',()=>{
  const {counter,walk,step,stop,state,kick,until,byId}=session(false,false,true)
  counter()
  const {kim,windows}=state()

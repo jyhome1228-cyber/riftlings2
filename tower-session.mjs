@@ -30,7 +30,13 @@ export function session(mobile,fullFourth=false,storyRoute=false){
  byId('liftPanel').hidden=true
  const events={}
  const document={createElement:element,createElementNS:element,body:element(),getElementById:byId,addEventListener(type,fn){(events[type]??=[]).push(fn)}}
- function visibility(hidden){document.hidden=hidden;for(const fn of events.visibilitychange??[])fn()}
+ function dispatch(name,e){for(const fn of events[name]??[])fn(e)}
+ function visibility(hidden){document.hidden=hidden;dispatch('visibilitychange')}
+ function pointerLock(active){
+  document.pointerLockElement=active?state().canvas:null
+  dispatch('pointerlockchange')
+ }
+ document.exitPointerLock=()=>pointerLock(false)
  const scope={console,document,Image:class{},devicePixelRatio:1,innerWidth:mobile?820:1280,
   innerHeight:mobile?450:720,performance:{now:()=>0},addEventListener(){},matchMedia:()=>({matches:mobile}),
   setTimeout(){},requestAnimationFrame(fn){scope.raf=fn},onblur:null,onkeydown:null,onkeyup:null,onresize:null,
@@ -50,10 +56,10 @@ export function session(mobile,fullFourth=false,storyRoute=false){
   .replace('import {crowd}',"import {occupancy} from './occupancy.js'\nimport {crowd}")
   .replace('new T.WebGLRenderer(', 'new Renderer(')
   .replace('const draw=makeLens(renderer,camera,compact)', 'const draw=(scene,camera)=>renderer.render(scene,camera)')
- const probe='\nwindow.testState=()=>({collar,reserve,missions,current,walkHome,won,tables,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,guards,staff,seated,crouch,story,kim,club,floors,lobby,elapsed,clubSpot,clubFloor,holding,air,yaw,action:interaction(),ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
+ const probe='\nwindow.testState=()=>({guarded,collar,reserve,missions,current,walkHome,won,tables,p,canvas,npcs,damage,blocks,board,items,rack,seating,flanks,guards,staff,seated,crouch,story,kim,club,floors,lobby,elapsed,clubSpot,clubFloor,holding,air,yaw,action:interaction(),ended,camera,cinema,pitch,drinking,chat,lookDownAisle:(angle=0)=>{yaw=angle},lookOut:()=>{yaw=PI},canWindowThrow,nearbyOpening,playerFell,windows,smashBay:()=>hitPane({pane:windows[5],point:new V(.7,1.42,7.97),dx:0,dz:1},1.4)})'
  const bundle=bundles.get(fullFourth+":"+storyRoute)||buildSync({stdin:{contents:code.replace("// End of game setup",probe),resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  bundles.set(fullFourth+":"+storyRoute,bundle)
- const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup}')
+ const run=Function(...Object.keys(scope),bundle.outputFiles[0].text+';return {onkeydown,onkeyup,onblur}')
  Object.assign(scope,run(...Object.values(scope)))
  let t=0
  const step=(n=1,ms=33)=>{for(let i=0;i<n;i++)scope.raf(t+=ms)}
@@ -82,7 +88,12 @@ export function session(mobile,fullFourth=false,storyRoute=false){
   state().canvas.onpointerup(e)
  }
  const hit=()=>mobile?byId('jab').onpointerdown():click(0)
- const kick=()=>mobile?byId('special').onpointerdown():click(2)
+ const kick=()=>{
+  if(mobile)return byId('special').onpointerdown()
+  const {holding,p,collar}=state()
+  if(holding||p.club||collar.target)return click(2)
+  tap('KeyK')
+ }
  const jump=()=>mobile?byId('jump').onpointerdown():tap('Space')
  function counter(){
   use();step(37);walk(true);until(s=>s.story.phase==='confront');stop()
@@ -112,5 +123,5 @@ export function session(mobile,fullFourth=false,storyRoute=false){
   until(({floors})=>floors.choosing,260);stop()
  }
  step(4)
- return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift,visibility}
+ return {byId,state,step,until,key,up,tap,walk,stop,use,hit,click,kick,jump,counter,ride,headForLift,visibility,pointerLock,dispatch,blur:scope.onblur}
 }

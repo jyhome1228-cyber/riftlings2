@@ -7,6 +7,7 @@ import {gripCamera} from './grip-camera.js'
 import {kickCamera} from './kick-camera.js'
 import {punchCamera} from './punch-camera.js'
 import {campaign,startingHP} from './missions.js'
+import {contactEffects} from './contact-fx.js'
 import {fightHUD} from './fight-hud.js'
 import {missionView} from './mission-view.js'
 import {punchStyle} from './punch-style.js'
@@ -39,13 +40,14 @@ import {fullSwingWeapon,traceWeapon,followThroughEnd,weaponOffset,weaponSwing,ne
 import {meleeRack} from './melee-weapons.js'
 import {gestures,advanceMove,inLane,evading} from './gestures.js'
 import {agilityPose,windup} from './agility.js'
+import {reachLane} from './reach-lane.js'
 import {isBook,bookStrikePose,bookGap,bookPoint} from './book-strike.js'
 import {rearTarget,rearPose,rearContact} from './rear-slap.js'
 import {batThrow,canThrowBat} from './bat-throw.js'
 import {beginFlyingSide} from './flying-side.js'
 import {strikeActive,sweptContact} from './strike-sweep.js'
 import {followDamage,followHit,followPose,groundStrike,groundTarget} from './follow-hit.js'
-import {beginDive,diveTravel,divePose,landDive,cancelDive,contactDust} from './dropkick.js'
+import {beginDive,diveTravel,divePose,landDive,cancelDive} from './dropkick.js'
 import {collarHold,collarTarget} from './collar.js'
 import {knockdown,tumblePose} from './tumble.js'
 import {mountBook} from './contacts.js'
@@ -391,7 +393,8 @@ function actor(i,name,x,z,maxHP,coat,line,role){
 yield [50,'박 대리 준비 중']
 const p=actor(0,'박 대리',-2.17,3.05,startingHP,0x243958,'')
 uploads.prepare(p.root)
-lightRig=windowLight(scene)
+const contacts=contactEffects(scene,compact||touchGPU)
+lightRig=windowLight(scene,contacts)
 const compiling=draw.warm?.(scene,[room,parked,p.root])
 let linked=!compiling
 compiling?.then(()=>{linked=true},()=>{linked=true})
@@ -452,7 +455,7 @@ for(const item of items)if(item.slot)skipHiddenBranch(item.node)
 const collar=collarHold(p),dispute=confrontation()
 const walkHome=homeWalk({scene,p,occupants,sun,mesh,group,batch,oval,exitClear:()=>exitClear()})
 const lobby=lobbyEncounter(),missions=campaign(),missionHUD=missionView($)
-const battle=fightHUD($,p,reduceMotion,new V())
+const battle=fightHUD($,p,reduceMotion)
 const exitClear=()=>current===1&&missions.done
 function lobbyNotice(shown,touch){
  const panel=$('lobbyCue')
@@ -482,7 +485,7 @@ function clearReception(){
  }
 }
 const switchFixtures=storeys({items,blocks,floors,hideSlot,shards,propFX})
-let current=3,securityNotice=0,guarded=false,chainKick=false
+let current=3,securityNotice=0,guarded=false,mouseGuard=null,chainKick=false
 setDepartment(current)
 scene.add(sun.target)
 const reactions=officeReactions()
@@ -620,7 +623,7 @@ const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'
 function clearControls(keepMovement=false){
  if(drag&&canvas.hasPointerCapture?.(drag.id))canvas.releasePointerCapture(drag.id)
  if(guardPointer!=null&&$('guard').hasPointerCapture?.(guardPointer))$('guard').releasePointerCapture(guardPointer)
- guardPointer=null;cameraPress=undefined
+ guardPointer=mouseGuard=null;cameraPress=undefined
  taps.clear();guarded=false;drag=null
  // A held direction resumes on standing. Leave the live stick captured
  // so releasing it during the fall still cancels movement.
@@ -729,7 +732,6 @@ function hitPane(hit,power){
  }
  return true
 }
-const traces=[]
 function security(o,dt){
  o.moving=false
  if(floors.riding||floors.inCab||crossed||!p.hp||o.swing||o.hit>.12||o.flight||o.down)return
@@ -1138,7 +1140,7 @@ function jump(){
  const forward=advancing()
  if(forward&&taps.double('forward',clock())&&air&&elapsed>=nextEvade)return evade(0)
  if(!forward)taps.clear()
- if(!air){p.stationaryJump=!intent().moving;p.jumpedRunning=!p.stationaryJump&&sprintKey();air=.72;queueHook=false;crouch=false;combo=0}
+ if(!air){releaseMouseGuard();p.stationaryJump=!intent().moving;p.jumpedRunning=!p.stationaryJump&&sprintKey();air=.72;queueHook=false;crouch=false;combo=0}
 }
 function turnStrike(){
  if(!canManeuver()||p.club)return
@@ -1235,11 +1237,7 @@ function bookAttack(right){
   if(!o.hp||o.down||o.windowFlight||o.friendly||o.ally)continue
   const d=dist(o),near=(o.pos.x-p.pos.x)*fx+(o.pos.z-p.pos.z)*fz
   if(d>1.49||d<.16||near<d*.35||!canSee(p.pos,o.pos))continue
-  if(blocks.some(([x,z,w,h])=>{
-   for(let i=.14;i<d-.16;i+=.1)
-    if(abs(p.pos.x+(o.pos.x-p.pos.x)*i/d-x)<w&&abs(p.pos.z+(o.pos.z-p.pos.z)*i/d-z)<h)return true
-   return false
-  }))continue
+  if(!reachLane(p,o,blocks))continue
   const score=d-.35*near/d
   if(score<best){target=o;best=score}
  }
@@ -1756,7 +1754,7 @@ function resetChain(){
 }
 function hitCue(o,k,feel,blocked){
  const label=$('hit'), counter=$('streak')
- battle.contact(o,k,feel,blocked,elapsed)
+ battle.contact(o,k,elapsed)
  if(!blocked&&feel.weight>=.5){
   if(!reduceMotion.matches&&touchGPU&&pulseToggle&&!pulseToggle.hidden&&elapsed-lastPulse>.13&&
      pulseToggle.getAttribute?.('aria-pressed')==='true'&&(k===p||o===p)){
@@ -1779,32 +1777,13 @@ function hitCue(o,k,feel,blocked){
  }
  label.dataset.kind=blocked?'guard':k===p?'received':feel.kind
  if(!reduceMotion.matches){
-  if(feel.kind==='dive'||o===p&&k&&p.swing?.momentum&&!blocked){
-   const puff=contactDust(strikePoint(o),o.root.rotation.y)
-   scene.add(puff.line)
-   traces.push(puff)
-  }
   hitAnimation?.cancel()
   hitAnimation=label.animate?.([{scale:String(1.03+.22*feel.weight),opacity:.83},{scale:'1',opacity:1}],{duration:158,easing:'ease-out'})
  }
 }
-// Trace positions are measured on the club, in world space. Attach a
-// short, fine burst of lint to the jacket instead of to the camera.
+const weaponPoint=new V()
 function clubContact(k,x,y,z){
- damage(p,k,'골프채')
- if(reduceMotion.matches)return
- const puff=contactDust(new V(x,y,z),p.root.rotation.y)
- const mop=p.club.userData.kind==='mop'
- puff.line.material.size=mop?.015:.012
- puff.line.material.color.setHex(mop?0xdceef4:0xffe9cb)
- const age=puff.update
- puff.update=t=>{
-  age(t)
-  puff.line.scale.multiplyScalar(mop?.96:.81)
-  puff.line.material.opacity*=mop?.86:.75
- }
- scene.add(puff.line)
- traces.push(puff)
+ damage(p,k,'골프채',null,null,weaponPoint.set(x,y,z))
 }
 // One comeback per run, independent of the office floor. Window falls
 // remain terminal. Use a reversible pose instead of creating a corpse.
@@ -1846,7 +1825,10 @@ function recovery(){
  $('secondWind').dataset.stage='safe'
  clearControls(true)
 }
-function damage(o,k,type,prop=null,follow=null){
+function guardActive(){
+ return guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting&&!air&&!seated&&!rise&&!p.down&&!p.roll&&!p.dodge
+}
+function damage(o,k,type,prop=null,follow=null,sample=null){
  if(!k.hp||k===p&&(elapsed<protectedUntil||lockers.active||floors.riding||evading(p,type)))return
  if(collar.target&&(k===p||k===collar.target))collar.release()
  const projectile=o===p&&type==='던지기'&&furniture(prop)?prop.kind:null
@@ -1855,9 +1837,10 @@ function damage(o,k,type,prop=null,follow=null){
  const hardSlap=o===p&&!prop&&o.swing?.hardSlap&&type==='오른훅'
  const defended=!hardSlap&&!punish&&k!==p&&k.block>.68&&!k.swing&&!k.holding&&type.endsWith('훅')&&k.count>0
  const punch=o===p&&!prop&&type.endsWith('훅')?punchStyle(o.swing):''
- const blocked=defended||k===p&&guarded&&!p.sprinting&&!p.swing&&!holding&&!story.waiting
+ const blocked=defended||k===p&&guardActive()
  const swing=type==='골프채'?weaponSwing(o.swing.weapon,o.swing.style):null
  const rear=o===p&&o.swing?.rear&&type==='오른훅'
+ const rearBook=type==='책치기'&&isRearOpener(o,k)
  const opener=o===p&&!prop&&o.swing?.flyingSide&&type==='날아차기'
  const dive=o===p&&o.swing?.dive&&(type==='발차기'||type==='날아차기')&&!prop
  const perfect=blocked&&k===p&&!prop&&o.swing&&elapsed-guardStart<=.235
@@ -1875,7 +1858,7 @@ function damage(o,k,type,prop=null,follow=null){
  k.hp=max(0,k.hp-amount)
  if(!follow){k.hit=blocked?.12:.34;k.react=type;k.guardedHit=!!blocked}
  k.count++
- if(rear&&!follow){k.react='뒤통수';k.guardedHit=false}
+ if((rear||rearBook)&&!follow){k.react='뒤통수';k.guardedHit=false}
  if(k.routine)k.routine.root.visible=false
  if(k!==p)k.time=2.3
  if(k!==p){
@@ -1962,6 +1945,8 @@ function damage(o,k,type,prop=null,follow=null){
  if(cast)thud(audio,'swish',type==='메치기'?.82:.61)
  const feel=follow?strikeFeedback(audio,type,{blocked,graze:true}):cast?{kind:'throw',weight:.18,stop:0}:strikeFeedback(audio,rear?'뒤통수':type==='낚시가방'?'의자':type,{blocked,dive,rush,tool,drive,projectile,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,hardSlap,style:punch||o.swing?.style,received:k===p})
  freeze=max(freeze,sweep&&o.swing.struck>1?.026:feel.stop)
+ if(!cast&&!reduceMotion.matches&&(o===p||k===p))
+  contacts.strike(o,k,feel,prop,sample,k===p)
  hitCue(o,k,feel,blocked)
  $('hit').textContent=(k===p?'피격':dive?'드롭킥':type==='메치기'?'앞으로 던지기':punch||(o.swing?.running&&!prop?'러닝 '+type:type))+'  −'+amount;notice=.53
  if(sweep&&o.swing.struck>1){
@@ -2473,15 +2458,6 @@ function update(dt,moreSteps=false){
   walkHome.update(dt,elapsed)
  }
  securityNotice=max(0,securityNotice-dt)
- for(let i=traces.length-1;i>=0;i--){
- const t=traces[i];t.time-=dt
- if(t.time<=0){
-  scene.remove(t.line)
-  t.line.geometry.dispose();t.line.material.dispose()
-  traces.splice(i,1)
- }
- else t.update?.(t.time)
- }
  elapsed+=dt;recovery();air=max(0,air-dt);combo=max(0,combo-dt);notice-=dt;if(notice<=0)hudText($('hit'),'')
  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
  let {x,y}=intent()
@@ -2511,8 +2487,9 @@ function update(dt,moreSteps=false){
  dispute.update(staff,p,elapsed,dt,story.phase==='brawl'&&missions.current?.floor===current&&current>=2&&current<=6&&elapsed>=protectedUntil&&p.hp&&!collar.target&&!seated&&!rise&&!air&&!lockers.active&&!floors.riding&&!holding&&!drinking&&!p.club&&!guarded&&!crouch&&!throwTime&&!p.flight&&!ended,
   (a,b)=>canSee(a,b)&&directLane(a,b),navigate,face)
  if(collar.target)guarded=false
+ if(mouseGuard!==null&&(!guarded||!bareHands()||p.down||rise||seated))releaseMouseGuard()
  const canMove=p.hp&&!collar.target&&!p.swing?.dive&&!rise&&!seated&&!lockers.active&&!floors.riding&&!drinking
- const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime)
+ const sprint=!!(canMove&&!throwTime&&hypot(x,y)>.12&&sprintKey()&&!crouch&&!reachTime&&mouseGuard===null)
  // The body turns into the stride. The camera stays on the player's bearing.
  const direction=PI-yaw-(sprint&&!throwTime?Math.atan2(x,y):0)
  // Once both hands have lifted the object clear, start the pivot towards
@@ -2538,6 +2515,7 @@ function update(dt,moreSteps=false){
    else speed*=s.running?(s.done?.52:.94):.51
   }else if(holding?.bulky)speed*=.69
   else if(crouch)speed*=.44
+  else if(mouseGuard!==null)speed*=.68
   if(dispute.actor)speed*=.24
   if(floors.boarding)speed=min(speed,2*dt)*(1-floors.focus)
   move(p,S(a)*speed,-C(a)*speed,true)
@@ -2651,13 +2629,13 @@ function update(dt,moreSteps=false){
   }
  }
  let landed=s.hardSlap?rearContact(o,blocks,canSee):!s.club&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&
-  (s.book?bookGap(o):s.bag?caseGap(o,s):contactGap(o,s))<=(s.book?.125:.065)
+  (s.book?bookGap(o,blocks):s.bag?caseGap(o,s):contactGap(o,s))<=(s.book?.125:.065)
  if(landed)damage(o,s.target,s.type)
  else if(crossing){
   s.target=crossing
   landed=true
   damage(o,crossing,s.type,null,crossing.down?{grounded:true}:null)
- }else if(s.book&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&bookGap(o)<.34){
+ }else if(s.book&&s.target?.hp&&!s.target.down&&canSee(o.pos,s.target.pos)&&bookGap(o,blocks)<.34){
   landed=true
   damage(o,s.target,s.type,null,{grounded:false})
  }else if(o===p&&!s.hardSlap&&!s.sweeping&&!(s.club&&traceWeapon(s.weapon))){
@@ -2807,11 +2785,11 @@ function actionHints(touch,action,attacking){
  const back=!hidden&&!p.club&&!holding&&!canFinish()&&rearTarget(p,npcs,yaw,blocks,canSee)
  if(back){
   if(touch)$('special').textContent='뒤통수'
-  else $('tip').textContent='우클릭  뒤통수 강타'
+  else $('tip').textContent='K  뒤통수 강타'
  }
  const rear=back&&!touch?'yes':''
  if($('tip').dataset.rear!==rear)$('tip').dataset.rear=rear
- hide($('tip'),(!touch&&$('tip').textContent==='좌클릭  훅    우클릭  발차기')||!primary.hidden&&!back&&!$('tip').textContent.includes('한 걸음')&&$('tip').textContent!==blockedLabel)
+ hide($('tip'),!primary.hidden&&!back&&!$('tip').textContent.includes('한 걸음')&&$('tip').textContent!==blockedLabel)
  const phase=$('actionProgress'),actionMove=p.swing
  const showPhase=!!(actionMove&&!attackBusy())
  hide(phase,!showPhase)
@@ -2824,15 +2802,28 @@ function actionHints(touch,action,attacking){
  }
  const mode=dispute.actor?'escape':collar.target?'grip':drinking?'coffee':isBook(holding)?'book':holding?'carry':air?'air':canThrowBat(p.club)?'bat':p.club?'club':back?'rear':p.swing?.flyingSide?'fly':canFinish()?'finish':p.sprinting?'run':p.swing?'fight':seated?'seat':'walk'
  const bar=$('shortcuts')
+ const guardFlag=guardActive()?'on':''
+ if($('playerMeter').dataset.guard!==guardFlag)$('playerMeter').dataset.guard=guardFlag
  const airKick=canFinish()?'드롭킥':'날아차기'
- if(mode!==bar.dataset.mode){
+ if(mode!==bar.dataset.mode||mode==='air'&&bar.dataset.airKick!==airKick){
   bar.dataset.mode=mode
+  const toss=mode==='book'||mode==='bat'||mode==='grip'
+  const [actionLabel,button,mobileLabel]=toss?['던지기','우클릭','던지기 버튼으로 던지기']:
+    mode==='carry'?['던지기','좌클릭','의자 · 모니터 던지기']:
+    mode==='club'?['바깥 스윙','우클릭','스윙 또는 바깥 스윙']:
+    mode==='air'?[airKick,p.club?'우클릭':'좌클릭',airKick+' 버튼으로 공격']:
+    mode==='rear'?['뒤통수 강타','K','뒤통수 버튼으로 강타']:
+    ['가드 유지','우클릭','가드를 누르고 있으면 방어']
+  hudText($('contextMove'),actionLabel)
+  hudText($('contextButton'),button)
+  hudText($('touchMove'),mobileLabel)
+  if(mode==='air')bar.dataset.airKick=airKick
   const moves=mode==='escape'?['E','뿌리치기']:mode==='grip'?['좌클릭','내리꽂기','우클릭','던지기','Shift','빠르게 이동','E','내려놓기']:mode==='club'?['좌클릭','양손 풀스윙','Q + 좌클릭','내려찍기','우클릭','바깥 스윙']:
-    mode==='book'?['좌클릭','후려치기','우클릭','던지기','F','내려놓기']:mode==='bat'?['좌클릭','휘두르기','우클릭','던지기','Q + 좌클릭','내려찍기']:mode==='rear'?['우클릭','뒤통수 강타','좌클릭','훅']:
-    mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?['우클릭',airKick,'좌클릭',p.stationaryJump?'되돌려차기':airKick,'T','점프 회전킥']:
-    mode==='fly'?['좌클릭','착지 후 훅']:mode==='finish'?['우클릭','드롭킥','좌클릭','연속 훅']:
-    mode==='run'?['좌클릭','러닝 스트레이트','우클릭','날아차기','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
-    mode==='coffee'?['좌클릭','마시기 취소']:['Shift','달리기','Space','점프','좌클릭','훅','우클릭','발차기','C / Z','앉기 / 웅크리기']
+    mode==='book'?['좌클릭','후려치기','우클릭','던지기','F','내려놓기']:mode==='bat'?['좌클릭','휘두르기','우클릭','던지기','Q + 좌클릭','내려찍기']:mode==='rear'?['K','뒤통수 강타','좌클릭','훅','우클릭','가드 유지']:
+    mode==='carry'?['좌클릭','던지기','F','내려놓기']:mode==='air'?(p.club?['우클릭','날아차기']:['좌클릭 / K',airKick,'T / Y','점프 회전킥']):
+    mode==='fly'?['좌클릭','착지 후 훅']:mode==='finish'?['K','드롭킥','좌클릭','연속 훅','우클릭','가드 유지']:
+    mode==='run'?['좌클릭','러닝 스트레이트','K','날아차기','Space','점프']:mode==='seat'?['C','일어나기','N','연락처']:
+    mode==='coffee'?['좌클릭','마시기 취소']:['Shift','달리기','Space','점프','좌클릭','훅','우클릭','가드 유지','K','발차기']
   for(let i=0;i<5;i++){
    const slot=$('slot'+i)
    slot.hidden=!moves[2*i]
@@ -3090,7 +3081,7 @@ function view(){
  const hideDuringDialogue=hideGuide||story.waiting
  if(fieldGuide.hidden!==hideDuringDialogue)fieldGuide.hidden=hideDuringDialogue
  showPlayTip(elapsed,!!(ended||!p.hp||floors.riding||floors.choosing||walkHome.active||lockers.active||
-  currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused))
+  currentSpeaker||attacking||dispute.actor||(!$('objective').hidden&&!($('objective').dataset.mode==='seek'&&innerWidth>=750))||!$('counterKeys').hidden||story.waiting||phone?.paused),touch)
  let used=[]
  let bubbles=0,labels=0
  const cueVisible=!$('objective').hidden
@@ -3110,7 +3101,7 @@ function view(){
   }
   visibleOrder.push(actor)
  }
- battle.update(elapsed,camera,npcs,collar.target||(story.phase==='counter'?kim:nearest),
+ battle.update(elapsed,npcs,collar.target||(story.phase==='counter'?kim:nearest),
   ended||!p.hp||story.locked||floors.riding||floors.choosing||!!fallState||lockers.active)
  for(let o of visibleOrder.sort((a,b)=>Number(b===currentSpeaker)-Number(a===currentSpeaker)||Number(b.time>0&&b.count>0)-Number(a.time>0&&a.count>0)||a.hudDistanceSq-b.hudDistanceSq)){
  if(o.street&&!o.count&&Math.abs(o.pos.z-p.pos.z)>21){o.root.visible=o.floor.visible=false;o.tag.hidden=true;continue}
@@ -3203,7 +3194,7 @@ function raiseGuard(){
 $('guard').onpointerdown=e=>{if(guardPointer!==null)return;guardPointer=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);raiseGuard()}
 function releaseGuard(e){
  if(e?.pointerId!=null&&guardPointer!==e.pointerId)return
- guardPointer=null;guarded=keys.has('KeyQ')
+ guardPointer=null;guarded=keys.has('KeyQ')||mouseGuard!==null
 }
 $('guard').onpointerup=$('guard').onpointercancel=$('guard').onlostpointercapture=releaseGuard
 const panelLens=liftLens(camera,liftZ)
@@ -3279,6 +3270,7 @@ onkeydown=e=>{
   case 'KeyT':if(air||!reserve.issued)turnStrike();else drinkReserve();break
   case 'KeyY':turnStrike();break
   case 'KeyQ':raiseGuard();break
+  case 'KeyK':if(bareHands()&&mouseGuard===null)strike(true);break
   case 'KeyE':if(!seated||ended)interact();break
   case 'KeyC':sitKey();break
   case 'KeyZ':crouchKey();break
@@ -3292,7 +3284,7 @@ onkeydown=e=>{
    break
  }
 }
-onkeyup=e=>{if(e.code==="KeyQ")guarded=guardPointer!==null;keys.delete(e.code)}
+onkeyup=e=>{if(e.code==="KeyQ")guarded=guardPointer!==null||mouseGuard!==null;keys.delete(e.code)}
 onblur=clearControls
 document.addEventListener('mousemove',e=>{
  // A browser can emit the initial cursor displacement after locking.
@@ -3306,22 +3298,44 @@ canvas.oncontextmenu=e=>e.preventDefault()
 // A tap is a strike, not a short camera drag. Ignore jitter until movement
 // passes a single threshold; discard the browser's initial recenter event.
 let drag,lockAt=-Infinity
+function bareHands(){return !p.club&&!holding&&!collar.target}
+function mouseStrike(button){
+ // Inventory may change while a pointer is captured. Never convert a
+ // previous throw into an unarmed kick when the button is released.
+ if(button===2){if(!bareHands())strike(true);return}
+ if(button===0)strike(!!air&&bareHands())
+}
+function releaseMouseGuard(e){
+ if(mouseGuard===null||e?.pointerId!=null&&e.pointerId!==mouseGuard)return
+ mouseGuard=null
+ guarded=keys.has('KeyQ')||guardPointer!==null
+}
+// With two buttons held, pointerup only follows the final release.
+document.addEventListener('mouseup',e=>{if(e.button===2)releaseMouseGuard()})
 document.addEventListener('pointerlockchange',()=>{
  lockAt=performance.now()
  if(pause.active&&document.pointerLockElement===canvas)document.exitPointerLock()
- if(!pause.active&&document.pointerLockElement===canvas&&drag?.mouse&&drag.m<7)strike(drag.b===2)
+ if(document.pointerLockElement!==canvas)releaseMouseGuard()
+ if(!pause.active&&document.pointerLockElement===canvas&&drag?.mouse&&!drag.guard&&drag.m<7)mouseStrike(drag.b)
  drag=null
 })
 canvas.onpointerdown=e=>{
  if(pause.active||ended||windowFallActive())return
  const mouse=e.pointerType==='mouse'
+ if(drag&&drag.id!==e.pointerId)return
+ const guard=mouse&&e.button===2&&bareHands()
+ if(guard&&!air&&canManeuver()&&!p.down&&!dispute.actor){
+  mouseGuard=e.pointerId
+  p.sprinting=false
+  taps.clear()
+  raiseGuard()
+ }
  if(mouse&&document.pointerLockElement===canvas){
-  strike(e.button===2)
+  if(!guard)mouseStrike(e.button)
   return
  }
- if(drag&&drag.id!==e.pointerId)return
  canvas.setPointerCapture(e.pointerId)
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0,mouse,rate:mouse?.007:lookRate(innerWidth)}
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,b:e.button,m:0,mouse,guard,rate:mouse?.007:lookRate(innerWidth)}
  // A press must enable looking even after leaving a menu or elevator.
  // Retain the captured drag in browsers where pointer lock is refused.
  if(mouse)try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
@@ -3336,11 +3350,15 @@ function lookDrag(input,e){
 }
 canvas.onpointermove=e=>lookDrag(drag,e)
 canvas.onpointerup=e=>{
+ releaseMouseGuard(e)
  if(drag?.id!==e.pointerId)return
- if(drag.mouse&&drag.m<7)strike(drag.b===2)
+ if(drag.mouse&&!drag.guard&&drag.m<7)mouseStrike(drag.b)
  drag=null
 }
-canvas.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null}
+canvas.onpointercancel=e=>{
+ releaseMouseGuard(e)
+ if(!e||drag?.id===e.pointerId)drag=null
+}
 // Act on contact so holding the movement stick cannot suppress a synthetic tap.
 $('sit').onpointerdown=e=>{e.preventDefault();interact()}
 $('sit').onclick=e=>{if(e.detail===0)interact()}
@@ -3451,6 +3469,8 @@ function frame(t){
  let rest=min(.19,max(0,(t-last)/1000))*(crashTime>.16?.61:1);last=t
  if(floors.choosing){rest=0;if(current===3&&!pendingLanding)queueWarmup()}
  if(floors.choosing&&!$('liftPanel').hidden&&!redrawing&&!screenLoop.repaint&&!panelLens.dirty(floors.side)){requestAnimationFrame(frame);return}
+ // The burst keeps travelling during the brief hold on the contact pose.
+ contacts.advance(rest,reduceMotion.matches||floors.riding||floors.choosing||ended)
  // Keep only the portion of this frame spent inside the contact pause.
  const held=min(freeze,rest);freeze-=held;rest-=held
  while(!ended&&rest>.00001){
@@ -3515,7 +3535,7 @@ if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
  coffees:reserve.count,emergencySip:!!drinking?.reserve,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
  tool:p.club?.userData.profile||p.club?.userData.kind||'',stroke:p.swing?.style||'',strokeT:p.swing?.t||0,toolHits:p.swing?.trace?.hits.size||0,
  sprint:p.sprinting,pace:p.pace||0,stride:p.stride,runView:sprintShot.active,momentum:!!p.swing?.momentum,
- bookStrike:!!p.swing?.book,batFlight:tossBat.active,hardSlap:!!p.swing?.hardSlap,dive:!!p.swing?.dive,flyingSide:!!p.swing?.flyingSide,finish:!!canFinish(),runT:p.swing?.t||0,runLanded:!!p.swing?.landed,runImpact:kim.flight?.rush||'',
+ guarded,cover:p.block||0,impactLight:contacts.flash.w,particles:contacts.mesh.geometry.drawRange.count,bookStrike:!!p.swing?.book,batFlight:tossBat.active,hardSlap:!!p.swing?.hardSlap,dive:!!p.swing?.dive,flyingSide:!!p.swing?.flyingSide,finish:!!canFinish(),runT:p.swing?.t||0,runLanded:!!p.swing?.landed,runImpact:kim.flight?.rush||'',
  hips:p.body.position.y,carrying:holding?.kind||holding?.label||'',reachTime,throwTime,furnitureView:furnitureShot.active,
  wreckage:items.filter(it=>it.absent&&it.broken&&furniture(it)).map(it=>it.kind),
  thrownByPlayer:items.find(it=>it.thrower===p&&it.live&&!it.dropped&&furniture(it))?.kind||'',

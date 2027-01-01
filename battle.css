@@ -34,6 +34,10 @@ header .identity::before,#rivalRole{
  font:italic 1000 13px/1 Arial,sans-serif;letter-spacing:-.02em;transform:skewX(-12deg)
 }
 #rivalRole{background:#ff7445}
+#contextMove{font:inherit}
+header:has([data-guard=on]){--badge:#85d9ff}
+header:has([data-guard=on]) .identity::before{content:'가드';font-family:inherit}
+#playerMeter[data-guard=on]{box-shadow:0 0 0 2px #081120,0 0 0 3px #77dfff}
 @media(min-width:661px){#battleRival[data-role=BOSS] #rivalName::before{content:'◆ '}}
 #rivalName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:900}
 body .lifeMeter{
@@ -100,13 +104,6 @@ body .feedback{
  top:calc(var(--top) + var(--status-room,88px));width:max-content;max-width:min(32vw,336px);
  flex-flow:column;align-items:flex-start;gap:3px
 }
-#contactFx{
- position:fixed;z-index:1;pointer-events:none;translate:-50% -50%;opacity:0;
- width:clamp(74px,19vmin,176px);height:auto;color:#ff7600;
- filter:drop-shadow(1px 2px 0 #661313b5)
-}
-#contactFx[data-kind=guard]{color:#38cfff}
-#contactFx[data-kind=received]{color:#ff3824}
 body #damage{background:radial-gradient(ellipse at center,transparent 50%,#ef1e0733 78%,#df230093 100%);box-shadow:none}
 body .feedback #streak,body .feedback #hit{
  background:none;border:none;box-shadow:none;transform-origin:left center;
@@ -121,6 +118,10 @@ body .feedback #streak{
 #streak::after{content:'HITS';font:1000 clamp(21px,4vmin,43px)/1 Arial,sans-serif;letter-spacing:-.06em}
 body .feedback:has(#streak:not([hidden])) #hit{transform-origin:left center}
 body.gripping:has(#grip:not([hidden])) .feedback{margin-top:54px}
+/* Local dialogue moves the PC interaction buttons below the health bar. */
+@media (pointer:fine) and (min-width:721px){
+ body:has(#notification:not([data-remote=yes]):not([hidden])):has(#actions button:not([hidden])) .feedback{margin-top:56px}
+}
 body .feedback #hit{
  font-size:clamp(16px,2.6vmin,25px);font-style:italic;font-weight:950;line-height:1.2;
  padding:8px 22px;color:#0a0910;--splash:linear-gradient(100deg,#ff7307,#ffbd32);
@@ -132,8 +133,8 @@ body .feedback #hit::before{
 }
 body .feedback #hit[data-kind=guard]{--splash:linear-gradient(95deg,#68cbff,#bcf8ff)}
 body .feedback #hit[data-kind=received]{--splash:#ba2015;color:#fff}
-:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable) :is(.feedback,#contactFx),
-body:has(dialog[open],#secondWind:not([hidden])) :is(.feedback,#contactFx){display:none!important}
+:is(.prologue,.inLift,.falling,.finished,.gpuUnavailable) .feedback,
+body:has(dialog[open],#secondWind:not([hidden])) .feedback{display:none!important}
 #fieldGuide span{background:linear-gradient(90deg,transparent,#0a0c17e0 54%);border-color:var(--ember)}
 #fieldGuide kbd,#fieldGuide #playTip b,#tip strong{color:#ffb554}
 #fieldGuide #playTip{border-color:var(--ember);background:linear-gradient(90deg,transparent,#0a0c17e0 35%)}
@@ -225,7 +226,7 @@ body:has(#hit:not(:empty),#streak:not([hidden])) :is(#tip,#actionProgress){displ
 }
 @media(prefers-reduced-motion:reduce){
  body .lifeMeter span{transition:none}
- body #contactFx,body #damage{display:none}
+ body #damage{display:none}
 }
 
 /* Keep the full thumb targets. Only the printed plates have clipped corners. */

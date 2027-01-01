@@ -8,10 +8,9 @@ function match(reduced=false){
   animate(){animations.push(id);return {cancel(){}}}}
  const fighter=(name,maxHP=120)=>({name,hp:maxHP,maxHP,pos:{x:0,y:0,z:0}})
  const p=fighter('박 대리',180),boss={...fighter('김 부장'),golf:true,boss:'golf',displayName:'◆ 김 부장'},other=fighter('직원',90)
- const point={copy(v){Object.assign(this,v)},project(v){Object.assign(this,v)}}
- const hud=fightHUD($,p,{matches:reduced},point)
- const hit=(a=p,b=boss,guard=false)=>hud.contact(a,b,{kind:'hook',weight:.8},guard,1)
- const show=(t=1,near=other,busy=false,z=.9)=>hud.update(t,{x:.2,y:0,z},[boss,other],near,busy)
+ const hud=fightHUD($,p,{matches:reduced})
+ const hit=(a=p,b=boss)=>hud.contact(a,b,1)
+ const show=(t=1,near=other,busy=false)=>hud.update(t,[boss,other],near,busy)
  return {$,p,boss,other,hit,show,hud,animations}
 }
 test('A confirmed hit wins over proximity, then returns to the closest threat',()=>{
@@ -38,7 +37,7 @@ test('A confirmed hit wins over proximity, then returns to the closest threat',(
  show(6,null)
  assert.equal($('battleRival').hidden,true)
 })
-test('Player damage, guard and recovery use real HP and a single burst per contact',()=>{
+test('Player and rival gauges retain real HP without a projected hit overlay',()=>{
  const {$,p,boss,hit,show,animations,hud}=match()
  show()
  p.hp=36
@@ -47,11 +46,7 @@ test('Player damage, guard and recovery use real HP and a single burst per conta
  show()
  assert.equal($('bar').style.width,'20%')
  assert.equal($('playerMeter').dataset.life,'low')
- assert.equal($('contactFx').dataset.kind,'received')
- assert.deepEqual(animations,['contactFx'])
- hit(boss,p,true)
- show()
- assert.equal($('contactFx').dataset.kind,'guard')
+ assert.deepEqual(animations,[])
  p.hp=90
  show()
  assert.equal($('playerLoss').style.transition,'none')
@@ -59,11 +54,11 @@ test('Player damage, guard and recovery use real HP and a single burst per conta
  hud.count(3)
  assert.equal($('streak').dataset.count,3)
 })
-test('A knockout expires, a floor transition clears focus, no flashes off camera',()=>{
+test('A knockout expires and a floor transition clears focus',()=>{
  const {$,boss,hit,show,animations}=match()
  boss.hp=0
  hit()
- show(1,null,false,2)
+ show(1,null)
  assert.equal($('rivalRole').textContent,'K.O.')
  assert.equal($('rivalHp').textContent,'0 HP')
  assert.deepEqual(animations,[])
@@ -75,7 +70,7 @@ test('A knockout expires, a floor transition clears focus, no flashes off camera
  assert.equal($('battleRival').hidden,true)
  assert.deepEqual(animations,[])
 })
-test('Reduced motion retains the readings and suppresses both animations',()=>{
+test('Reduced motion retains the readings and suppresses the combo bounce',()=>{
  const {$,hit,show,animations,hud}=match(true)
  hit()
  hud.count(2)

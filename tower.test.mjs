@@ -198,7 +198,11 @@ test('Touch actions: club drop and pickup, grounded spin, airborne kick, dodge a
  assert.equal(p.swing.type,'뒤돌려차기')
  until(()=>!p.swing)
  assert.equal(kim.hp,90)
- use();step();assert.ok(p.club)
+ // The spin carries us closer to the bat. Line up with the dropped golf
+ // club again before checking its outward swing (the bat would throw).
+ p.pos.copy(state().clubSpot)
+ step()
+ use();step();assert.ok(p.club===state().club)
  assert.equal(byId('special').textContent,'바깥 스윙')
  kick();assert.equal(p.swing.style,'outward')
  until(()=>!p.swing)
@@ -276,15 +280,14 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | keep aim through
  tap('KeyM');assert.ok(!state().chat.enabled)
  tap('KeyM');assert.ok(state().chat.enabled)
 })
-test('C stands, E stays contextual, both Shift keys drive forward strikes and stationary jumps spin',()=>{
- const {state,step,until,key,up,tap,walk,stop,hit,click}=session(false)
+test('C stands, E stays contextual, both Shift keys drive forward strikes and jumping punches fly',()=>{
+ const {state,step,until,key,up,tap,walk,stop,hit,kick}=session(false)
  tap('KeyE');step(2)
  assert.equal(state().seated,true)
  tap('KeyC');step(38)
  assert.equal(state().seated,false)
  walk(true);until(s=>s.story.phase==='confront');stop()
  until(s=>s.story.phase==='counter');step(6)
- const kick=()=>click(2)
  key('ShiftRight');walk(true);hit()
  assert.ok(state().p.swing.running)
  until(s=>s.kim.hp<120);stop();up('ShiftRight')
@@ -306,7 +309,7 @@ test('C stands, E stays contextual, both Shift keys drive forward strikes and st
  until(s=>!s.p.swing)
  assert.ok(!state().p.down&&state().p.body.position.y>.72)
  tap('Space');step(3);hit()
- assert.equal(state().p.swing.type,'되돌려차기')
+ assert.ok(state().p.swing.flyingSide&&!state().p.swing.dive)
  until(s=>!s.p.swing);step(6)
  walk(true);tap('Space');step(2);kick()
  assert.equal(state().p.swing.type,'날아차기')
@@ -364,7 +367,7 @@ test('E selects named coffee, drinks once and removes the cup',()=>{
  assert.ok(!state().holding&&!cup.owner&&cup.absent&&!cup.node.visible)
 })
 
-test('A late second kick follows contact, and a single airborne right click never starts the ground spin',()=>{
+test('A late second kick follows contact, and a single airborne K press never starts the ground spin',()=>{
  const {state,kick,counter,step,until,jump}=session(false)
  counter()
  kick();step(8)
@@ -915,9 +918,9 @@ for(const mobile of [false,true])test('7F '+(mobile?'touch':'PC')+' executive su
  ride(1);assert.equal(state().guards.length,3)
 })
 
-for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(input+' traces three distinct forward contacts and misses a distant and rear opponent',()=>{
+for(const input of ['Space + T','W + Space + T','Touch jump + turn'])test(input+' traces three distinct forward contacts and misses a distant and rear opponent',()=>{
  const touch=input.startsWith('Touch'),moving=input.startsWith('W')
- const {state,counter,walk,stop,tap,hit,jump,step,byId}=session(touch)
+ const {state,counter,walk,stop,tap,jump,step,byId}=session(touch)
  counter();state().lookDownAisle()
  const {p,staff,yaw}=state()
  p.pos.set(0,0,5.75)
@@ -937,8 +940,7 @@ for(const input of ['Space + LMB','W + Space + T','Touch jump + turn'])test(inpu
   assert.equal(byId('turn').hidden,false)
   assert.equal(byId('turn').textContent,'점프 회전킥')
   byId('turn').onpointerdown()
- }else if(moving){tap('KeyT');stop()}
- else hit()
+ }else{tap('KeyT');if(moving)stop()}
  const attack=p.swing
  assert.ok(attack?.airborne&&attack.sweeping&&attack.type==='되돌려차기')
  const contacts=[],start=state().elapsed
@@ -971,7 +973,7 @@ for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobi
  const at=p.body.position.y
  assert.ok(at>1.27)
  assert.equal(byId('special').textContent,'날아차기')
- if(moving){hit();stop()}else kick()
+ if(!mobile||moving){hit();stop()}else kick()
  const s=p.swing
  assert.ok(s.flyingSide&&!s.dive&&s.airborne&&s.target===kim)
  assert.equal(s.type,'날아차기')
@@ -988,7 +990,7 @@ for(const [mobile,moving] of [[false,false],[true,false],[true,true]])test((mobi
  assert.equal(kim.hp,72)
  // Link a jumping finish after the hook. Rolling out remains optional.
  until(()=>!p.swing)
- jump();step(3);kick()
+ jump();step(3);if(mobile)kick();else hit()
  assert.ok(p.swing?.dive&&p.swing.airborne)
  const finish=p.swing
  until(()=>finish.done)

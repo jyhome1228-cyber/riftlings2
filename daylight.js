@@ -74,7 +74,20 @@ const bounce=`
  reflectedLight.indirectDiffuse*=mix(vec3(1.),ambient,inside);
 `
 
-export function windowLight(scene){
+// Reuse the world-space daylight normal. A short coloured bounce reaches
+// the struck cheek, sleeve and nearby surfaces without another light pass.
+const contactBounce=`
+ if(officeFlash.w>0.){
+  vec3 delta=officeFlash.xyz-worldEye;
+  float d2=dot(delta,delta);
+  float band=max(0.,1.-5.55*d2);
+  float facing=max(0.,dot(worldN,delta)*inversesqrt(d2+.001));
+  vec3 pulse=officeTint*officeFlash.w*band*band*(.31+1.4*facing);
+  reflectedLight.indirectDiffuse+=pulse*(.085+.87*diffuseColor.rgb);
+ }
+`
+
+export function windowLight(scene,contacts){
  const handled=new WeakSet(),probe=officeProbe()
  const lights=T.ShaderChunk.lights_fragment_begin
  const directional=lights.lastIndexOf('RE_Direct( directLight')
@@ -95,9 +108,14 @@ export function windowLight(scene){
   m.customProgramCacheKey=()=>key+'-window-02'
   m.onBeforeCompile=function(shader,renderer){
    existing.call(this,shader,renderer)
+   if(contacts){
+    shader.uniforms.officeFlash={value:contacts.flash}
+    shader.uniforms.officeTint={value:contacts.tint}
+    shader.fragmentShader='uniform vec4 officeFlash;\nuniform vec3 officeTint;\n'+shader.fragmentShader
+   }
    shader.fragmentShader=shader.fragmentShader
     .replace('#include <lights_fragment_begin>',aperture+illuminated)
-    .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+bounce)
+    .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+bounce+(contacts?contactBounce:''))
   }
  })
  apply(scene)

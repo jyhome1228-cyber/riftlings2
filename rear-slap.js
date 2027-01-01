@@ -1,39 +1,18 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
 import {bend} from './combat.js'
+import {reachLane} from './reach-lane.js'
 import {clavicle} from './kinetics.js'
 import {contactGap,contactPoint,palmLength,palmPad,strikePoint} from './contact.js'
 
-const {sin,cos,hypot,abs,min,max}=Math
+const {sin,cos,hypot,abs,min}=Math
 const {smoothstep:ss}=MathUtils
 const pulse=(t,a,b,c)=>ss(t,a,b)*(1-ss(t,b,c))
-
-// The occupied chair belongs to this pose. All other furniture, including
-// the desk in front of it, still blocks a reach from the wrong side.
-function lane(p,k,dx,dz,blocks){
- for(const block of blocks){
-  const [x,z,w,h]=block
-  if(k.seatBlend&&block.item?.kind==='chair'&&abs(x-k.pos.x)<.09&&abs(z-k.pos.z)<.09)continue
-  const a=x-p.pos.x,b=z-p.pos.z
-  if(abs(a-dx*.5)>w+abs(dx)*.5||abs(b-dz*.5)>h+abs(dz)*.5)continue
-  let lo=0,hi=1
-  if(dx){
-   const u=(a-w)/dx,v=(a+w)/dx
-   lo=max(lo,min(u,v));hi=min(hi,max(u,v))
-  }
-  if(dz){
-   const u=(b-h)/dz,v=(b+h)/dz
-   lo=max(lo,min(u,v));hi=min(hi,max(u,v))
-  }
-  if(lo<hi)return false
- }
- return true
-}
 
 function behind(p,k,dx,dz,d,blocks,clear){
  if(k===p||!k.hp||k.down||k.flight||k.windowFlight||k.riseAt||k.friendly||k.ally||
     k.seatBlend&&k.seatBlend<.86)return false
  const a=k.root.rotation.y
- return dx*sin(a)+dz*cos(a)>d*.45&&clear(p.pos,k.pos)&&lane(p,k,dx,dz,blocks)
+ return dx*sin(a)+dz*cos(a)>d*.45&&clear(p.pos,k.pos)&&reachLane(p,k,blocks)
 }
 
 export function rearTarget(p,people,yaw,blocks,clear){

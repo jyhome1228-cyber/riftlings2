@@ -70,3 +70,22 @@ test('An incoming head can contact the cover once, even if no target was locked 
  s.landed=true
  assert.equal(sweptContact(p,s,[k],clear,[]),null)
 })
+
+test('Cover contact follows a seated or rising head past its own chair, but no other furniture',()=>{
+ const p=actor(),k=actor(.13,1),book={label:'서류철'}
+ p.haul={item:book,quaternion:p.root.quaternion,position:p.pos.clone().set(0,1.17,.87)}
+ k.seat={x:0,z:1}
+ k.seatBlend=.78
+ k.head.position.y=1.08
+ const chair=[0,1,.25,.24]
+ chair.item={kind:'chair'}
+ const other=[0,.43,.25,.24]
+ other.item={kind:'chair'}
+ const sample=(blocks,see=clear)=>sweptContact(p,{...punch(),book,type:'책치기'},[k],see,blocks)
+ assert.equal(sample([chair]),k)
+ assert.equal(sample([chair,other]),null)
+ assert.equal(sample([chair,[0,.56,1,.16]]),null)
+ assert.equal(sample([chair],()=>false),null)
+ k.seatBlend=0
+ assert.equal(sample([chair]),null)
+})

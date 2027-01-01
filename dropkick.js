@@ -1,4 +1,4 @@
-import {MathUtils,Vector3,Quaternion,Euler,BufferGeometry,Float32BufferAttribute,PointsMaterial,Points} from 'three'
+import {MathUtils,Vector3,Quaternion,Euler} from 'three'
 import {clavicle} from './kinetics.js'
 import {bend,support} from './combat.js'
 import {windup,ground} from './agility.js'
@@ -96,30 +96,6 @@ export function cancelDive(o){
  o.down=0
  o.tumble=null
  o.recoil=0
-}
-
-// A small puff of textile dust on contact. Particles expand in the hit
-// plane and inherit the forward impulse. One draw call only while visible.
-export function contactDust(origin,heading){
- const vertices=[]
- for(let i=0;i<36;i++){
-  const angle=i*2.39996,r=.53+.47*sin(i*3.73)**2
-  vertices.push(cos(angle)*r,sin(angle)*r,(sin(i*6.712)-1)*.23)
- }
- const geo=new BufferGeometry()
- geo.setAttribute('position',new Float32BufferAttribute(vertices,3))
- const cloud=new Points(geo,new PointsMaterial({color:0xffead1,size:.014,transparent:true,opacity:.77,depthWrite:false}))
- cloud.rotation.y=heading
- cloud.position.copy(origin)
- cloud.scale.setScalar(.09)
- return {line:cloud,time:.265,update(t){
-  const u=1-t/.265
-  cloud.material.opacity=.77*(1-u)**2
-  cloud.scale.setScalar(.09+.47*(1-(1-u)**3))
-  cloud.position.y=origin.y-.28*(.265-t)-3.45*(.265-t)**2
-  cloud.position.x=origin.x+sin(heading)*u*.192
-  cloud.position.z=origin.z+cos(heading)*u*.192
- }}
 }
 
 // Keep each hand in the actor's reference frame while the chest rotates.

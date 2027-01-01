@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {strikePoint,soleY,soleZ,heelZ} from './contact.js'
 import {bookPoint} from './book-strike.js'
+import {reachLane} from './reach-lane.js'
 import {obstructed} from './follow-hit.js'
 
 const {abs,sin,cos,min,max}=Math
@@ -73,7 +74,8 @@ export function sweptContact(o,s,actors,clear,blocks){
   const x=k.pos.x-o.pos.x,z=k.pos.z-o.pos.z,d2=x*x+z*z
   if(d2>(s.leg?3.24:2.25)||x*dx+z*dz<.085||abs(x*dz-z*dx)>.94)continue
   const d=Math.sqrt(d2)
-  if(s.glassAim&&d>=s.glassAim.distance-.04||!clear(o.pos,k.pos)||obstructed(o.pos,x,z,d,blocks))continue
+  if(s.glassAim&&d>=s.glassAim.distance-.04||!clear(o.pos,k.pos))continue
+  if(s.book?!reachLane(o,k,blocks):obstructed(o.pos,x,z,d,blocks))continue
   let record=trace.rigs.get(k)
   if(!record){record={points:[],frame:-1};trace.rigs.set(k,record)}
   const reuse=record.frame===frame-1

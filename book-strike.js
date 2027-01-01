@@ -1,5 +1,6 @@
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
 import {bend,support} from './combat.js'
+import {reachLane} from './reach-lane.js'
 import {clavicle} from './kinetics.js'
 import {palmLength} from './contact.js'
 
@@ -28,8 +29,9 @@ function cheek(o,out){
  k.head.localToWorld(out.set(0,.119,0))
  return out.addScaledVector(dir,.111)
 }
-export function bookGap(o){
+export function bookGap(o,blocks){
  if(!o.swing?.target||o.haul?.item!==o.swing.book)return Infinity
+ if(blocks&&!reachLane(o,o.swing.target,blocks))return Infinity
  return bookPoint(o,offset).distanceTo(cheek(o,goal))
 }
 

@@ -38,3 +38,45 @@ for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | book stays in th
  until(()=>kim.hp<97,24)
  assert.equal(kim.hp,79)
 })
+
+for(const mobile of [false,true])test((mobile?'Touch':'PC')+' | a book reaches seated workers from behind and both sides, but not through a desk',()=>{
+ const {state,step,byId,counter,use,hit,until}=session(mobile)
+ counter()
+ const {p,kim,npcs,lookDownAisle,blocks}=state()
+ p.pos.set(-1.45,0,1.16)
+ lookDownAisle(Math.PI)
+ step(4)
+ use()
+ const item=state().holding
+ assert.equal(item?.label,'책')
+ step(24)
+ kim.cd=6
+ for(const [name,side] of [['오 팀장',0],['김 과장',1],['박 과장',-1],['임 주임',0]]){
+  const k=npcs.find(o=>o.name===name)
+  assert.ok(k.seatBlend)
+  const hp=k.hp,yaw=side*Math.PI/2
+  p.pos.copy(k.pos)
+  p.pos.x-=Math.sin(yaw)*.93
+  p.pos.z+=Math.cos(yaw)*.93
+  lookDownAisle(yaw)
+  step(1,22)
+  assert.equal(byId('jab').textContent,'후려치기')
+  hit()
+  const s=p.swing
+  assert.ok(s?.book===item&&s.target===k,name)
+  // Put an obstruction in the lane after acquiring the last target.
+  // Neither a direct hit, a graze nor a later sweep may bypass it.
+  const blocked=name==='임 주임'
+  if(blocked)blocks.push([k.pos.x,k.pos.z+.41,.295,.055])
+  until(()=>s.done,12)
+  assert.equal(hp-k.hp,blocked?0:23)
+  if(!blocked){
+   assert.ok(k.riseAt&&s.landed)
+   assert.match(byId('hit').textContent,/책 후려치기/)
+   assert.ok(p.haul.position.y<1.38,'cover should follow a seated head')
+  }
+  until(()=>!p.swing,24)
+  assert.equal(hp-k.hp,blocked?0:23)
+  assert.ok(state().holding===item&&item.owner===p)
+ }
+})
