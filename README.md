@@ -1,6 +1,12 @@
-# RIFTLINGS · 퇴근 1분 전
+# RIFTLINGS · 회사탈출기
 
-Three.js와 cannon-es로 제작한 3인칭 사무실 액션 게임. index.html, office.js, seoul.webp, seoul.mp3를 같은 폴더에 두고 웹 서버를 통해 여세요. WebGL2가 필요합니다.
+Three.js와 cannon-es로 제작한 3인칭 사무실 액션 게임. index.html, arcade.css, riftlings-logo.webp, office-punch.webp, office.js, seoul.webp, seoul.mp3를 같은 폴더에 두고 웹 서버를 통해 여세요. WebGL2가 필요합니다.
+
+## 시작 메뉴
+
+- PC에서는 ↑·↓ 또는 W·S로 이동하고 Enter나 Space로 선택합니다. I는 조작법, M은 음악·대화음 전환입니다. 휴대폰에서는 메뉴를 터치하세요.
+- 준비가 끝난 뒤 게임 시작을 선택하면 박 대리의 퇴근 1분 전 장면이 시작됩니다. 조작법을 닫으면 방금 열었던 메뉴로 돌아갑니다.
+- 시작 화면의 음악·대화음 설정은 이번 플레이의 일시정지 메뉴와 연동됩니다. 타격 효과음은 별도로 유지됩니다.
 
 ## 부서 호출 미션
 

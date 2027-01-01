@@ -2992,8 +2992,6 @@ document.addEventListener('visibilitychange',()=>{
   if(!pause.active&&audio?.state==='running')audio.suspend().catch(()=>{})
  }else if(!pause.active&&(audio?.state==='suspended'||audio?.state==='interrupted'))audio.resume().catch(()=>{})
 })
-addEventListener('pointerdown',startAudio,true)
-addEventListener('keydown',startAudio)
 let guardPointer=null,guardStart=-Infinity
 function raiseGuard(){
  if(!guarded)guardStart=elapsed
@@ -3213,6 +3211,9 @@ const phone=document.querySelector?.('#phoneScene')?phoneScene({
 }):null
 const cover=document.querySelector?.('#boot')
 let openingScreen=!!cover
+function unlockInGame(){if(!openingScreen)startAudio()}
+addEventListener('pointerdown',unlockInGame,true)
+addEventListener('keydown',unlockInGame)
 let last=performance.now(),resuming=false,endPainted=false
 const pause=pauseMenu({$,canvas,clearControls,guide,
  available:()=>!openingScreen&&!phone?.paused&&!directory.open&&!guide.open&&!ended&&p.hp>0,
@@ -3303,7 +3304,7 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
  setTimeout(cue,1150)
  last=performance.now()
  requestAnimationFrame(frame)
-}))
+},{guide,closeGuide:$('closeGuide'),mix:toggleMix,enabled:()=>chat.enabled}))
 
 // Read-only route diagnostics. No simulation or drawing controls.
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({

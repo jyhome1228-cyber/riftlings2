@@ -1,53 +1,85 @@
-// One user gesture unlocks audio. The story clock starts only after the
-// first rendered office frame is ready and the player has read the titles.
-export function titles(root,unlock,go){
- const button=root.querySelector('button'),copy=root.querySelector('p')
+// Keep the office clock stopped until the user chooses Start and finishes
+// the introduction. The manual and sound switch use the same state as pause.
+export function titles(root,unlock,go,{guide,closeGuide,mix,enabled}){
+ const find=id=>root.querySelector('#'+id)
+ const menu=find('titleMenu'),start=find('startGame'),skip=find('skipTitle')
+ const manual=find('titleGuide'),audio=find('titleMix'),copy=root.querySelector('p')
+ const buttons=[start,manual,audio]
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
- const lines=['퇴근 1분 전.\n제발 아무도 날 부르지 마라.']
- let step=-1,timer,skipped=false
- function advance(){
-  clearTimeout(timer)
-  if(step===lines.length)return
-  if(step<0){
-   unlock()
-   root.classList.add('reading')
-   button.textContent='건너뛰기'
-  }
-  step++
-  if(step===lines.length){
-   button.disabled=true
-   root.classList.add('reveal')
-   setTimeout(()=>{
-    root.remove()
-    document.body.classList.remove('prologue')
-    window.removeEventListener('keydown',key,true)
-    // Skip also bypasses the non-interactive location title.
-    if(skipped){go();return}
-    const place=document.getElementById('officeArrival')
-    place.hidden=false
-    setTimeout(()=>{place.hidden=true;go()},1180)
-   },reduced?0:460)
-   return
-  }
-  copy.textContent=lines[step]
-  if(!reduced)copy.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'})
-  timer=setTimeout(advance,1620)
+ let selected=start,reading=false,leaving=false,timer
+
+ function select(button){
+  selected.classList.remove('selected')
+  selected=button
+  selected.classList.add('selected')
  }
- function press(){
-  if(button.disabled)return
-  if(step>=0){skipped=true;step=lines.length-1}
-  advance()
+ function syncMix(){
+  audio.setAttribute('aria-pressed',String(enabled()))
+  find('titleSound').textContent=enabled()?'켜짐':'꺼짐'
+ }
+ function begin(){
+  if(reading||guide.open)return
+  reading=true
+  unlock()
+  root.classList.add('reading')
+  skip.focus({preventScroll:true})
+  copy.textContent='퇴근 1분 전.\n제발 아무도 날 부르지 마라.'
+  timer=setTimeout(()=>finish(false),1620)
+ }
+ function finish(skipped){
+  if(!reading||leaving)return
+  leaving=true
+  clearTimeout(timer)
+  skip.disabled=true
+  root.classList.add('reveal')
+  setTimeout(()=>{
+   root.remove()
+   document.body.classList.remove('prologue')
+   window.removeEventListener('keydown',key,true)
+   if(skipped){go();return}
+   const place=document.getElementById('officeArrival')
+   place.hidden=false
+   setTimeout(()=>{place.hidden=true;go()},1180)
+  },reduced?0:460)
  }
  function key(e){
-  e.stopImmediatePropagation()
-  if(e.repeat||!['Enter','Space','Escape'].includes(e.code))return
+  if(guide.open||e.metaKey||e.ctrlKey||e.altKey)return
+  const code=e.code
+  const confirm=['Enter','NumpadEnter','Space'].includes(code)
+  const step=['ArrowDown','KeyS'].includes(code)?1:['ArrowUp','KeyW'].includes(code)?-1:0
+  if(!confirm&&!step&&!['KeyI','KeyM','Escape'].includes(code))return
   e.preventDefault()
-  if(!button.disabled)press()
+  e.stopImmediatePropagation()
+  if(e.repeat||leaving)return
+  if(reading){
+   if(confirm||code==='Escape')finish(true)
+   return
+  }
+  if(step)buttons[(buttons.indexOf(selected)+step+buttons.length)%buttons.length].focus({preventScroll:true})
+  else if(confirm)selected.click()
+  else if(code==='KeyI')manual.click()
+  else if(code==='KeyM')audio.click()
+  else start.focus({preventScroll:true})
  }
+ for(const button of buttons){
+  button.onfocus=()=>select(button)
+  button.onpointerenter=e=>{if(e.pointerType==='mouse')select(button)}
+ }
+ manual.onclick=()=>{
+  if(guide.open||reading)return
+  manual.focus({preventScroll:true})
+  closeGuide.textContent='메뉴로 돌아가기'
+  closeGuide.setAttribute('aria-label','시작 메뉴로 돌아가기')
+  guide.showModal()
+  guide.scrollTop=0
+ }
+ audio.onclick=()=>{mix();syncMix()}
+ start.onclick=begin
+ skip.onclick=()=>finish(true)
+ syncMix()
+ find('loadingPanel').hidden=true
+ menu.hidden=false
  window.addEventListener('keydown',key,true)
- button.onclick=press
- button.textContent='게임 시작'
- button.disabled=false
 }
 export function chatPing(ctx){
  if(!ctx||ctx.state!=='running')return

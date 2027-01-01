@@ -1,0 +1,264 @@
+/* Only the title and menus share the print palette. The office HUD stays legible over the 3D scene. */
+:is(#boot,#pauseMenu,#guide,#endCard,#homecoming,#webglNotice){
+ --orange:#ff870b;--ivory:#fff5df;--black:#08090e;--gold:var(--orange);
+ --stroke:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 84' preserveAspectRatio='none'%3E%3Cpath d='M5 19 85 10 46 9 144 7 100 4 242 5 380 0 322 5 489 3 455 10 497 9 427 18 477 16 455 22 484 20 457 27 465 30 428 35 490 33 464 37 500 37 437 45 464 45 421 53 481 51 446 57 473 59 389 67 422 66 404 70 448 69 367 76 224 74 120 79 140 76 25 84 52 77 4 79 56 68 27 69 37 65 10 65 20 57 4 58 30 49 16 49 42 41 0 42 34 33 10 34 25 26 8 26 46 18Z M46 3l36-2-28 4zM453 70l32-3-22 4zm-50 8 20-3-9 4zM3 71l15-2-13 5zm463-23 28-5-10 4z'/%3E%3C/svg%3E");
+}
+#boot{
+ --panel-w:min(43vw,83dvh);--row:clamp(46px,min(5.3vw,8.7dvh),100px);
+ --rows-gap:clamp(3px,1dvh,14px);
+ position:fixed;inset:0;z-index:9999;overflow:hidden;isolation:isolate;
+ color:var(--ivory);background:#030409;transition:opacity .45s ease;
+}
+#boot .titleArt{
+ position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:url(office-punch.webp) center center / cover no-repeat;
+}
+@media(min-aspect-ratio:1/1){
+ #boot .titleArt:after{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse 13% 18% at 46% 17%,#030409 19%,transparent 90%),
+   linear-gradient(90deg,#02040b45 18%,transparent 55%);
+ }
+}
+@media(min-aspect-ratio:1/1) and (max-aspect-ratio:3/2){
+ #boot .titleArt:after{background:linear-gradient(90deg,#02040bbf 15%,#02040b52 37%,transparent 60%)}
+}
+#boot .cover{
+ position:absolute;top:48%;left:max(4.4vw,env(safe-area-inset-left));
+ transform:translateY(-50%);width:var(--panel-w);
+}
+#boot h1{margin:0}
+#boot h1 img{display:block;width:100%;height:auto;font-size:22px;color:var(--orange)}
+#boot .titleActions{
+ position:relative;width:77%;margin:clamp(12px,4dvh,55px) auto 0 7%;
+ height:calc(var(--row) * 3 + var(--rows-gap) * 2)
+}
+#titleMenu{display:grid;gap:var(--rows-gap)}
+#titleMenu button{
+ position:relative;display:flex;gap:.56em;align-items:center;isolation:isolate;
+ background:none;border:0;min-height:var(--row);padding:0 8% 0 12%;
+ font-size:clamp(20px,min(2.15vw,3.7dvh),44px);line-height:1.15;
+ font-weight:950;letter-spacing:-.045em;white-space:nowrap;
+ color:var(--ivory);text-shadow:1px 3px 0 #000;
+}
+#titleMenu button span,#pauseMenu #resumeGame span{
+ transform:skewX(-11deg);-webkit-text-stroke:.035em;
+}
+#titleMenu button:before{
+ content:'';position:absolute;inset:0;z-index:-1;
+ -webkit-mask:var(--stroke) center / 100% 100%;mask:var(--stroke) center / 100% 100%;
+ background:linear-gradient(93deg,#11182a80,#0a0c10ab 64%,#0d0f1745);
+}
+#titleMenu button.selected{color:var(--black);text-shadow:none}
+#titleMenu button.selected:before{
+ background:linear-gradient(100deg,#ff7300,#ff9e14 40%,#ff8100 79%,#ff6a00);
+}
+#titleMenu button.selected:not(#titleMix):after{
+ content:'';position:absolute;left:75%;width:.92em;height:.74em;
+ background:currentColor;transform:skewX(-16deg);
+ clip-path:polygon(0 0,32% 0,60% 50%,32% 100%,0 100%,28% 50%,0 0,40% 0,72% 0,100% 50%,72% 100%,40% 100%,68% 50%,40% 0);
+}
+#titleMenu button:focus-visible{outline:none}
+#titleMenu button:focus-visible svg{outline:2px solid currentColor;outline-offset:.12em}
+#titleMenu svg{flex:0 0 auto;width:1.08em;height:1.08em;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linejoin:round;transform:skewX(-9deg)}
+#titleSound{font-size:.58em;letter-spacing:-.02em;color:var(--orange);margin-left:-.3em}
+#titleMix.selected #titleSound{color:inherit}
+#titleMix[aria-pressed=true] .mute,#titleMix[aria-pressed=false] .waves{display:none}
+#titleMix:not(.selected)[aria-pressed=false] #titleSound{color:#c4c6d4}
+#boot .titleKeys{
+ position:absolute;left:11%;top:calc(100% + 4dvh);display:flex;align-items:center;
+ color:#dddfeb;font-size:clamp(12px,1vw,18px);font-weight:600;white-space:nowrap;
+}
+#boot .titleKeys kbd{
+ font:bold 1em/1 Arial;height:1.65em;min-width:1.65em;
+ color:var(--ivory);border:1px solid #f8fafc82;border-bottom-width:2px;
+ margin-right:.45em;padding:0 .35em;background:#111423;
+}
+#boot .titleKeys kbd:first-child{margin-right:.18em}
+#boot .titleKeys kbd:last-child{margin-left:1.45em}
+#titleMenu[hidden]+.titleKeys{display:none}
+#loadingPanel{
+ display:grid;align-items:center;grid-template-columns:1fr auto;position:absolute;
+ top:12%;left:9%;width:73%;gap:10px 0;color:var(--ivory);text-shadow:0 1px 4px black;
+ font-size:clamp(13px,min(1.2vw,2.5dvh),19px);font-weight:700;
+}
+#loadingPanel .loadingTips{
+ grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;align-items:baseline;
+ column-gap:9px;margin-top:1.2dvh;font-size:.92em;color:#e0e2ed;line-height:1.5;
+}
+#loadingPanel .loadingTips b{font:italic 900 1em Arial;color:var(--orange)}
+.loadingTips span{grid-area:1/2}
+.loadingTips span+span{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ .loadingTips span{animation:loadHint 15s linear infinite}
+ .loadingTips span:nth-of-type(2){animation-delay:5s}
+ .loadingTips span:nth-of-type(3){animation-delay:10s}
+ @keyframes loadHint{0%,30%{opacity:1}33%,100%{opacity:0}}
+}
+#loadingPanel output{font:italic 900 1.55em/1 Arial;color:var(--orange)}
+#loadingPanel progress{
+ grid-column:1/-1;width:100%;appearance:none;height:10px;background:#333646;
+ border:0;transform:skew(-18deg);accent-color:var(--orange);
+}
+#loadingPanel progress::-webkit-progress-bar{background:#333646}
+#loadingPanel progress::-webkit-progress-value{background:linear-gradient(90deg,#ff6200,#ffab1a)}
+#loadingPanel progress::-moz-progress-bar{background:var(--orange)}
+#loadingPanel button,body #retry{grid-column:1/-1;padding:12px;background:var(--orange);border:none;color:var(--black)}
+#boot .script,#boot.reading :is(.cover,.titleArt){display:none}
+#boot.reading .script{
+ height:100%;display:grid;place-content:center;text-align:center;
+ background:radial-gradient(ellipse at center,#161925 0%,#050509 84%);
+}
+#boot time{font:italic 900 clamp(16px,2.4vh,28px)/1 Arial;letter-spacing:.06em;color:var(--orange)}
+#boot p{font-size:clamp(18px,min(5.2vw,5.6vh),35px);line-height:1.5;letter-spacing:-.04em;white-space:pre-line;margin:.7em 0 0}
+#skipTitle{position:absolute;right:var(--right);bottom:var(--bottom);padding:12px 17px;background:#11131b;min-height:44px}
+#boot.reveal{opacity:0}
+/* Keep both the punch and the eyes in frame when the aspect ratio changes. */
+@media (min-aspect-ratio:2/1){
+ #boot .titleArt{background-position:center 28%}
+ #boot .cover{left:max(calc(22% - var(--panel-w) * .5),env(safe-area-inset-left))}
+}
+@media (max-aspect-ratio:3/2){
+ #boot .titleArt{background-position:57% center}
+ #boot .cover{left:max(2.5vw,env(safe-area-inset-left))}
+ #boot .titleActions{width:85%}
+}
+@media (max-aspect-ratio:5/4){
+ #boot .titleArt{background-size:auto 84%;background-position:58% top;mask-image:linear-gradient(black 56%,transparent 84%)}
+ #boot .cover{top:48%;width:45vw}
+ #boot .titleActions{width:86%}
+}
+@media (pointer:coarse),(max-width:720px),(max-height:530px){
+ #boot .titleKeys{display:none}
+}
+@media (max-height:530px) and (min-aspect-ratio:1/1){
+ #boot{--panel-w:min(44vw,78dvh);--row:clamp(42px,11.6dvh,54px);--rows-gap:2px}
+ #boot .cover{top:49%}
+ #boot .titleActions{width:88%;margin-top:1.8dvh}
+ #titleMenu button{font-size:clamp(17px,5dvh,22px)}
+ #loadingPanel{left:3%;width:83%;top:3%}
+}
+@media (max-height:300px) and (min-aspect-ratio:1/1){
+ #boot{--panel-w:68dvh;--row:18dvh}
+ #titleMenu button{font-size:min(16px,5.3dvh)}
+ #loadingPanel .loadingTips{display:none}
+}
+/* Portrait: use the unobscured right side of the plate as the top half of a poster. */
+@media (max-aspect-ratio:1/1){
+ #boot{--row:clamp(45px,7.3dvh,76px);--rows-gap:clamp(2px,.7dvh,8px)}
+ #boot .titleArt{
+  background-size:cover;background-position:90% top;height:66%;
+  mask-image:linear-gradient(black 56%,transparent 100%);
+ }
+ #boot .cover{
+  top:auto;bottom:max(6.2dvh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  width:min(95vw,52dvh);
+ }
+ #boot .titleActions{width:90%;margin:1.4dvh auto 0}
+ #titleMenu button{font-size:clamp(18px,min(5.9vw,3.1dvh),32px);padding-left:18%}
+ #boot .titleKeys{display:none}
+ #loadingPanel{top:26%;width:86%;left:7%}
+}
+@media (max-aspect-ratio:1/1) and (max-height:630px){
+ #boot .cover{bottom:max(3dvh,env(safe-area-inset-bottom));width:min(96vw,54dvh)}
+ #boot{--row:clamp(36px,7.6dvh,45px)}
+ #titleMenu button{padding-left:13%}
+}
+@media(prefers-reduced-motion:no-preference){
+ #boot .titleArt{animation:panelIn .4s ease-out both}
+ #boot h1{animation:inkIn .43s .06s cubic-bezier(.22,.85,.31,1.14) both}
+ #titleMenu{animation:inkIn .24s ease-out both}
+ #titleMenu button.selected:before{translate:1% 0;animation:swipe .16s ease-out}
+ #titleMenu button.selected:after{animation:pickNext .65s ease-in-out infinite alternate}
+ #titleMenu button:active{filter:brightness(1.15)}
+ #boot.reading .script p{animation:panelIn .28s ease-out both}
+ @keyframes swipe{from{clip-path:inset(0 30% 0 0)}to{clip-path:inset(0)}}
+ @keyframes inkIn{from{opacity:0;transform:translate(-8%,3%) scale(1.07)}to{opacity:1;transform:none}}
+ @keyframes panelIn{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+ @keyframes pickNext{to{translate:20% 0}}
+}
+@media(prefers-reduced-motion:reduce){#boot{transition:none}}
+
+/* The manual is shared by the title, the pause dialog and live gameplay. */
+body #pauseMenu::backdrop,body #guide::backdrop,body #endCard,body #homecoming{
+ background:linear-gradient(120deg,#03040ccc,#05060ab3);
+}
+body #pauseMenu,body #guide,body #endCard article,body #homecoming article{
+ background:linear-gradient(130deg,#191b27,#0e1019 68%);
+ border:1px solid #ffedcb40;border-top:4px solid var(--orange);
+ color:var(--ivory);box-shadow:0 22px 64px #03020aad;
+ scrollbar-color:#b16c2e #10121b;overscroll-behavior:contain;
+}
+body #pauseMenu{width:min(408px,94vw);max-height:calc(100dvh - 24px)}
+body #pauseMenu article{padding:0 22px 22px;gap:13px}
+body #pauseMenu .pauseHead{
+ margin:0 -22px 4px;display:grid;justify-content:start;align-content:center;
+ padding:14px 22px;min-height:clamp(94px,17dvh,138px);gap:10px;
+ background:linear-gradient(103deg,#05060ae8 27%,#08090dcc 45%,transparent 67%),
+ url(office-punch.webp) 62% 9% / 114% auto;
+}
+body #pauseMenu #pauseTitle,body #guideTitle,body #endCard h2{
+ font-size:clamp(25px,3.6dvh,34px);font-weight:950;letter-spacing:-.06em;
+ transform:skewX(-10deg);-webkit-text-stroke:.03em;line-height:1.18;
+}
+body #pauseMenu .pauseStatus{color:#fbf5e9;font-weight:700;gap:12px;letter-spacing:-.02em;text-shadow:1px 1px #000}
+body #pauseHp{font:italic 900 15px/1 Arial;color:#ff9914}
+body #pauseMenu #resumeGame,body #restart,body #replay{
+ background:none;border:0;color:#08090e;isolation:isolate;position:relative;
+ font-size:19px;font-weight:900;letter-spacing:-.04em;
+}
+#resumeGame:before,#restart:before,#replay:before{
+ content:'';position:absolute;inset:0;z-index:-1;
+ -webkit-mask:var(--stroke) center/100% 100%;mask:var(--stroke) center/100% 100%;
+ background:linear-gradient(95deg,#ff7100,#ff9f12,#ff7800);
+}
+body #pauseMenu .pauseOptions button{background:#232532;border-color:#fff1d32e;font-weight:750}
+body #pauseMenu .pauseOptions button:is(:hover,:focus-visible){border-color:var(--orange);background:#32281f}
+body #guide{width:min(874px,95vw);max-height:90dvh;touch-action:pan-y}
+body #guide .manual{padding-top:0}
+body #guide .manualTop{
+ position:sticky;top:0;z-index:1;padding-block:14px;
+ background:linear-gradient(110deg,#181a25,#141620);
+}
+body #guideTitle{font-size:25px;flex-shrink:0}
+body #closeGuide,body #pulseToggle{min-height:44px;padding:0 15px;font-weight:800;letter-spacing:-.04em}
+body #closeGuide{color:var(--black);background:var(--orange);border:0}
+body #pulseToggle{margin-left:auto;background:#20222d;color:var(--ivory)}
+#guide .bindings{column-gap:30px}
+@media(min-width:721px) and (pointer:fine){
+ #guide .bindings.pcHelp{display:block;columns:2}
+ #guide .bindings section{break-inside:avoid-column;display:flow-root}
+}
+#guide .bindings h3{
+ color:#ffa02f;font-size:17px;letter-spacing:-.035em;transform:skewX(-9deg);
+ font-weight:900;margin:19px 0 6px;
+}
+#guide .bindings h3:before{content:'';display:inline-block;width:5px;height:.82em;background:var(--orange);margin-right:8px}
+#guide .bindings section div{padding:6px 0;min-height:32px;line-height:1.4;gap:10px}
+#guide .bindings span{color:#d3d6e0;flex-shrink:0;max-width:49%;font-weight:600}
+#guide .bindings b{font-weight:700;text-align:right}
+#guide .manual p{color:#c5c7d4;line-height:1.65}
+body #endCard article{max-height:94dvh;overflow:auto;touch-action:pan-y}
+body #endCard small{color:#ff9d29}
+body #homecoming h2{color:var(--ivory)}
+body #officeArrival small{color:#ff9314}
+body #pauseGame:before,body #pauseLift:before{color:#ff8b14;transform:skewX(-10deg)}
+@media(max-width:720px),(max-height:480px){
+ body #guide .manual{padding:0 15px 16px}
+ body #guide .manualTop{padding-block:8px;gap:6px}
+ body #guideTitle{font-size:21px}
+ #guide .bindings{column-gap:19px}
+ #guide .bindings section div{font-size:13px}
+ body #guide #pulseToggle,body #guide #closeGuide{font-size:13px;padding-inline:9px}
+}
+@media(max-width:359px){
+ body #guide .manual{padding-inline:11px}
+ body #guideTitle{font-size:18px}
+ body #guide #pulseToggle,body #guide #closeGuide{font-size:12px;padding-inline:6px}
+ body #pauseMenu article{padding-inline:13px}
+ body #pauseMenu .pauseHead{margin-inline:-13px;padding-inline:13px}
+}
+@media(max-height:390px){
+ body #pauseMenu article{padding-bottom:13px;gap:8px}
+ body #pauseMenu .pauseHead{min-height:76px;padding-block:10px;margin-bottom:2px;gap:6px;background-position:62% 14%}
+}

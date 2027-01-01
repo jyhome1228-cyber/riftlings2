@@ -19,9 +19,9 @@ export function bootProgress(steps,root,raf=requestAnimationFrame,now=()=>perfor
    }while(now()<until)
    raf(advance)
   }catch(error){
-   const button=root.querySelector('button')
+   const button=document.createElement('button')
    button.textContent='불러오기 실패 · 다시 시도'
-   button.disabled=false
+   root.querySelector('#loadingPanel').replaceChildren(button)
    button.onclick=()=>location.reload()
    throw error
   }
