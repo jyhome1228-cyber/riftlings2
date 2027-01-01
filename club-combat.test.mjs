@@ -42,3 +42,20 @@ test('The iron crosses the near side first, even on a slow frame. No repeated or
   assert.deepEqual(hit,style==='overhead'?[centre]:direction>0?[right,centre,left]:[left,centre,right])
  }
 })
+
+test('Mop contacts follow the moving cotton head, not the entire facing cone',()=>{
+ const p={pos:new Vector3(),root:new Group(),club:new Group()}
+ p.club.userData.kind='mop'
+ p.club.position.set(0,1.15,.57)
+ const target=(x,z)=>({pos:new Vector3(x,0,z),hp:100})
+ const edge=target(.015,2.13),miss=target(.94,1.68),obstructed=target(.02,1.68)
+ const people=[edge,miss,obstructed],clear=(a,b)=>b!==obstructed.pos
+ assert.ok(swingVictims(p,people,'sweep',clear).includes(miss))
+ const s={style:'sweep'},hits=[]
+ for(const yaw of [-.14,0,.06,0]){
+  s.t=(s.t||.29)+.04
+  p.club.rotation.set(-Math.PI/2,yaw,0,'YXZ')
+  traceClub(p,s,people,clear,(k,x,y,z)=>{hits.push(k);assert.ok(z>1.74)})
+ }
+ assert.deepEqual(hits,[edge])
+})

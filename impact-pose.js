@@ -16,7 +16,7 @@ export function catchImpact(k,angle,type,style,now){
   type==='왼훅'?-1:type==='오른훅'?1:Math.sign(turn)||1
  const fold=style==='overhead'||type==='니킥'
  const cast=type==='메치기'||type==='내동댕이'
- const time=cast?(type==='메치기'?.127:.091):surface?.118:desk?(k.flight?.cast?.101:.065):k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
+ const time=cast?(type==='메치기'?.127:.091):surface?.118:desk?(k.flight?.tool?.108:k.flight?.cast?.101:.065):k.swing?.leg ? .162 : k.swing?.club ? .154 : .105
  if(surface)k.impactSide=k.tumble==='spin'?k.spinSide||side:side
  strikes.set(k,{now,desk,surface,cast,glass:type==='유리',x:k.pos.x,z:k.pos.z,kick:type==='발차기',turn,yaw,side,fold,time,base:windup(k),club:type==='골프채',head:type.endsWith('훅'),style})
 }
@@ -81,7 +81,7 @@ function catchDesk(k,r,t){
  const rebound=pulse(t,.035,.089,.159)
  const side=r.side
  k.body.position.z+=.054*stop
- k.torso.rotation.x+=(k.flight?.cast?-.36:-.275)*stop+.138*rebound
+ k.torso.rotation.x+=(k.flight?.tool?-.421:k.flight?.cast?-.36:-.275)*stop+.138*rebound
  k.torso.rotation.z+=side*.13*stop
  k.head.rotation.x+=-.167*stop+.272*rebound
  k.head.rotation.y+=side*.177*rebound
@@ -127,7 +127,13 @@ export function impactPose(k,now){
   // on the rebound. A glancing pane hit turns the face away from the glass.
   const slam=pulse(t,0,.047,.115),chin=pulse(t,.027,.093,.206)
   const side=k.impactSide
-  k.body.position.z+=(r.glass?(k.flight?.cast?.089:.028):.116)*slam
+  if(k.flight?.tool){
+   // A checked shoulder recoils from the frame as the pane gives way.
+   k.body.position.x-=side*.057*chin
+   k.torso.rotation.y+=side*.266*slam
+   k.head.rotation.z-=side*.168*chin
+  }
+  k.body.position.z+=(r.glass?(k.flight?.tool?.109:k.flight?.cast?.089:.028):.116)*slam
   k.torso.rotation.x+=(r.glass?-.17:.257)*slam
   k.torso.rotation.z+=side*(r.glass?.21:.079)*slam
   k.head.rotation.x+=-.194*slam+(r.glass?.339:.209)*chin
@@ -154,6 +160,13 @@ export function impactPose(k,now){
  k.torso.rotation.z-=twist*.38
  k.head.rotation.y+=neck*r.side*(straight?.035:upper?.065:r.head?.302:r.fold?.02:.098)
  k.head.rotation.x+=neck*(r.fold?.094:upper?-.337:over?.292:straight?-.125:-.043)
+ if(r.club&&k.flight?.tool){
+  const force=k.flight.tool==='bat'?1:k.flight.tool==='mop'?.67:.84
+  k.body.position.z-=force*.047*shoulder
+  k.head.rotation.x+=force*(r.fold?.11:-.164)*neck
+  k.torso.rotation.y+=force*r.side*(r.fold?.055:.123)*shoulder
+  k.head.rotation.y+=force*r.side*.157*neck
+ }
  if(r.head){
   const catchUp=ss(t,.038,.083)*(1-ss(t,.091,.192))
   k.head.rotation.z+=r.side*(over?.178:upper?-.065:straight?0:.08)*neck

@@ -1,4 +1,5 @@
 import {skipHiddenBranch,jointShadows} from './actor-render.js'
+import {swingCamera} from './swing-camera.js'
 import {gripCamera} from './grip-camera.js'
 import {kickCamera} from './kick-camera.js'
 import {punchCamera} from './punch-camera.js'
@@ -30,7 +31,7 @@ import {washroomProps,washroomPose} from './washroom-pose.js'
 import {strikeFeedback} from './impact.js'
 import {officeReactions} from './office-reactions.js'
 import {tryFlyingKick} from './npc-kick.js'
-import {fullSwingWeapon,followThroughEnd,weaponOffset,weaponSwing,nextSwing,swingVictims,traceClub} from './club-combat.js'
+import {fullSwingWeapon,traceWeapon,followThroughEnd,weaponOffset,weaponSwing,nextSwing,swingVictims,traceClub} from './club-combat.js'
 import {meleeRack} from './melee-weapons.js'
 import {gestures,advanceMove,inLane,evading} from './gestures.js'
 import {agilityPose,windup} from './agility.js'
@@ -69,7 +70,7 @@ import {doorSound} from './door.js'
 import {createPose,carryFrame} from './motion.js'
 import {createLockers} from './lockers.js'
 import {createPropFX,detailBook} from './props.js'
-import {advanceFlight,launch,allowWallTravel,wallContact,rebound,staggerToDesk,spillOver,thud} from './impulse.js'
+import {advanceFlight,launch,swingImpulse,allowWallTravel,wallContact,rebound,staggerToDesk,spillOver,thud} from './impulse.js'
 import {candidates,chairInTrack,selectable,bodyContact,breakableAhead,launchVelocity} from './interact.js'
 import {buildFloors,liftZ} from './floors.js'
 import {routing,insults} from './pursuit.js'
@@ -1653,7 +1654,7 @@ function hitCue(o,k,feel,blocked){
    lastPulse=elapsed
    globalThis.navigator?.vibrate?.(feel.weight>=.9?[29,22,16]:feel.weight>.66?25:15)
   }
-  const side=feel.kind==='club'?(o.swing?.style==='outward'?-1:1):feel.kind==='spin'?-.72:feel.kind==='over'?-.68:feel.kind==='upper'?.3:feel.kind==='cross'?.58:0
+  const side=feel.kind==='club'||feel.kind==='bat'||feel.kind==='mop'?(o.swing?.style==='outward'?-1:1):feel.kind==='spin'?-.72:feel.kind==='over'?-.68:feel.kind==='upper'?.3:feel.kind==='cross'?.58:0
   score.dip()
   motionCue.impact(feel.weight,side||(feel.kind==='hook'?-.34:0))
  }
@@ -1683,12 +1684,14 @@ function clubContact(k,x,y,z){
  damage(p,k,'골프채')
  if(reduceMotion.matches)return
  const puff=contactDust(new V(x,y,z),p.root.rotation.y)
- puff.line.material.size=.009
+ const mop=p.club.userData.kind==='mop'
+ puff.line.material.size=mop?.015:.012
+ puff.line.material.color.setHex(mop?0xdceef4:0xffe9cb)
  const age=puff.update
  puff.update=t=>{
   age(t)
-  puff.line.scale.multiplyScalar(.69)
-  puff.line.material.opacity*=.63
+  puff.line.scale.multiplyScalar(mop?.96:.81)
+  puff.line.material.opacity*=mop?.86:.75
  }
  scene.add(puff.line)
  traces.push(puff)
@@ -1773,7 +1776,12 @@ function damage(o,k,type,prop=null){
  if(k.sprinter){k.runUp=null;k.followKick=0}
  const heavy=cast||type==='낚시가방'||type==='골프채'||type.endsWith('차기')||type==='니킥'||prop?.bulky
  k.pushAngle=a;k.lost=false;k.search=null
- const fall=o===p&&!blocked&&(cast?(type==='메치기'?'cast':'slam'):dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
+ // Honour a return already buffered at contact. A single full stroke
+ // can instead send a standing opponent all the way into the scenery.
+ const tool=swing&&o.swing.weapon?.userData.kind
+ const drive=o===p&&!blocked&&!k.seatBlend&&swing&&tool!=='umbrella'&&
+   !(clubQueued&&k.hp&&o.swing.style==='sweep'&&k.hp>k.maxHP*.5)
+ const fall=drive?(o.swing.style==='overhead'?'fold':'sweep'):o===p&&!blocked&&(cast?(type==='메치기'?'cast':'slam'):dive?'dive':sweep&&!k.seatBlend?'spin':knockdown(k,type,o.swing?.style,prop?.bulky,elapsed))
  if(o===p)k.hookUntil=!blocked&&type==='오른훅'?elapsed+1.19:0
  const kinetic=k!==p&&!k.seatBlend&&!blocked
  if(kinetic){
@@ -1787,7 +1795,8 @@ function damage(o,k,type,prop=null){
    k.down=1.65;k.tumble=fall;k.block=0;k.cd=1.96;k.recoil=0
   }
   const flight=launch(k,type,a,!!prop?.bulky)
-  if(swing){
+  if(drive)swingImpulse(flight,tool,o.swing.style)
+  else if(swing){
    flight.range=fall==='fold'?.54:fall==='sweep'?1.95:.48
    const kind=o.swing.weapon?.userData.kind
    if(kind==='umbrella')flight.range*=.68
@@ -1808,10 +1817,10 @@ function damage(o,k,type,prop=null){
    const edge=deskAhead(tables.desks,k.pos,flight.x,flight.z,1.98,canSee)
    staggerToDesk(flight,edge)
   }
-  if((flight.kick||type==='메치기')&&!walkHome.active&&current!==1)allowWallTravel(flight,k.pos)
+  if((flight.kick||flight.tool||type==='메치기')&&!walkHome.active&&current!==1)allowWallTravel(flight,k.pos)
   // A finishing kick keeps its sweep until the wall, pane or floor.
   // Other knockouts can hand off to the joints during initial recoil.
-  if(!k.hp&&!flight.kick&&!flight.cast&&!dive&&!flight.stagger){
+  if(!k.hp&&!flight.kick&&!flight.tool&&!flight.cast&&!dive&&!flight.stagger){
    flight.carry=fall==='fold'?.41:Math.min(2.63,.78+flight.range*.78)
    flight.range*=.37;flight.duration=fall?.183:.148
   }
@@ -1820,7 +1829,7 @@ function damage(o,k,type,prop=null){
  // The cloth releases now. The floor, desk or window owns the heavy
  // stop and camera impulse later. Award the action only once.
  if(cast)thud(audio,'swish',type==='메치기'?.82:.61)
- const feel=cast?{kind:'throw',weight:.18,stop:0}:strikeFeedback(audio,rear?'뒤통수':type==='낚시가방'?'의자':type,{blocked,dive,tool:swing&&o.swing.weapon?.userData.kind,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,style:punch||o.swing?.style,received:k===p})
+ const feel=cast?{kind:'throw',weight:.18,stop:0}:strikeFeedback(audio,rear?'뒤통수':type==='낚시가방'?'의자':type,{blocked,dive,tool,drive,running:o.swing?.running&&!prop,finisher:fall==='hook'||sweep||!k.hp,bulky:prop?.bulky,style:punch||o.swing?.style,received:k===p})
  freeze=max(freeze,sweep&&o.swing.struck>1?.026:feel.stop)
  hitCue(o,k,feel,blocked)
  $('hit').textContent=(k===p?'피격':dive?'드롭킥':type==='메치기'?'앞으로 던지기':punch||(o.swing?.running&&!prop?'러닝 '+type:type))+'  −'+amount;notice=.53
@@ -2107,6 +2116,7 @@ function chase(o,dt){
 let crashTime=0,zoom=0
 function breakDesk(impact,o=null,f=null){
  if(f?.cast)impact.cast=true
+ if(f?.tool)impact.tool=f.tool
  const broken=tables.hit(impact,true,audio)
  if(!broken)return false
  if(o){
@@ -2115,8 +2125,8 @@ function breakDesk(impact,o=null,f=null){
   catchImpact(o,f.angle,'책상','collision',elapsed)
   o.down=1.65;o.tumble='desk';o.swing=null;o.hit=0;o.block=0;o.cd=2.04
   o.root.rotation.y=f.angle+PI
-  const feel=strikeFeedback(audio,'책상',{collision:true,finisher:broken,cast:f.cast})
-  if(f.cast)crashTime=.43
+  const feel=strikeFeedback(audio,'책상',{collision:true,finisher:broken,cast:f.cast,drive:f.tool})
+  if(f.cast||f.tool)crashTime=.43
   freeze=max(freeze,feel.stop)
   hitCue(p,null,feel,false)
  }
@@ -2134,7 +2144,7 @@ function surfaceImpact(o,f,surface){
  catchImpact(o,f.angle,type,'collision',elapsed)
  o.down=1.65;o.tumble=surface;o.swing=null;o.hit=0;o.time=0;o.block=0;o.cd=2.02
  o.root.rotation.y=f.angle+PI
- const feel=strikeFeedback(audio,type,{collision:true,finisher:true,cast:f.cast})
+ const feel=strikeFeedback(audio,type,{collision:true,finisher:true,cast:f.cast,drive:f.tool})
  crashTime=.46;freeze=max(freeze,feel.stop)
  hitCue(p,null,feel,false)
  if(notice<=0||!$('hit').textContent.includes('명 적중')){
@@ -2147,7 +2157,7 @@ const flightRules={
   if(!f.deskImpact&&!f.surface&&!walkHome.active){
    const impact=tables.body(o.pos,dx,dz)
    if(impact&&breakDesk(impact,o,f))return true
-   if((f.kick||f.cast)&&!f.crashed){
+   if((f.kick||f.cast||f.tool)&&!f.crashed){
     const wall=wallContact(o.pos,dx,dz,floors.stationary)
     if(wall){
      rebound(f,'wall',wall.nx,wall.nz)
@@ -2161,13 +2171,19 @@ const flightRules={
  glassAt:floors.glassAt,
  atSill:(pos,z)=>z>.19&&pos.z>6.8||z<-.19&&pos.z<entrance+1,
  crash(o,hit,f){
-  if(!hitPane(hit,1.4))return false
+  if(!hitPane(hit,f.tool?(f.tool==='bat'?1.96:f.tool==='mop'?1.68:1.84):1.4))return false
   if(hit.pane.exterior)rebound(f,'glass',0,-Math.sign(f.z))
   else f.surface='glass'
   surfaceImpact(o,f,'glass')
   return true
  },
  land(o,f){
+  if(f.tool&&!f.deskImpact&&!f.surface){
+   // A single landing thump follows the weapon crack, including a KO.
+   thud(audio,'land',f.stroke==='overhead'?.96:.88)
+   f.carry=f.stroke==='overhead'?.31:.68
+   if(!o.hp)pose(o,0)
+  }
   if(f.cast&&!f.deskImpact&&!f.surface){
    const feel=strikeFeedback(audio,'내동댕이',{cast:true,finisher:o.tumble==='slam'})
    freeze=max(freeze,feel.stop)
@@ -2194,7 +2210,7 @@ function react(o,dt){
   if(!o.down)o.tumble=null
   if(o===p&&o.swing?.dive){
    if(was>.782&&o.down<=.782)thud(audio,'land',.74)
-  }else if(o.tumble!=='slam'&&o.tumble!=='cast'&&was>1.25&&o.down<=1.25)thud(audio,'land',o.tumble==='dive'||o.tumble==='launch'?.98:o.tumble==='fold'?.89:.72)
+  }else if(!(o.flight?.tool&&!o.flight.surface&&!o.flight.deskImpact)&&o.tumble!=='slam'&&o.tumble!=='cast'&&was>1.25&&o.down<=1.25)thud(audio,'land',o.tumble==='dive'||o.tumble==='launch'?.98:o.tumble==='fold'?.89:.72)
  }
  if(o.flight)advanceFlight(o,dt,flightRules)
  if(o.recoil>0&&o.hp){
@@ -2435,11 +2451,11 @@ function update(dt,moreSteps=false){
  if(s.club&&o!==p)traceClub(o,s,[p],canSee,()=>damage(o,p,'골프채'))
  else if(s.club){
   const a=o.root.rotation.y
-  const golf=fullSwingWeapon(s.weapon)
-  if(golf)traceClub(o,s,npcs,canSee,clubContact)
-  const victims=golf||s.glassAim?[]:swingVictims(o,npcs,s.style,canSee)
+  const traced=traceWeapon(s.weapon)
+  if(traced)traceClub(o,s,npcs,canSee,clubContact)
+  const victims=traced||s.glassAim?[]:swingVictims(o,npcs,s.style,canSee)
   for(const victim of victims)damage(p,victim,'골프채')
-  if(golf?s.glassAim&&!s.trace?.hits.size:!victims.length){
+  if(traced?s.glassAim&&!s.trace?.hits.size:!victims.length){
    const hit=floors.glassAt(o.pos,S(a),C(a),1.88+s.offset,1.31,.085)
    const prop=breakableAhead(items,o.pos,S(a),C(a),1.88+s.offset,canSee,.18)
    if(prop&&(!hit||prop.distance<hit.distance))smash(prop.prop,prop.point,new V(S(a)*8,1,C(a)*8))
@@ -2473,7 +2489,7 @@ function update(dt,moreSteps=false){
  if(landed)damage(o,s.target,s.type)
  if(s.dive)landDive(o,!!landed)
  }
- if(s.club&&fullSwingWeapon(s.weapon)&&!posed&&s.t>=.268&&s.t<=.63){
+ if(s.club&&traceWeapon(s.weapon)&&!posed&&s.t>=.268&&s.t<=.63){
   pose(o,dt);posed=true
   if(o===p)traceClub(o,s,npcs,canSee,clubContact)
   else traceClub(o,s,[p],canSee,()=>damage(o,p,'골프채'))
@@ -2699,11 +2715,12 @@ function controls(touch,area,glazing){
 // Keep the grip, flight path and landing in frame in the optional side view.
 // The bearing follows the player, so a knocked-back target cannot drag the
 // camera across the room. If both shoulders are blocked, retain normal view.
-const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera(),kickShot=kickCamera(),gripShot=gripCamera()
+const shotFocus=new V(),shotEye=new V(),punchShot=punchCamera(),kickShot=kickCamera(),gripShot=gripCamera(),swingShot=swingCamera()
 const shotClear=(from,to)=>walkHome.active?walkHome.clip(from,to):min(floors.clip(from,to),lockers.clip(from,to))
 function actionCamera(){
  const s=p.swing,r=p.roll,club=s?.club,high=s?.style==='overhead',fly=s?.type==='날아차기'
- if(throwTime||floors.riding||floors.choosing||seated){punchShot.clear();kickShot.clear();gripShot.clear()}
+ if(throwTime||floors.riding||floors.choosing||seated){punchShot.clear();kickShot.clear();gripShot.clear();swingShot.clear()}
+ else if(swingShot.apply(camera,p,elapsed,shotClear,motionCue.view)){punchShot.clear();kickShot.clear();gripShot.clear();return true}
  else if(gripShot.apply(camera,p,collar,elapsed,shotClear,motionCue.view)){punchShot.clear();kickShot.clear();return true}
  else if(collar.target){punchShot.clear();kickShot.clear();return false}
  else if(kickShot.apply(camera,p,elapsed,shotClear,motionCue.view)){punchShot.clear();return true}
@@ -2826,9 +2843,9 @@ function view(){
  const seatMix=seated?1:T.MathUtils.smoothstep(rise,.07,1)
  const turning=rise&&riseTurn&&!reduceMotion.matches?S(PI*rise)**2:0
  const range=frameShoulder(camera,p.pos,yaw,pitch,seatMix,zoom+(1-zoom)*.67*turning,carZ,floors.riding,walkHome.active?walkHome.clip:floors.clip,lockers.clip,motionCue.view)
- if(!cinema||lockers.active){punchShot.clear();kickShot.clear();gripShot.clear()}
+ if(!cinema||lockers.active){punchShot.clear();kickShot.clear();gripShot.clear();swingShot.clear()}
  const close=cinema&&!lockers.active&&actionCamera()
- document.body.classList.toggle('kickShot',close&&(kickShot.active||gripShot.active))
+ document.body.classList.toggle('kickShot',close&&(kickShot.active||gripShot.active||swingShot.active))
  if(floors.focus)panelLens.apply(floors.focus,floors.side)
  p.root.visible=floors.focus<.18&&(close||range>.84)
  lockers.view(camera,p,yaw,pitch)
@@ -2883,7 +2900,7 @@ function view(){
  const inView=abs(local.x)<Math.max(0,-local.z)/camera.projectionMatrix.elements[0]+1.2
  // The shoulder-view occlusion check uses a different eye distance.
  // Keep the tracked pair visible through the side shot and its follow-through.
- o.root.visible=(close&&(p.swing?.target===o||gripShot.target===o))||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56))
+ o.root.visible=(close&&(p.swing?.target===o||gripShot.target===o||swingShot.target===o))||inView&&local.z<(lockers.active?-.32:-.82)&&(lockers.active||!(local.z>-range+.32&&abs(local.x)<.56))
  if(o.root.visible&&o.poseLag&&o.hp&&(o.refreshRig||dist(o)<=5||o.count||o.swing)){pose(o,o.poseLag);o.refreshRig=false;o.poseLag=0}
  if(!o.root.visible||close||lockers.active||o.down||!o.hp){if(!o.tag.hidden)o.tag.hidden=true;continue}
  let v=tagPosition.copy(o.pos);v.y=(o===collar.target?2.21:o.role==='clean'?1.86:2.02)-.43*(o.seatBlend||0);v.project(camera)
@@ -3265,6 +3282,8 @@ if(cover)requestAnimationFrame(()=>showOpening(cover,startAudio,()=>{
 if(globalThis.location?.search?.includes('playtest=1'))window.inspectRun=()=>({
  mission:missions.index,goal:missions.current,done:missions.done,maxHP:p.maxHP,
  coffees:reserve.count,emergencySip:!!drinking?.reserve,collapsed:tables.desks.filter(d=>d.collapsed&&!d.inactive).length,
+ tool:p.club?.userData.profile||p.club?.userData.kind||'',stroke:p.swing?.style||'',strokeT:p.swing?.t||0,toolHits:p.swing?.trace?.hits.size||0,
+ toolView:swingShot.active,toolPrompt:nearWeapon()?.node?.name||'',kimVisible:kim.root.visible,
  grip:collar.phase,held:collar.target?.name||'',gripProgress:collar.progress,tumble:kim.tumble||'',
  brokenWindows:windows.filter(w=>w.broken).length,impact:kim.flight?.surface||'',sideView:cinema,
  settled:npcs.filter(o=>!o.hp&&(o.settled||o.rest)).length,

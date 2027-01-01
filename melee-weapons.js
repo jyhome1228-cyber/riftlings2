@@ -3,15 +3,16 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {equipClub,unequipClub} from './golf.js'
 
 const {sin,cos,PI}=Math
-const colours={umbrella:'장우산',mop:'대걸레',bat:'나무 몽둥이',timber:'각목'}
+const colours={umbrella:'장우산',mop:'대걸레',baseball:'야구 방망이',bat:'나무 몽둥이',timber:'각목'}
 
 // Each tool is assembled once. Floor copies share the two merged meshes
 // and their finishes. Their grip centre is the same origin as the iron.
 export function createTool(kind){
  const group=new T.Group(),hard=[],soft=[]
  // The timber and the bat have the same reach, grip and contact trace.
- group.userData.kind=kind==='timber'?'bat':kind
- if(kind==='timber')group.userData.profile=kind
+ const profiled=kind==='timber'||kind==='baseball'
+ group.userData.kind=profiled?'bat':kind
+ if(profiled)group.userData.profile=kind
  group.name=colours[kind]
  const add=(list,geo,color,x=0,y=0,z=0)=>{
   if(geo.index)geo=geo.toNonIndexed()
@@ -77,6 +78,16 @@ export function createTool(kind){
   for(const y of [-.93,-.875])add(soft,new T.BoxGeometry(.076,.027,.102),0x932f22,0,y)
   ring(hard,0xd1965e,.009,.288,.025,.026)
   for(let i=0;i<14;i++)ring(soft,i%2?0x36404c:0x22262a,.114-i*.018,.02,.027)
+ }else if(kind==='baseball'){
+  // Maple barrel, dark cup, wrapped handle and two lacquer bands.
+  const profile=[[.001,-1.007],[.03,-1.017],[.039,-1.016],[.046,-1.002],[.046,-.74],
+    [.041,-.58],[.024,-.33],[.016,-.166],[.016,.104],[.031,.12],[.032,.146],[.024,.154],[.001,.154]]
+  add(hard,new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),20),0xe4b16d)
+  ring(hard,0x7c3430,-1.016,.003,.024)
+  for(const y of [-.824,-.875])ring(hard,0x9f231f,y,.021,.0466)
+  ring(hard,0x4f241a,-.785,.008,.0465)
+  for(let i=0;i<16;i++)ring(soft,i%2?0x19222e:0x303948,.1-i*.018,.019,.0195,.019)
+  ring(soft,0xd45329,-.182,.019,.019)
  }else if(kind==='bat'){
   // A tapered hardwood training club, wrapped at the grip; two shared materials.
   const profile=[[.025,.16],[.032,.135],[.018,.105],[.018,-.155],[.027,-.33],[.038,-.54],[.052,-.76],[.055,-.955],[.045,-1.002],[.004,-1.02]]
@@ -107,7 +118,7 @@ export function meleeRack(scene,club,clubSpot){
  for(let j=0;j<10;j++)rods.push(new T.BoxGeometry(.012,.39,.013).translate(.097,.21,0).rotateY(PI*j/5))
  for(const y of [.053,.396])rods.push(new T.TorusGeometry(.097,.009,5,18).toNonIndexed().rotateX(PI/2).translate(0,y,0))
  const stand=mergeGeometries(rods.map(g=>g.index?g.toNonIndexed():g))
- const mop=createTool('mop'),umbrella=createTool('umbrella'),bat=createTool('bat')
+ const mop=createTool('mop'),umbrella=createTool('umbrella'),bat=createTool('bat'),baseball=createTool('baseball')
  for(let floor=1;floor<=6;floor++){
   const office=floor>1
   const node=umbrella.clone()
@@ -124,16 +135,24 @@ export function meleeRack(scene,club,clubSpot){
   tool.position.set(-2.54,1.303,-21.95)
   scene.add(tool)
   records.push({node:tool,floor,spot:new T.Vector3(-2.44,0,-21.95)})
+  if(floor===3){
+   // A second mop by the office window, away from the golf pickup.
+   const spare=mop.clone()
+   spare.rotation.x=.17
+   spare.position.set(-2.32,1.296,7.50)
+   scene.add(spare)
+   records.push({node:spare,floor,spot:new T.Vector3(-2.26,0,7.1)})
+  }
   // Three reachable spots per office: front aisle, rear aisle, side wall.
   for(const [x,z,a] of [[-.82,5.95,.7],[.82,-5.35,-.8],[-5.65,.2,.12]]){
-   const stick=bat.clone()
+   const stick=(floor===3&&z===5.95?baseball:bat).clone()
    stick.rotation.set(-PI/2,a,0,'YXZ')
    stick.position.set(x+.42*sin(a),.058,z+.42*cos(a))
    scene.add(stick)
    records.push({node:stick,floor,spot:new T.Vector3(x,0,z)})
   }
  }
- const staffModels={bat}
+ const staffModels={bat:baseball}
  let nearby
  // Crowd skeletons are pooled across floors. Park owned props before
  // rebinding them, but leave dropped weapons where the fight ended.
@@ -151,7 +170,6 @@ export function meleeRack(scene,club,clubSpot){
    if(!r){
     const model=staffModels[o.staffWeapon]??=createTool(o.staffWeapon)
     const node=model.clone()
-    if(o.staffWeapon==='bat'){node.name='야구 방망이';node.userData.profile='baseball'}
     r={node,floor,spot:new T.Vector3(),carrier:o.record}
     records.push(r)
    }

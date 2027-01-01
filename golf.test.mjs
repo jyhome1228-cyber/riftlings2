@@ -4,7 +4,8 @@ import * as T from 'three'
 import {createGolfClub,restClub,equipClub,unequipClub,playerGrip,playerSocket,leadSocket} from './golf.js'
 import {createPose} from './motion.js'
 import {contactGap} from './contact.js'
-import {swings,clubPhase,followThroughEnd} from './club-combat.js'
+import {createTool} from './melee-weapons.js'
+import {swings,clubPhase,followThroughEnd,weaponSwing} from './club-combat.js'
 
 // Exercise the actual shoulder, wrist and finger hierarchy without a renderer.
 const ctx=new Proxy({createImageData:()=>({data:{set(){}}}),createRadialGradient:()=>ctx},
@@ -350,5 +351,50 @@ test('Horizontal iron release accelerates through the unchanged impact frame, wi
   assert.equal(clubPhase(1,club,style),1)
   for(let i=1;i<=400;i++)assert.ok(clubPhase(i/400,club,style)>clubPhase((i-1)/400,club,style))
   if(style!=='overhead')assert.ok(clubPhase(.432,club,style)>.4324)
+ }
+})
+
+for(const kind of ['golf','baseball','mop'])test(kind+' keeps both palms, shoulder sockets and supporting feet connected across three swings',()=>{
+ const tool=kind==='golf'?createGolfClub():createTool(kind)
+ const player=actor(0),state={rise:0,air:0,elapsed:0,look:0,tilt:0}
+ player.stance=1;player.combatUntil=4
+ const tick=createPose({p:player,dist:()=>1.53,state:()=>state})
+ equipClub(tool,player)
+ for(const style of ['sweep','outward','overhead']){
+  const side=style==='outward'?-1:1,over=style==='overhead'
+  const duration=weaponSwing(tool,style).duration,dt=duration/200
+  const s=player.swing={type:'골프채',style,side:-1,club:true,duration}
+  const last=new Map(),axis=new T.Vector3(),anchor=new T.Vector3(0,.505,0)
+  let rear,front,highestHeel=0
+  for(let i=0;i<=200;i++){
+   s.t=i/200;state.elapsed+=dt;tick(player,dt)
+   if(i===40)rear=player.body.position.x*side
+   if(i===119)front=player.body.position.x*side
+   if(i===86){
+    const point=tool.localToWorld(new T.Vector3(kind==='golf'?.065:0,kind==='mop'?-1.19:-.995,0))
+    assert.ok(Math.abs(point.x)<.13&&point.z>1.40,style+' strike plane '+point.toArray())
+   }
+   if(over&&i>=92&&i<=140)assert.ok(new T.Box3().setFromObject(tool,true).min.y>0,kind+' through floor '+s.t)
+   for(const l of player.limbs){
+    const palm=l.hand.localToWorld((l.j<0?playerSocket:leadSocket).clone())
+    const grip=tool.localToWorld(new T.Vector3(0,l.j*(kind==='mop'?.097:.055),0))
+    assert.ok(palm.distanceTo(grip)<.0001)
+    assert.ok(Math.abs(l.arm.position.distanceTo(anchor)-.218)<.0001)
+    assert.ok(axis.set(0,-1,0).applyQuaternion(l.hand.quaternion).y<-Math.cos(.98),style+' wrist at '+s.t)
+    const toe=l.shoe.localToWorld(new T.Vector3(0,-.061,.196))
+    assert.ok(Math.abs(toe.y)<.004,style+' toe lift '+toe.y)
+    const ankle=l.shoe.getWorldPosition(axis)
+    if(l.j===side)assert.ok(Math.abs(ankle.y-.061)<.002)
+    else highestHeel=Math.max(highestHeel,ankle.y)
+    for(const joint of [l.arm,l.elbow,l.hand]){
+     const limit=joint===l.arm&&!over&&kind!=='mop'?17:31
+     const prior=last.get(joint)
+     if(prior)assert.ok(prior.angleTo(joint.quaternion)<dt*limit,style+' joint turn at '+s.t)
+     last.set(joint,joint.quaternion.clone())
+    }
+   }
+  }
+  assert.ok(highestHeel>.083)
+  assert.ok(rear<(over?-.032:-.106)&&front>(over?.022:.117),style+' weight transfer '+rear+' to '+front)
  }
 })

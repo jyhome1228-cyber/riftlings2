@@ -15,6 +15,18 @@ export function launch(actor,type,angle,bulk=false,blocked=false){
  return actor.flight
 }
 
+// A horizontal blow carries the ribs and hips away together. A vertical
+// blow spends most of its energy folding the knees in place. End both at
+// the floor contact in tumblePose. This never alters the strike's damage.
+export function swingImpulse(f,tool,stroke){
+ f.tool=tool;f.stroke=stroke
+ const bat=tool==='bat',mop=tool==='mop',down=stroke==='overhead'
+ f.lift=down?0:(bat?.285:mop?.168:.237)*(stroke==='outward'?.9:1)
+ f.range=down?(bat?1.54:mop?1.32:1.43):(bat?3.72:mop?3.08:3.44)*(stroke==='outward'?.95:1)
+ f.duration=.407
+ return f
+}
+
 // Keep normal combo spacing on open carpet. A table in the line of
 // travel catches the next backward step. Never steer the victim to it.
 export function staggerToDesk(f,edge){
@@ -29,10 +41,10 @@ export function staggerToDesk(f,edge){
 export function spillOver(f,desk){
  const remaining=f.range*(1-f.t/f.duration)**2
  f.deskImpact=desk
- f.range=f.cast?Math.min(1.34,.74+remaining*.44):Math.min(1.18,.58+remaining*.37)
+ f.range=f.tool?Math.min(1.48,.82+remaining*.52):f.cast?Math.min(1.34,.74+remaining*.44):Math.min(1.18,.58+remaining*.37)
  // Let the desk finish collapsing (.39 s) before a KO skeleton is
  // handed to the physics solver inside the former tabletop collider.
- f.duration=f.cast?.432:.37
+ f.duration=(f.cast||f.tool)?.432:.37
  f.t=0
  f.carry=.57
 }
@@ -70,7 +82,7 @@ export function rebound(f,surface,nx,nz){
  const speed=Math.hypot(1,tangent)
  f.nx=nx;f.nz=nz;f.surface=surface;f.crashed=true
  f.x=(nx-nz*tangent)/speed;f.z=(nz+nx*tangent)/speed
- f.range=glass?(f.cast?.74:.57):.89
+ f.range=glass?(f.tool?.79:f.cast?.74:.57):.89
  f.duration=glass?.325:.37
  f.t=0;f.carry=.57
 }
@@ -82,8 +94,9 @@ export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
  const old=1-f.t/f.duration
  f.t=Math.min(f.duration,f.t+dt)
  const left=1-f.t/f.duration
- const airborne=f.cast&&!f.deskImpact&&!f.surface
- const distance=airborne?(old-left)*(.77+.23*(old+left)):old*old-left*left
+ const airborne=(f.cast||f.tool)&&!f.deskImpact&&!f.surface
+ const drag=f.tool?.37:.23
+ const distance=airborne?(old-left)*(1-drag+drag*(old+left)):old*old-left*left
  let remaining=f.stopped?0:f.range*distance,stalled=false
  // Sweep the torso, not the fists. Near a mullion a body can hit a pane
  // without being narrow enough to pass through the remaining frame.
@@ -121,7 +134,7 @@ export function advanceFlight(o,dt,{move,glassAt,atSill,crash,land}){
  }
  // A blocked lane arrests lateral movement but cannot move the floor
  // contact sound (or a KO hand-off) to the first frame of the fall.
- if(stalled&&f.cast&&left>0){f.stopped=true;return}
+ if(stalled&&(f.cast||f.tool)&&left>0){f.stopped=true;return}
  if(stalled||left<=0){
   o.flight=null
   land(o,f)

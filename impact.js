@@ -107,6 +107,17 @@ function bake(ctx,kind){
     material+=(1-dt/(.15-delay))**3*(leg?.63:.38)*
      (Math.sin(tau*dt*(154+pitch*.78-189*dt))+.78*low)
    }
+  }else if(kind==='club'||kind==='slam'||kind==='bat'||kind==='mop'){
+   // A hollow wooden knock, a damped cloth slap, or a high metallic
+   // strike. The deeper chest resonance follows the leading edge.
+   const bat=kind==='bat',mop=kind==='mop'
+   const delay=mop?.034:bat?.019:.013
+   const resonant=bat?367:mop?179:1397
+   const attack=(mid-low)*(mop?.79:1.38)+Math.sin(tau*resonant*t)*(mop?.37:.61)
+   const thump=Math.max(0,t-delay)
+   material=attack*Math.exp(-(mop?31:bat?59:39)*t)
+   if(thump>0)material+=(1-Math.exp(-410*thump))*Math.exp(-23*thump)*
+    (.75*Math.sin(tau*(bat?146:114)*thump)+(mop?1.4:.71)*low)
   }else if(body){
    // Shoulder, then jacket and heels. The low thump has a narrow middle
    // band so the two contacts also separate on a phone speaker.
@@ -176,7 +187,9 @@ export function strikeFeedback(audio,type,options={}){
  const [pause,force]=profiles[kind]
  const extra=options.blocked?0:(options.running?.08:0)+(options.finisher?.16:0)
  const weight=Math.min(1,force+extra)
- const stop=options.cast?(kind==='floor'?(options.finisher?.105:.082):kind==='glass'?.077:.092):
+ const stop=options.drive&&!options.blocked?
+  (options.collision?(kind==='glass'?.082:.094):options.style==='overhead'?.096:kind==='bat'?.09:kind==='mop'?.077:.084):
+  options.cast?(kind==='floor'?(options.finisher?.105:.082):kind==='glass'?.077:.092):
   kind==='dive'?pause:Math.min(.088,pause+extra*.075)
  play(audio,kind,weight,options.received)
  return {kind,weight,stop}

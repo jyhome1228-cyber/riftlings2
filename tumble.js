@@ -40,7 +40,12 @@ function brace(l,o,t,w,trip,near,fall,up){
  aim.set(j*(.33+.316*flail+.142*fall-.194*fold),y,z)
  // Close the forearms over the face as the pane gives way. On a hard
  // stop the hands splay at the shoulders before reaching for the floor.
- if(o.tumble==='cast'||o.tumble==='slam'){
+ if(o.tumble==='sweep'&&o.flight?.tool){
+  // The arm on the struck side is flung wide. The opposite palm trails
+  // across the ribs before reaching down into the normal landing brace.
+  const whip=pulse(t,.012,near?.128:.165,.356)
+  aim.lerp(axis.set(j*(near?.69:.14),o.body.position.y+(near?.47:.39),near?-.04:.34),whip)
+ }else if(o.tumble==='cast'||o.tumble==='slam'){
   const tuck=pulse(t,0,.14,.32)
   aim.lerp(axis.set(j*(near?.58:.43),o.body.position.y+(near?.32:.57),near?-.034:.23),tuck)
  }else if(o.tumble==='glass'){
@@ -109,26 +114,28 @@ export function tumblePose(o){
  const compress=fold?pulse(t,.01,.149,.326):0
  // A desk first stops the pelvis at tabletop height. The torso tips
  // over the edge and both feet lift as the panels split under the body.
- const fall=thrown?ss(u,.07,.94):ss(t,kicked?.179:wall?.09:glass?.128:desk?.135:fold?.012:trip?.026:launch?.115:.079,.407)
+ const driven=sweep&&o.flight?.tool
+ const fall=thrown?ss(u,.07,.94):ss(t,driven?.153:kicked?.179:wall?.09:glass?.128:desk?.135:fold?.012:trip?.026:launch?.115:.079,.407)
  // Delay the feet behind the hips in flight. On rebound the pelvis slides
  // down first, with the upper back still against the wall and knees folding.
+ const carry=driven?pulse(t,.004,.156,.402):0
  const sail=kicked?pulse(t,.01,.157,.384):0
  const recoil=collision?pulse(t,0,wall?.135:.101,.366):0
- const vault=desk?pulse(t,0,.151,.398):0
+ const vault=desk?pulse(t,0,.151,.398)*(o.flight?.tool?1.21:1):0
  const bounce=pulse(t,.404,.478,.615)
  const settle=pulse(t,.267,.574,.905)
  const sit=ss(t,trip?.742:.805,1.238)
  const up=ss(t,1.115,1.594)
  const braceSide=pulse(t,.646,1.018,1.381)
- const twist=pulse(t,.021,.192,.426)*(spin?1.46:wall?.5:glass?1.3:1)
+ const twist=.33*carry+pulse(t,.021,.192,.426)*(spin?1.46:wall?.5:glass?1.3:1)
  const airborne=spin?pulse(t,0,.147,.403):thrown?(slam?.44:.84)*pulse(t,0,.19,.4):0
  const diveLift=heavy?.161*arc+.032*bounce:0
  const h=thrown&&elapsed<duration
   ?.174+(slam?.596*(1-u)*(1+.42*u):(.976+.28*u)*(1-u*u))
-  :.901+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:wall?-.057:.059)*pulse(t,0,.149,.292)+(thrown?.084:.044)*bounce+.197*sit+.528*up+.093*sail
+  :.901+(driven?o.flight.lift*carry:0)+.074*vault+diveLift+.153*airborne-.108*compress+(launch?.112:0)*arc-.727*fall+(trip?-.034:wall?-.057:.059)*pulse(t,0,.149,.292)+(thrown?.084:.044)*bounce+.197*sit+.528*up+.093*sail
  const pitch=trip
   ?.244+.296*compress+1.281*fall-.123*bounce-.997*sit-.528*up
-  :-.3-.55*vault-1.242*fall+(thrown?.189:.094)*bounce+2.13*sit-.588*up-.214*sail+(wall?.59:.19)*recoil
+  :-.3-.195*carry-.55*vault-1.242*fall+(thrown?.189:.094)*bounce+2.13*sit-.588*up-.214*sail+(wall?.59:.19)*recoil
  body.position.set(lerp(body.position.x,side*(.089*wrap+.064*settle+.083*braceSide),w),
   lerp(body.position.y,h,w),lerp(body.position.z,(trip?.104:-.084)*fall*(1-up)+(wall?.115:.03)*recoil,w))
  body.rotation.set(body.rotation.x*(1-w),lerp(body.rotation.y,side*(.235*wrap+.179*twist+.128*braceSide),w),body.rotation.z*(1-w))
@@ -144,8 +151,8 @@ export function tumblePose(o){
   const tuck=trip?ss(t,near?1.169:1.214,near?1.469:1.486):ss(t,near?.86:.955,near?1.23:1.337)
   const slide=extend*(1-tuck)
   const lift=(heavy?1.18:1)*pulse(t,near?.064:.104,near?.292:.366,near?.588:.726)
-  const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck+(near?.068:.165)*recoil+(near?.076:.207)*sail
-  const y=.069+(thrown?(slam?.24:.39)*(1-ss(t,.109,.31)):0)+vault*(near?.38:.57)+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)+(near?.111:.189)*sail+(near?.234:.116)*recoil
+  const z=(trip?-.795:.726)*slide+(near?-.071:.167)*tuck+(near?.068:.165)*recoil+(near?.076:.207)*sail+(near?.04:.163)*carry
+  const y=.069+(thrown?(slam?.24:.39)*(1-ss(t,.109,.31)):0)+vault*(near?.38:.57)+diveLift+airborne*(near?.16:.23)+(launch?.135*arc:0)+(trip?.161:.009)*slide+lift*(trip?.153:near?.216:.374)+.08*pulse(t,.914,1.108,1.278)+(near?.111:.189)*sail+(near?.22:.35)*carry+(near?.234:.116)*recoil
   const spread=.036+.094*airborne+.152*slide+.061*braceSide
   leg(l,h,z,y,(trip?.851:-1.175)*slide,spread,w,trip)
   brace(l,o,t,w,trip,near,fall,up)

@@ -198,3 +198,28 @@ test('Thrown shoulders lead the contact with furniture and the face is guarded a
   assert.ok(o.body.position.y<.2)
  }
 })
+
+test('Tool sweeps lift both heels and keep joint motion continuous through the second impact',()=>{
+ for(const [tool,lift] of [['bat',.285],['golf',.237],['mop',.168]])for(const target of ['desk','glass']){
+  const o=dummy('sweep','골프채',.33)
+  o.flight={tool,lift}
+  o.frame(.154)
+  assert.ok(o.limbs.every(l=>y(l.shoe)>.15))
+  const hip=o.body.position.clone()
+  const nodes=[o.body,o.torso,o.head,...o.limbs.flatMap(l=>[l.thigh,l.knee,l.shoe,l.arm,l.elbow,l.hand])]
+  const prev=nodes.map(n=>n.quaternion.clone())
+  catchImpact(o,.33,target==='desk'?'책상':'유리','collision',1)
+  o.tumble=target
+  for(let i=0;i<=50;i++){
+   o.frame(i/120)
+   impactPose(o,1+i/120)
+   o.root.updateMatrixWorld(true)
+   if(i===0)assert.ok(o.body.position.distanceTo(hip)<.001)
+   for(const [k,n] of nodes.entries()){
+    assert.ok(n.quaternion.angleTo(prev[k])<.35,tool+' into '+target+' at '+i+' joint '+k)
+    prev[k].copy(n.quaternion)
+   }
+  }
+  assert.ok(o.body.position.y<.2)
+ }
+})

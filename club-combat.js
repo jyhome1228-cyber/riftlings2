@@ -36,6 +36,7 @@ export function weaponSwing(node,style){
  const kind=node?.userData?.profile||node?.userData?.kind
  return (tools[kind]||swings)[style]
 }
+export const traceWeapon=node=>fullSwingWeapon(node)||node?.userData?.kind==='mop'
 export const fullSwingWeapon=node=>['golf','bat'].includes(node?.userData?.kind)
 // Extend the wind-up and finish in real time while retaining a fast release.
 export function clubPhase(t,node,style){
@@ -77,8 +78,10 @@ export function traceClub(o,s,actors,clear,hit){
  const trace=s.trace??={shaft:o.pos.clone(),iron:o.pos.clone(),prevA:o.pos.clone(),prevB:o.pos.clone(),hits:new Set(),ready:false}
  if(trace.hits.size>=limit)return
  const {shaft,iron,prevA,prevB,hits}=trace
- o.club.localToWorld(shaft.set(0,-.175,0))
- o.club.localToWorld(iron.set(o.club.userData.kind==='bat'?0:.065,-.995,0))
+ const kind=o.club.userData.kind,mop=kind==='mop'
+ // The mop is longer and only the cotton bundle has the wider radius.
+ o.club.localToWorld(shaft.set(0,mop?-.205:-.175,0))
+ o.club.localToWorld(iron.set(mop||kind==='bat'?0:.065,mop?-1.217:-.995,0))
  if(trace.ready){
   const steps=Math.max(1,Math.ceil(Math.max(iron.distanceTo(prevB),shaft.distanceTo(prevA))/.102))
   const victims=swingVictims(o,actors,s.style,clear,false)
@@ -91,7 +94,7 @@ export function traceClub(o,s,actors,clear,hit){
     const rx=k.pos.x-x,rz=k.pos.z-z
     const t=Math.min(1,Math.max(0,(rx*dx+rz*dz)/Math.max(.00001,dx*dx+dz*dz)))
     const h=y+t*dy,top=1.71-.41*(k.seatBlend||0)
-    const radius=(h>top-.2?.178:.273)+(t>.91?.084:.012)
+    const radius=(h>top-.2?.178:.273)+(mop?(t>.864?.124:.014):t>.91?.084:.012)
     if(h>top+.085||h<.48||(rx-dx*t)**2+(rz-dz*t)**2>radius*radius)continue
     hits.add(k)
     hit(k,x+dx*t,h,z+dz*t)
