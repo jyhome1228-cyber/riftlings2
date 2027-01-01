@@ -5,9 +5,9 @@
 <meta name="theme-color" content="#070910">
 <link rel="preload" as="image" href="riftlings-logo.webp" fetchpriority="high">
 <link rel="preload" as="image" href="office-punch.webp" fetchpriority="high">
-<link rel="stylesheet" href="arcade.css?v=45.0.0">
+<link rel="stylesheet" href="arcade.css?v=46.0.0">
 <link rel="preload" as="style" href="battle.css?v=3">
-<link rel="preload" href="office.js?v=45.0.0" as="script" fetchpriority="high">
+<link rel="preload" href="office.js?v=46.0.0" as="script" fetchpriority="high">
 <link rel="preload" href="seoul.webp" as="image" crossorigin="anonymous">
 <title>리프트링스 RIFTLINGS | 회사탈출기</title>
 <meta name="description" content="회사에서 벌어지는 통쾌한 3D 액션 게임, 리프트링스 회사탈출기. PC와 모바일에서 플레이하세요.">
@@ -572,10 +572,15 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
  </dialog>
  <section id="training" aria-label="튜토리얼" hidden>
   <div class="drillTop">
-   <div class="drillTag"><strong>튜토리얼</strong><b id="drillCount">01 / 13</b></div>
-   <div id="drillMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+   <div class="drillTag"><strong>튜토리얼</strong><b id="drillCount">01 / 17</b></div>
+   <div id="drillMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
   <button id="skipDrill" type="button">건너뛰기</button>
+  <div id="drillDuel" hidden>
+   <div id="drillPlayer"><span>박 대리</span><b id="drillPlayerHP"></b><i></i></div>
+   <strong>VS</strong>
+   <div id="drillCoach"><span>코치</span><b id="drillCoachHP"></b><i></i></div>
+  </div>
   <div id="drillMarker" hidden aria-hidden="true"></div>
   <div id="drillStick" aria-label="이동 스틱"><i></i></div>
   <div id="drillCue" role="status"></div>
@@ -584,13 +589,16 @@ header #bar{background:linear-gradient(90deg,#ecae48,#ffdb88)}
    <span id="drillHint"></span>
   </div>
   <div id="drillButtons">
-   <button type="button" data-steps="guard" data-act="guard">가드</button>
-   <button type="button" data-steps="punch combo" data-act="punch">훅</button>
-   <button type="button" data-steps="kick" data-act="jump">점프</button>
+   <button type="button" data-steps="guard spar" data-act="guard">가드</button>
+   <button type="button" data-steps="punch combo spar" data-act="punch">훅</button>
+   <button type="button" data-steps="kick spar" data-act="jump">점프</button>
    <button type="button" data-steps="kick" data-act="kick">날아차기</button>
+   <button type="button" data-steps="grip" data-act="grip">멱살 잡기</button>
+   <button type="button" data-steps="fling" data-act="fling">던지기</button>
    <button type="button" data-steps="coffee" data-act="coffee">커피 집기</button>
    <button type="button" data-steps="drink" data-act="drink">커피 마시기</button>
    <button type="button" data-steps="bat" data-act="bat">방망이 집기</button>
+   <button type="button" data-steps="swing" data-act="swing">스윙</button>
    <button type="button" data-steps="throw" data-act="throw">던지기</button>
    <button type="button" data-steps="monitor" data-act="monitor">모니터 집기</button>
    <button type="button" data-steps="toss" data-act="toss">던지기</button>
@@ -948,7 +956,7 @@ header{justify-content:flex-end;gap:5px}
 <div id="cupWarning" hidden role="status"><b>!</b>커피가 날아옵니다</div>
 <div id="waypoint" hidden></div>
 <div id="dayEnd" role="status" hidden><small>새봄빌라 101호 · 퇴근 완료</small>아, 집이다. 오늘은 전화 꺼야지.</div>
-<script defer src="office.js?v=45.0.0" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
+<script defer src="office.js?v=46.0.0" onerror="document.getElementById('loadingPanel').innerHTML='<button onclick=location.reload()>연결 실패 · 다시 시도</button>'"></script>
 <style>
 .notices:has(#notification:not([data-remote=yes]):not([hidden])){
  top:auto;bottom:calc(var(--bottom,0px) + 11vh);left:50%;transform:translateX(-50%);width:min(76vw,920px);pointer-events:none}

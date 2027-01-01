@@ -14,23 +14,26 @@ export function reachable(who,kind,yaw){
  return kind==='bat'?d<1.42:inPickupReach(d,(dx*sin(yaw)-dz*cos(yaw))/max(.02,d),kind==='monitor')
 }
 
-// Same camera-relative stride, pivot and acceleration as the office.
-// Furniture and the partner stay put. Glancing into one slides along its edge.
-export function walkMat(p,coach,state){
+// Apply the same walls, furniture and body clearance to both sparring partners.
+export function keepOnMat(o,opponent,state){
  function keepAway(spot,r){
-  const x=p.pos.x-spot.x,z=p.pos.z-spot.z,d=hypot(x,z)
+  const x=o.pos.x-spot.x,z=o.pos.z-spot.z,d=hypot(x,z)
   if(d>=r)return
-  p.pos.x=spot.x+(d?x/d:1)*r
-  p.pos.z=spot.z+(d?z/d:0)*r
+  o.pos.x=spot.x+(d?x/d:1)*r
+  o.pos.z=spot.z+(d?z/d:0)*r
  }
+ if(opponent)keepAway(opponent.pos,.67)
+ keepAway(stations.coffee,.44)
+ if(state.onMat)keepAway(stations.monitor,.57)
+ o.pos.x=clamp(o.pos.x,-4.1,4.1)
+ o.pos.z=clamp(o.pos.z,-1.1,5.6)
+}
+
+// Same camera-relative stride, pivot and acceleration as the office.
+export function walkMat(p,coach,state){
  function move(o,x,z){
   o.pos.x+=x;o.pos.z+=z
-  if(o!==p)return
-  keepAway(coach.pos,.67)
-  keepAway(stations.coffee,.44)
-  if(state.onMat)keepAway(stations.monitor,.57)
-  p.pos.x=clamp(p.pos.x,-4.1,4.1)
-  p.pos.z=clamp(p.pos.z,-1.1,5.6)
+  if(o===p)keepOnMat(p,coach,state)
  }
  function walk(dt,{x,y,sprint,yaw,pitch},drinking){
   const {guarded,holding,reachTime,throwTime}=state

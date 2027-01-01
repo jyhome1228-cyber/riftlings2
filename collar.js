@@ -179,7 +179,9 @@ export function collarHold(p){
    }
    return
   }
-  if(t>=until||!clear(p.pos,k.pos)||p.pos.distanceTo(k.pos)>.86)release()
+  // Leave the tutorial hold open while a first-time player reads the
+  // throw prompt. Contact and obstacle checks still apply on the mat.
+  if((!drive?.practice&&t>=until)||!clear(p.pos,k.pos)||p.pos.distanceTo(k.pos)>.86)release()
   if(releaseAt===null){
    t+=dt
    const x=k.pos.x-p.pos.x,z=k.pos.z-p.pos.z,d=Math.hypot(x,z)
@@ -189,7 +191,7 @@ export function collarHold(p){
    let walking=false
    const accelerating=!!(latched&&drive?.moving&&drive.fast)
    pace=MathUtils.damp(pace,accelerating?1:0,accelerating?7.4:11,dt)
-   if(latched&&drive?.moving&&t<7){
+   if(latched&&drive?.moving&&(t<7||drive.practice)){
     const heading=Math.PI-drive.yaw-a
     const bearing=drive.yaw+atan2(drive.x,drive.y)
     const direction=atan2(sin(heading),cos(heading))

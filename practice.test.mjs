@@ -21,13 +21,13 @@ function setup(t,touch){
  const stick=get('drillStick'),hud=get('training')
  stick.firstElementChild=el()
  stick.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100})
- const buttons={guard:'guard',punch:'punch combo',jump:'kick',kick:'kick',coffee:'coffee',
+ const buttons={guard:'guard spar',punch:'punch combo spar',jump:'kick spar',grip:'grip',fling:'fling',swing:'swing',kick:'kick',coffee:'coffee',
   drink:'drink',bat:'bat',throw:'throw',monitor:'monitor',toss:'toss'}
  for(const [act,steps] of Object.entries(buttons)){
   get(act).dataset={act,steps}
   get('drillButtons').children.push(get(act))
  }
- get('drillMeter').children=Array.from({length:13},el)
+ get('drillMeter').children=Array.from({length:17},el)
  const office=new Scene(),contacts=contactEffects(office),cast=[]
  const make=(i,name,x,z,maxHP)=>{
   const a=actor(i)
@@ -50,12 +50,12 @@ function setup(t,touch){
    assert.equal(get(act).hidden,false,act)
    send(get(act),'pointerdown',{pointerId:act})
    if(act!=='guard')send(get(act),'pointerup',{pointerId:act})
-  }else if(['guard','punch','kick','throw','toss'].includes(act)){
-   const button=['guard','throw'].includes(act)?2:0
+  }else if(['guard','punch','kick','throw','toss','swing','fling'].includes(act)){
+   const button=['guard','throw','fling'].includes(act)?2:0
    send(hud,'mousedown',{button})
    if(act!=='guard')send(window,'mouseup',{button})
   }else{
-   const code={jump:'Space',coffee:'KeyE',drink:'KeyE',bat:'KeyE',monitor:'KeyF'}[act]
+   const code={jump:'Space',grip:'KeyE',coffee:'KeyE',drink:'KeyE',bat:'KeyE',monitor:'KeyF'}[act]
    send(window,'keydown',{code})
    send(window,'keyup',{code})
   }
@@ -119,7 +119,7 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  assert.equal(needsPractice(),false)
  assert.equal(camera.fov,58)
  assert.ok(camera.position.z>player.pos.z+2.5)
- assert.equal(get('drillCount').textContent,'01 / 13')
+ assert.equal(get('drillCount').textContent,'01 / 17')
  assert.equal(read().task,'walk')
  const initial=read()
  move();step(10);stop()
@@ -167,6 +167,20 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  wait('drillCue','4 / 5  ·  스트레이트')
  press('punch')
  wait('drillCue','5연타 성공!')
+ wait('drillName','멱살 잡기')
+ aim(Math.PI);press('grip');step(4)
+ assert.equal(read().task,'grip')
+ aim()
+ press('grip')
+ if(!touch)press('fling') // Queue while both hands are closing.
+ wait('drillName','상대 던지기')
+ if(touch){
+  step(75)
+  assert.equal(read().grip,'hold')
+  press('fling')
+ }
+ for(let i=0;i<36&&read().grip!=='flight';i++)step()
+ assert.equal(read().grip,'flight')
  wait('drillName','커피 집기')
  assert.equal(player.hp,155)
  assert.equal(get('drillKey').textContent,touch?'커피 집기':'E')
@@ -194,30 +208,63 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' training covers e
  wait('drillName','방망이 집기')
  assert.equal(player.hp,180)
  take('bat')
- wait('drillName','방망이 던지기')
- // A miss returns the bat to the station, never to the player's hand.
- aim(Math.PI)
- press('throw')
- wait('drillName','방망이 집기')
- assert.equal(read().held,'')
- step(6)
- press('bat')
- wait('drillName','방망이 던지기')
+ wait('drillName','방망이 휘두르기')
+ if(!touch)press('throw')
+ press('swing');step(15)
+ assert.equal(read().batHits,0)
+ assert.equal(read().held,'bat')
  aim()
- assert.equal(read().range,'aimed')
- press('throw')
+ move()
+ for(let i=0;i<85&&read().target.distanceTo(player.pos)>1.75;i++)step()
+ stop()
+ press('swing');step(20)
+ assert.equal(read().batHits,1)
+ if(!touch)press('throw')
+ assert.equal(read().task,'swing')
+ press('swing');step(3);press('swing')
+ if(!touch)press('throw')
+ wait('drillName','방망이 던지기')
+ assert.equal(read().batHits,3)
+ if(touch){
+  // A miss returns the bat to the rack. The three hits still count.
+  aim(Math.PI);press('throw')
+  wait('drillName','방망이 집기')
+  assert.equal(read().held,'')
+  approach();press('bat')
+  wait('drillName','방망이 던지기')
+  aim()
+  assert.equal(read().range,'aimed')
+  press('throw')
+ }
  wait('drillName','물건 집기')
  take('monitor')
  wait('drillName','물건 던지기')
  if(!touch){
   press('throw')
   step(20)
-  assert.equal(get('drillCount').textContent,'13 / 13')
+  assert.equal(get('drillCount').textContent,'16 / 17')
  }
  aim()
  assert.equal(read().range,'aimed')
  press('toss')
+ wait('drillName','코치와 대련')
+ assert.equal(get('drillCount').textContent,'17 / 17')
+ assert.equal(get('drillDuel').hidden,false)
+ assert.equal(get('drillCoachHP').textContent,'100')
+ assert.equal(read().held,'')
+ aim()
+ step(75)
+ assert.equal(read().spar.phase,'fight')
+ assert.ok(read().hp<180)
+ press('guard');step(15);release()
+ press('jump');step(3);press('punch')
+ for(let i=0;i<60&&read().spar.phase==='fight';i++){
+  aim();press('punch');step(4)
+ }
+ assert.equal(read().spar.phase,'won')
+ assert.equal(get('drillCoachHP').textContent,'0')
  wait('drillName','튜토리얼 완료')
+ assert.ok(get('drillDuel').hidden)
  step(40)
  end()
 })
