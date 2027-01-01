@@ -2658,14 +2658,25 @@ function update(dt,moreSteps=false){
   damage(o,s.target,s.type,null,{grounded:false})
  }else if(o===p&&!s.hardSlap&&!s.sweeping&&!(s.club&&traceWeapon(s.weapon))){
   const follow=followHit(o,s,npcs,canSee,blocks)
-  if(follow){damage(o,follow.target,s.type,null,follow);landed=true}
+  // Someone running into an uncommitted strike may brush the outer
+  // volume before reaching the fist or sole. Resolve just one of them.
+  if(follow&&!s.target&&!follow.grounded&&strikeActive(s))s.pendingGraze=follow
+  else if(follow){damage(o,follow.target,s.type,null,follow);landed=true}
  }
  if(o===p&&!s.club)s.landed=!!landed
  if(s.dive)landDive(o,!!landed)
  }else if(crossing){
+  s.pendingGraze=null
   s.target=crossing
   s.landed=true
   damage(o,crossing,s.type,null,crossing.down?{grounded:true}:null)
+ }else if(s.pendingGraze&&(s.t-contact)*s.duration>=(s.leg?.075:.044)){
+  const follow=s.pendingGraze,k=follow.target
+  s.pendingGraze=null
+  if(k.hp&&!k.windowFlight&&canSee(o.pos,k.pos)){
+   s.landed=true
+   damage(o,k,s.type,null,follow)
+  }
  }
  if(s.club&&traceWeapon(s.weapon)&&!posed&&s.t>=.268&&s.t<=.63){
   pose(o,dt);posed=true
