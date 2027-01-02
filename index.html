@@ -1311,5 +1311,24 @@ body.kickShot :is(#fieldGuide,#shortcuts){display:none}
 </style>
 <link rel="stylesheet" href="battle.css?v=3">
 <link rel="stylesheet" href="mission-guide.css?v=47.0.0">
+<style>
+@media (pointer:coarse), (max-width:720px) {
+ body nav button, body #help, body #actions button, body #reserveCoffee {
+  border-radius:10px !important;
+  clip-path:none;
+ }
+ body #view, body #help {
+  border-color:transparent;
+  box-shadow:inset 0 0 0 1px #ffffff40;
+ }
+ body nav :is(#guard,#evade,#jump,#jab,#special,#sit)::after,
+ body nav #actionRow :is(button,#healed)::after {
+  clip-path:none;
+  border-radius:10px;
+  background:var(--plate);
+  box-shadow:inset 0 0 0 1px var(--edge-line),0 2px 4px #0002;
+ }
+}
+</style>
 </body>
 </html>
